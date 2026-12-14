@@ -1,0 +1,138 @@
+# Phased Delivery Roadmap — Hearth and Trail
+
+This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
+
+---
+
+## 1. Delivery Principles
+
+1. **Data Safety First:** Because WoW: Forever has experienced `SavedVariables` cold-start wipe bugs, idempotent append-only ingestion (`eventHash`) and fixture-tested Lua parsing are established *before* building UI polish.
+2. **Vertical Slices Over Silos:** By the end of Phase 2, real characters played in WoW: Forever can sync end-to-end into Postgres and hydrate from Battle.net.
+3. **Browser-First Sync, Daemon Later:** Shipping Browser File System Access (+ Drag-and-Drop fallback) in Phase 2 removes desktop installer friction for MVP; the Windows background watcher (`apps/sync-watcher`) layers cleanly onto the exact same API in Phase 4.
+
+---
+
+## 2. Phased Milestones & Exit Criteria
+
+### Phase 0: Foundations & Decisions
+
+**Goal:** Lock project decisions, initialize the `hearth-and-trail` monorepo, and provision external services.
+
+* **Tasks:**
+  * Confirm the four locked decisions in [BLUEPRINT.md](../BLUEPRINT.md#7-locked-product-decisions) (**Hearth and Trail**, multi-user with public read-only Chronicles, Hardcore emphasis, **Drizzle ORM**).
+  * Initialize pnpm monorepo (`apps/web`, `packages/shared` as `@hearth-and-trail/shared`, `addon/HearthAndTrail`, `apps/sync-watcher`).
+  * Scaffold Next.js (App Router, TypeScript, Tailwind CSS), Vitest, ESLint/Prettier, and Drizzle ORM (`drizzle-orm` + `drizzle-kit`).
+  * Provision Supabase project (PostgreSQL, Auth, private `screenshots` Storage bucket).
+  * Register Blizzard Developer Portal OAuth2 client (`client_credentials` + `authorization_code` redirect URI) and verify active `dynamic-forever-{region}` and `static-{build}-forever-{region}` namespaces.
+* **Exit Criteria (Definition of Done):**
+  * `pnpm dev` boots cleanly; `pnpm test` and `pnpm typecheck` run across workspace packages.
+  * Supabase connection and Blizzard `client_credentials` token fetch succeed in local `.env.local`.
+
+---
+
+### Phase 1: In-Game Collector & Shared Lua Parser
+
+**Goal:** Capture reliable in-game journey data and parse real `SavedVariables` deterministically.
+
+* **Dependencies:** Phase 0 monorepo & shared package setup.
+* **Tasks:**
+  * Build `addon/HearthAndTrail` (`.toc`, `Core.lua`, `Events.lua`, `Snapshot.lua`, `Utils.lua`):
+    * Defensive `HearthAndTrailDB` initialization and `{REGION}:{FirstName}-{Surname}` key normalization.
+    * Hook `PLAYER_LOGIN`, `TIME_PLAYED_MSG`, `PLAYER_LEVEL_UP`, `ZONE_CHANGED_NEW_AREA`, `PLAYER_DEAD`, `QUEST_TURNED_IN`, `CHAT_MSG_LOOT`, `PLAYER_MONEY`, `PLAYER_EQUIPMENT_CHANGED`, `PLAYER_LOGOUT`.
+    * Implement `GetInstanceInfo()` fallback when `C_Map.GetPlayerMapPosition()` returns `nil` inside dungeons/raids.
+    * Guard `PLAYER_DEAD` killer capture against Forever combat lockdown restrictions (`pcall` / `"Unknown"` fallback), and for **Hardcore** characters auto-trigger `Screenshot()` and write a final `DEATH` snapshot.
+    * Add `/hat status` and `/hat screenshot` slash commands + optional auto-`Screenshot()` toggle on level-ups.
+  * Implement deterministic Lua `SavedVariables` lexer & AST parser in `@hearth-and-trail/shared` (`packages/shared/src/lua-parser/`).
+  * Define Zod validation schemas (`HearthAndTrailDbSchema`, `SyncBatchSchema`) and canonical `eventHash` SHA-256 generator in `@hearth-and-trail/shared`.
+* **Exit Criteria (Definition of Done):**
+  * Addon loads cleanly in WoW: Forever without Lua errors across open world, combat, death, and instance entry, and writes valid `HearthAndTrail.lua`.
+  * Parser unit tests pass against real captured `SavedVariables` fixtures (including empty tables, escaped strings, mixed arrays/maps, and cold-start partial files).
+
+---
+
+### Phase 2: Backend, Sync Bridge & Battle.net Hydration
+
+**Goal:** Sync local `SavedVariables` + screenshots into Supabase and enrich characters via Battle.net Forever APIs.
+
+* **Dependencies:** Phase 1 addon fixtures & `packages/shared` contracts.
+* **Tasks:**
+  * Write Drizzle schema and SQL migrations for `profiles`, `sync_tokens`, `characters` (including `share_id`, `bnet_verified_owner`, and Hardcore `hc_status` / `fallen_*` columns), `journey_events`, `character_snapshots`, `screenshots`, `sync_runs`, `static_items`, `static_maps`, `static_rulesets`.
+  * Apply RLS policies (`(select auth.uid())`, `is_public` reads), canonical public slug unique partial index, and composite B-tree indexes.
+  * Build idempotent ingest endpoints (`POST /api/sync/events`, `POST /api/sync/screenshots/sign`, `POST /api/sync/screenshots/commit`) and `GET /api/hall-of-the-fallen`.
+  * Build Battle.net Forever API client (`apps/web/src/lib/battlenet/`):
+    * Ruleset discovery (`dynamic-forever-{region}`).
+    * Character profile, media, equipment, specs, professions, reputations, and achievements (`profile-forever-{region}`).
+    * Version-pinned static item hydration (`static-{build}-forever-{region}`) populating `static_items` cache.
+    * User OAuth2 account character discovery (`/profile/user/wow`) + setting `bnet_verified_owner = true`.
+    * Graceful `< Level 10`, privacy `404`, and 20–40 min lag handling.
+  * Build **Sync Center (`/sync`)**:
+    * Browser File System Access API folder picker (`_forever_`) with IndexedDB handle persistence.
+    * Multi-file Drag & Drop fallback for Firefox/Safari.
+    * Screenshot timestamp correlation (`±5s`), client WebP resize/transcode, and signed upload.
+* **Exit Criteria (Definition of Done):**
+  * Syncing the same `HearthAndTrail.lua` twice inserts `0` duplicates.
+  * Syncing an empty/wiped `HearthAndTrail.lua` preserves 100% of existing cloud records and warns the user.
+  * Level 1–9 characters sync and display local snapshots without errors; Level 10+ characters hydrate renders, icons, and `item_level` tooltips from Blizzard API.
+  * Hardcore `DEATH` events automatically transition `characters.hc_status` to `'fallen'`.
+
+---
+
+### Phase 3: Core Visualizations & MVP Release
+
+**Goal:** Deliver the complete interactive Character Journey web experience.
+
+* **Dependencies:** Phase 2 synced data & static caches.
+* **Tasks:**
+  * **Roster Hub (`/`):** Character cards with ruleset badges, Hardcore alive/fallen indicators, Hardcore filter pill, level, `/played`, last zone, quick share button, and Battle.net roster discovery.
+  * **Public Read-Only Chronicles (`/c/[region]/[slug]` & `/c/s/[share_id]`):** Clean spectator mode hiding owner-only edit/sync controls, share link copy button, and canonical slug verification enforcement.
+  * **Hardcore Emphasis & `/hall-of-the-fallen`:** Alive survival badges, **Final Moments Memorial Card** (death screenshot, killer attribution, final gear snapshot jump, glowing skull map beacon, owner epitaph), and the **Hall of the Fallen** gallery (`My Fallen` + `Community Memorials`).
+  * **Milestone Story Feed & Lightbox:** Chapter-grouped chronological feed, event-type filters, inline item tooltips, editable journal notes, and full-screen WebP Screenshot Lightbox.
+  * **Leveling & Gold Velocity Charts (`Recharts`):** Cumulative `/played` vs level curve, hours-per-level breakdown, and gold net-worth (`G / S / C`) curve with milestone callouts.
+  * **Interactive Azeroth Map (`Leaflet.js`):** Eastern Kingdoms & Kalimdor tile layers (`L.CRS.Simple`), zone `0–100` to continent pixel calibration (`static_maps`), color-coded level-bracket polylines, custom pins (ding, death, loot, dungeon portal, screenshot), and layer toggles.
+  * **The "Time Machine" Scrubber & 19-Slot Paper-Doll:** Sticky timeline slider (Level / Date / `/played` modes), Play/Pause replay, 19-slot equipment grid with upgrade diffs, talent summary, `< Level 10` portrait fallback, and live synchronization with the Map Beacon.
+  * **Account & Privacy Settings (`/settings`):** Battle.net link status, `is_public` toggle per character, and `HearthAndTrail.zip` download.
+* **Exit Criteria (Definition of Done):**
+  * End-to-end journey works seamlessly for a real test character from Level 1 to 10+: addon capture -> Browser FSA sync -> Map path -> Story Feed + Screenshot Lightbox -> Time Machine scrub across gear upgrades.
+  * Public read-only Chronicle URLs (`/c/[region]/[slug]` and `/c/s/[share_id]`) render cleanly when logged out while private characters remain inaccessible (verified via RLS tests).
+  * Hardcore character death renders a complete Final Moments Memorial Card and appears in `/hall-of-the-fallen`.
+  * All MVP pages pass responsive checks, keyboard navigation checks, and RLS isolation tests.
+
+---
+
+### Phase 4: Automation, Social Cards & Deep Analytics (Post-MVP)
+
+**Goal:** Add zero-click Windows background syncing, rich social previews, multi-alt comparison, and combat log encounter analytics.
+
+* **Dependencies:** Phase 3 MVP stable in production.
+* **Tasks:**
+  * **Windows Background Sync Watcher (`apps/sync-watcher`):** `chokidar` CLI daemon watching `SavedVariables` and `Screenshots/`, maintaining 10 rolling `.bak` local backups in `.hearth-and-trail-backups/`, authenticating with Personal Sync Tokens (`hat_sync_...`), and retrying offline batches.
+  * **Dynamic Open Graph Social Cards (`@vercel/og`):** Custom preview images when sharing public `/c/[region]/[slug]` or fallen Hardcore memorial links on Discord/X.
+  * **Multi-Alt Comparator (`/compare`):** Overlay leveling velocity, gold curves, and death rates across multiple characters.
+  * **Local-Chunked Combat Log Analyzer (`WoWCombatLog.txt`):** Streaming Web Worker / Node parser extracting boss encounter summaries, DPS/HPS timelines, and death recaps without uploading raw log files.
+* **Exit Criteria (Definition of Done):**
+  * `apps/sync-watcher` automatically syncs post-logout changes within 5 seconds and preserves rolling `.bak` backups if the Forever client resets `SavedVariables`.
+  * Shared Discord/social previews display live character level, ruleset/fallen status, and render artwork.
+
+---
+
+## 3. Risk Register & Mitigations
+
+| Risk | Severity | Likelihood | Mitigation |
+| :--- | :--- | :--- | :--- |
+| **WoW: Forever `SavedVariables` cold-start wipe bug** | High | Medium | Backend ingestion is strictly append-only (`ON CONFLICT DO NOTHING`); UI warns on 0-event files without deleting cloud rows; Phase 4 `sync-watcher` keeps 10 rolling `.bak` copies locally. |
+| **Forever combat lockdown restricts `PLAYER_DEAD` killer or unit calls** | Medium | High | Wrap sensitive Lua calls in `pcall` / secret-value checks; degrade gracefully to `killerName = "Unknown"` rather than throwing Lua errors in combat. |
+| **Version-pinned `static-{build}-forever-{region}` namespace changes on game patch** | Medium | High | Externalize active static namespace per region via env/config, cache resolved items permanently in `static_items`, and fail gracefully to item IDs/names if a new build string needs updating. |
+| **Battle.net `404` on `< Level 10` or privacy-restricted accounts + 20–40 min lag** | Medium | High | Capture gear/talent/gold snapshots directly in Lua from Level 1; treat Blizzard API as an asynchronous enrichment layer with clear diagnostic badges instead of error screens. |
+| **Leaflet zone `0–100` to continent pixel calibration drift** | Medium | Medium | Centralize bounding rects in `packages/shared/src/coords` and `static_maps`; calibrate against known landmark coordinates (e.g., Stormwind Gates, Crossroads, Booty Bay) with automated unit tests. |
+| **Long-lived `SavedVariables` file grows too large (`> 10 MB`)** | Low | Medium | Throttle `PLAYER_MONEY` and `ZONE_CHANGED_NEW_AREA`; add optional `/hat prune-synced` command (only after confirmed server `sync_runs` receipt) in Phase 4. |
+
+---
+
+## 4. Testing & Verification Matrix
+
+| Layer | Tooling | What Is Verified | Gate |
+| :--- | :--- | :--- | :--- |
+| **Lua Parser, Hashing & Coords (`@hearth-and-trail/shared`)** | Vitest | Tokenizer/AST on real `SavedVariables` edge cases, deterministic `eventHash`, zone `0–100` -> continent pixel transforms. | Phase 1 & every PR |
+| **API & Database (`apps/web`)** | Vitest + Local/Staging Supabase | Idempotent duplicate syncs, empty-file non-destructive guard, Hardcore `hc_status` transition, Zod rejection of malformed payloads, `static_items` caching. | Phase 2 & every PR |
+| **Security & RLS Isolation** | SQL / Integration tests | User A cannot read/modify User B's private characters, events, or screenshots; anonymous users can only read `is_public = true` characters (`/c/[region]/[slug]`, `/c/s/[share_id]`, and `/hall-of-the-fallen`). | Phase 2 & Phase 3 |
+| **UI & Interactive Flows** | Playwright E2E | Drag-and-drop sync flow, Map pin rendering & layer toggles, Time Machine scrub updating Paper-Doll + Map Beacon, Screenshot Lightbox, `< Level 10` fallback state, public read-only Chronicle mode, Hardcore Memorial Card. | Phase 3 & Pre-release |
