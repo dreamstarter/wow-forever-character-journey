@@ -4,6 +4,7 @@ const PLACEHOLDER_PATTERNS = [
   /^your[-_]/i,
   /^replace[-_]with[-_]/i,
   /your-project-ref/i,
+  /\[YOUR-DB-PASSWORD\]/i,
   /^example$/i,
 ];
 

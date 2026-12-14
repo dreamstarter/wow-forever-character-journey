@@ -62,7 +62,7 @@ async function main() {
     });
   }
 
-  // 2. Supabase Public & Admin REST check
+  // 2a. Supabase Public REST & Auth check (NEXT_PUBLIC_SUPABASE_URL + publishable/anon key)
   const hasSupabaseUrl = isConfiguredValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
   const hasPubKey = isConfiguredValue(
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -71,24 +71,20 @@ async function main() {
     process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY,
   );
 
-  if (hasSupabaseUrl && hasPubKey && hasSecKey) {
+  if (hasSupabaseUrl && hasPubKey) {
     try {
       const pub = getSupabasePublicEnv();
-      const admin = getSupabaseAdminEnv();
       const res = await fetch(`${pub.url.replace(/\/$/, "")}/auth/v1/settings`, {
-        headers: { apikey: admin.secretKey },
+        headers: { apikey: pub.publishableKey },
       });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} from Supabase Auth settings endpoint`);
       }
-      results.push({ name: "Supabase REST & Auth API", status: "PASS", detail: `HTTP ${res.status}` });
+      results.push({ name: "Supabase Public REST & Auth API", status: "PASS", detail: `HTTP ${res.status}` });
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : String(err);
+      const message = err instanceof Error ? err.message : String(err);
       results.push({
-        name: "Supabase REST & Auth API",
+        name: "Supabase Public REST & Auth API",
         status: "FAIL",
         detail: message.includes("Invalid url")
           ? "Invalid NEXT_PUBLIC_SUPABASE_URL — expected https://<project-ref>.supabase.co"
@@ -97,9 +93,39 @@ async function main() {
     }
   } else {
     results.push({
-      name: "Supabase REST & Auth API",
+      name: "Supabase Public REST & Auth API",
       status: "SKIPPED",
-      detail: "Supabase URL/keys are still placeholders",
+      detail: "Supabase URL or publishable/anon key is still a placeholder",
+    });
+  }
+
+  // 2b. Supabase Admin Secret / Service Role check
+  if (hasSupabaseUrl && hasSecKey) {
+    try {
+      const admin = getSupabaseAdminEnv();
+      const headers: Record<string, string> = { apikey: admin.secretKey };
+      // Legacy service_role JWTs also accept Authorization: Bearer, while sb_secret_* keys must use apikey only.
+      if (admin.secretKey.startsWith("eyJ")) {
+        headers.Authorization = `Bearer ${admin.secretKey}`;
+      }
+      const res = await fetch(`${admin.url.replace(/\/$/, "")}/rest/v1/`, { headers });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} from Supabase Admin REST API (verify key belongs to this project)`);
+      }
+      results.push({ name: "Supabase Admin API (Secret/Service Role)", status: "PASS", detail: `HTTP ${res.status}` });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      results.push({
+        name: "Supabase Admin API (Secret/Service Role)",
+        status: "FAIL",
+        detail: message,
+      });
+    }
+  } else {
+    results.push({
+      name: "Supabase Admin API (Secret/Service Role)",
+      status: "SKIPPED",
+      detail: "SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY is still a placeholder",
     });
   }
 
