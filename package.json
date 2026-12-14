@@ -9,6 +9,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "pnpm --filter @hearth-and-trail/web lint",
+    "verify:env": "pnpm --filter @hearth-and-trail/web verify:env",
     "db:generate": "pnpm --filter @hearth-and-trail/web db:generate",
     "db:migrate": "pnpm --filter @hearth-and-trail/web db:migrate",
     "db:studio": "pnpm --filter @hearth-and-trail/web db:studio"
