@@ -1,0 +1,16 @@
+{
+  "name": "hearth-and-trail",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @hearth-and-trail/web dev",
+    "build": "pnpm --filter @hearth-and-trail/web build",
+    "start": "pnpm --filter @hearth-and-trail/web start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm --filter @hearth-and-trail/web lint",
+    "db:generate": "pnpm --filter @hearth-and-trail/web db:generate",
+    "db:migrate": "pnpm --filter @hearth-and-trail/web db:migrate",
+    "db:studio": "pnpm --filter @hearth-and-trail/web db:studio"
+  }
+}

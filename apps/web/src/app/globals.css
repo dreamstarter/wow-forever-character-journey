@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #0b0e14;
+  --bg-surface: #131822;
+  --bg-elevated: #1a2130;
+  --border-subtle: #263044;
+  --border-brass: #a68246;
+  --text-primary: #f1ede4;
+  --text-secondary: #9ca7b8;
+  --accent-gold: #e5b85c;
+  --faction-alliance: #3b82f6;
+  --faction-horde: #ef4444;
+  --ruleset-hardcore: #dc2626;
+  --quality-poor: #9d9d9d;
+  --quality-common: #ffffff;
+  --quality-uncommon: #1eff00;
+  --quality-rare: #0070dd;
+  --quality-epic: #a335ee;
+  --quality-legendary: #ff8000;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+}

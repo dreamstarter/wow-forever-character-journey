@@ -10,6 +10,8 @@ build/
 .turbo/
 .vercel/
 coverage/
+next-env.d.ts
+*.tsbuildinfo
 
 # Environment & Secrets
 .env
