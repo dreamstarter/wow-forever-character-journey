@@ -154,6 +154,10 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * **Character Sheet Panel & Wowhead Links:** Surfaced stored Battle.net `bnet_extras` and `stats` (**Specializations & Talents**, **Primary/Secondary Professions**, **Faction Reputations**, **Recent Forever Achievements**, **Average / Estimated Equipped Item Level**) in `CharacterSheetPanel` inside the `Paper-Doll & Sheet` tab, plus clickable Wowhead Classic links on equipped Paper-Doll tiles, Story Feed loot pills, and achievement links.
   * **Story Feed Cleanup & Friend/Guild Sharing CTA:** Suppressed `< 1g` `MONEY_DELTA` micro-deltas from `StoryFeed` by default (with a one-click `Show < 1g coin deltas` toggle while preserving every coin row in `VelocityCharts`), polished `questTitle` display, and added a subtle `PublicChronicleCta` card on public spectator views (`!isOwner`) linking directly to the standalone Windows Sync Watcher + Addon download.
 
+### Planned Next (`v0.5.0`: Visual Redesign & Beautification)
+
+* See [VISUAL_POLISH_PLAN_V05.md](./VISUAL_POLISH_PLAN_V05.md) for the complete 5-workstream UI plan informed by live Chrome visual inspection (atmospheric cartographic canvas, 2-column hero with live Featured Chronicle preview & gold CTA hierarchy, signed-out quick-start & feature bento, class-tinted card accents, floating map HUD without black pillarboxes, slimmer Time Machine dock, Paper-Doll pedestal framing, active navbar indicator, and grounded site footer).
+
 ---
 
 ## 3. Risk Register & Mitigations
