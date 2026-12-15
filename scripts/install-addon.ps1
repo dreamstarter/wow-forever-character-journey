@@ -68,7 +68,9 @@ if ($AddOnsPath) {
     "E:\World of Warcraft",
     "E:\Games\World of Warcraft",
     "F:\World of Warcraft",
-    "F:\Games\World of Warcraft"
+    "F:\Games\World of Warcraft",
+    "G:\World of Warcraft",
+    "G:\Games\World of Warcraft"
   )
 
   foreach ($root in $CandidateRoots) {
