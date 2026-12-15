@@ -1,0 +1,94 @@
+[CmdletBinding()]
+param(
+  [string]$WowPath,
+  [string]$AddOnsPath,
+  [switch]$Zip
+)
+
+$ErrorActionPreference = "Stop"
+
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$AddonSource = Join-Path $RepoRoot "addon\HearthAndTrail"
+
+if (-not (Test-Path (Join-Path $AddonSource "HearthAndTrail.toc"))) {
+  throw "Could not find HearthAndTrail.toc at $AddonSource"
+}
+
+$AddonFiles = Get-ChildItem -Path $AddonSource -File | Where-Object {
+  $_.Extension -eq ".toc" -or $_.Extension -eq ".lua"
+}
+
+if ($Zip) {
+  $DistDir = Join-Path $RepoRoot "dist"
+  $ZipPath = Join-Path $DistDir "HearthAndTrail.zip"
+  $StageRoot = Join-Path $env:TEMP ("hearth-and-trail-stage-" + [Guid]::NewGuid().ToString("N"))
+  $StageAddonDir = Join-Path $StageRoot "HearthAndTrail"
+
+  try {
+    New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $StageAddonDir -Force | Out-Null
+
+    foreach ($file in $AddonFiles) {
+      Copy-Item -Path $file.FullName -Destination (Join-Path $StageAddonDir $file.Name) -Force
+    }
+
+    if (Test-Path $ZipPath) {
+      Remove-Item -Path $ZipPath -Force
+    }
+
+    Compress-Archive -Path $StageAddonDir -DestinationPath $ZipPath -CompressionLevel Optimal
+    Write-Host "Packaged HearthAndTrail addon zip to: $ZipPath"
+  }
+  finally {
+    if (Test-Path $StageRoot) {
+      Remove-Item -Path $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+  return
+}
+
+$TargetAddOnsDir = $null
+
+if ($AddOnsPath) {
+  $TargetAddOnsDir = $AddOnsPath
+} elseif ($WowPath) {
+  $ForeverCandidate = Join-Path $WowPath "_forever_\Interface\AddOns"
+  if (Test-Path (Join-Path $WowPath "_forever_")) {
+    $TargetAddOnsDir = $ForeverCandidate
+  } else {
+    $TargetAddOnsDir = Join-Path $WowPath "Interface\AddOns"
+  }
+} else {
+  $CandidateRoots = @(
+    "C:\Program Files (x86)\World of Warcraft",
+    "C:\Program Files\World of Warcraft",
+    "C:\World of Warcraft",
+    "D:\World of Warcraft",
+    "D:\Games\World of Warcraft",
+    "E:\World of Warcraft",
+    "E:\Games\World of Warcraft",
+    "F:\World of Warcraft",
+    "F:\Games\World of Warcraft"
+  )
+
+  foreach ($root in $CandidateRoots) {
+    $foreverDir = Join-Path $root "_forever_"
+    if (Test-Path $foreverDir) {
+      $TargetAddOnsDir = Join-Path $foreverDir "Interface\AddOns"
+      break
+    }
+  }
+}
+
+if (-not $TargetAddOnsDir) {
+  throw "Could not auto-detect a WoW _forever_ installation. Pass -WowPath '<path to World of Warcraft>' or -AddOnsPath '<path to AddOns>', or run with -Zip to build dist\HearthAndTrail.zip."
+}
+
+$InstallDest = Join-Path $TargetAddOnsDir "HearthAndTrail"
+New-Item -ItemType Directory -Path $InstallDest -Force | Out-Null
+
+foreach ($file in $AddonFiles) {
+  Copy-Item -Path $file.FullName -Destination (Join-Path $InstallDest $file.Name) -Force
+}
+
+Write-Host "Installed HearthAndTrail ($($AddonFiles.Count) files) to: $InstallDest"

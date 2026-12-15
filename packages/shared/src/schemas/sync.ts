@@ -58,6 +58,13 @@ export const JourneyEventInputSchema = z.object({
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 
+export const AddonSettingsSchema = z.object({
+  autoScreenshotOnLevelUp: z.boolean().default(true),
+  autoScreenshotOnHardcoreDeath: z.boolean().default(true),
+  minLootQuality: z.number().int().min(0).max(5).default(2),
+  suppressAutoPlayedChat: z.boolean().default(true),
+});
+
 export const CharacterSnapshotInputSchema = z.object({
   seq: z.number().int().nonnegative(),
   ts: z.number().int().nonnegative(),
@@ -66,7 +73,11 @@ export const CharacterSnapshotInputSchema = z.object({
   played: z.number().int().nonnegative().optional(),
   money: z.number().int().nonnegative().optional(),
   mapId: z.number().int().nonnegative().optional(),
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
   zone: z.string().optional(),
+  instanceId: z.number().int().nonnegative().optional(),
+  instanceName: z.string().optional(),
   talents: TalentSummarySchema.optional(),
   equipment: z.record(z.string(), EquipmentSlotSchema).default({}),
 });
@@ -89,6 +100,8 @@ export const CharacterMetaSchema = z.object({
     z.enum(["Normal", "PvP", "RP", "RP-PvP", "Hardcore"]),
   ]),
   isHardcore: z.boolean(),
+  rulesetOverride: z.boolean().optional(),
+  lastKnownPlayedSeconds: z.number().int().nonnegative().optional(),
   lastPlayedSync: LastPlayedSyncSchema.optional(),
 });
 
@@ -96,10 +109,13 @@ export const CharacterEntrySchema = z.object({
   meta: CharacterMetaSchema,
   events: z.array(JourneyEventInputSchema).default([]),
   snapshots: z.array(CharacterSnapshotInputSchema).default([]),
+  nextEventSeq: z.number().int().nonnegative().optional(),
+  nextSnapshotSeq: z.number().int().nonnegative().optional(),
 });
 
 export const HearthAndTrailDbSchema = z.object({
   schemaVersion: z.literal(1),
+  settings: AddonSettingsSchema.optional(),
   characters: z.record(z.string(), CharacterEntrySchema),
 });
 
@@ -111,6 +127,15 @@ export const SyncBatchSchema = z.object({
   snapshots: z.array(CharacterSnapshotInputSchema).max(200),
 });
 
+export const HashedJourneyEventSchema = JourneyEventInputSchema.extend({
+  eventHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export const HashedCharacterSnapshotSchema = CharacterSnapshotInputSchema.extend({
+  snapshotHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export type AddonSettings = z.infer<typeof AddonSettingsSchema>;
 export type EquipmentSlot = z.infer<typeof EquipmentSlotSchema>;
 export type TalentSummary = z.infer<typeof TalentSummarySchema>;
 export type JourneyEventInput = z.infer<typeof JourneyEventInputSchema>;
@@ -120,3 +145,5 @@ export type CharacterMeta = z.infer<typeof CharacterMetaSchema>;
 export type CharacterEntry = z.infer<typeof CharacterEntrySchema>;
 export type HearthAndTrailDb = z.infer<typeof HearthAndTrailDbSchema>;
 export type SyncBatch = z.infer<typeof SyncBatchSchema>;
+export type HashedJourneyEvent = z.infer<typeof HashedJourneyEventSchema>;
+export type HashedCharacterSnapshot = z.infer<typeof HashedCharacterSnapshotSchema>;

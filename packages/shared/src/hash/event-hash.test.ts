@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SyncBatchSchema } from "../schemas/sync";
-import { computeEventHash } from "./event-hash";
+import { computeEventHash, computeSnapshotHash } from "./event-hash";
 
 describe("computeEventHash", () => {
   it("produces identical SHA-256 hashes when payload object keys are ordered differently", () => {
@@ -60,6 +60,85 @@ describe("computeEventHash", () => {
     expect(computeEventHash({ ...base, level: 15 })).not.toBe(baseHash);
     expect(
       computeEventHash({ ...base, payload: { previousLevel: 12 } }),
+    ).not.toBe(baseHash);
+  });
+});
+
+describe("computeSnapshotHash", () => {
+  it("produces identical SHA-256 hashes regardless of equipment or talent key ordering", () => {
+    const hashA = computeSnapshotHash({
+      characterKey: "US:Aldric-Stormwind",
+      reason: "GEAR_CHANGE",
+      ts: 1797281402,
+      seq: 29,
+      level: 14,
+      mapId: 1436,
+      zone: "Westfall",
+      equipment: {
+        "16": { itemId: 2042, enchantId: 0 },
+        "1": { enchantId: 15, itemId: 1122 },
+      },
+      talents: {
+        summary: "5/0/0",
+        points: [5, 0, 0],
+      },
+    });
+
+    const hashB = computeSnapshotHash({
+      characterKey: "US:Aldric-Stormwind",
+      reason: "GEAR_CHANGE",
+      ts: 1797281402,
+      seq: 29,
+      level: 14,
+      mapId: 1436,
+      zone: "Westfall",
+      equipment: {
+        "1": { itemId: 1122, enchantId: 15 },
+        "16": { enchantId: 0, itemId: 2042 },
+      },
+      talents: {
+        points: [5, 0, 0],
+        summary: "5/0/0",
+      },
+    });
+
+    expect(hashA).toBe(hashB);
+    expect(hashA).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("produces distinct hashes when reason, level, equipment, or talents differ", () => {
+    const base = {
+      characterKey: "US:Aldric-Stormwind",
+      reason: "LEVEL_UP" as const,
+      ts: 1797281402,
+      seq: 29,
+      level: 14,
+      mapId: 1436,
+      zone: "Westfall",
+      equipment: {
+        "16": { itemId: 2042, enchantId: 0 },
+      },
+      talents: {
+        summary: "5/0/0",
+        points: [5, 0, 0],
+      },
+    };
+
+    const baseHash = computeSnapshotHash(base);
+
+    expect(computeSnapshotHash({ ...base, reason: "DEATH" })).not.toBe(baseHash);
+    expect(computeSnapshotHash({ ...base, level: 15 })).not.toBe(baseHash);
+    expect(
+      computeSnapshotHash({
+        ...base,
+        equipment: { "16": { itemId: 2043, enchantId: 0 } },
+      }),
+    ).not.toBe(baseHash);
+    expect(
+      computeSnapshotHash({
+        ...base,
+        talents: { summary: "6/0/0", points: [6, 0, 0] },
+      }),
     ).not.toBe(baseHash);
   });
 });

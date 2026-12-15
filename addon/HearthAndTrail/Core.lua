@@ -5,16 +5,37 @@ HT.coreFrame = coreFrame
 
 --- Defensively initializes `HearthAndTrailDB` without overwriting existing keys
 --- so WoW: Forever cold-start SavedVariables hiccups never wipe stored history.
-local function EnsureDatabaseInitialized()
-  HearthAndTrailDB = HearthAndTrailDB or {}
+function HT.EnsureDatabase()
+  HearthAndTrailDB = type(HearthAndTrailDB) == "table" and HearthAndTrailDB or {}
   HearthAndTrailDB.schemaVersion = HearthAndTrailDB.schemaVersion or HT.SCHEMA_VERSION
-  HearthAndTrailDB.characters = HearthAndTrailDB.characters or {}
+  HearthAndTrailDB.settings = type(HearthAndTrailDB.settings) == "table" and HearthAndTrailDB.settings or {}
+  HearthAndTrailDB.characters = type(HearthAndTrailDB.characters) == "table" and HearthAndTrailDB.characters or {}
+
+  local settings = HearthAndTrailDB.settings
+  if settings.autoScreenshotOnLevelUp == nil then
+    settings.autoScreenshotOnLevelUp = true
+  end
+  if settings.autoScreenshotOnHardcoreDeath == nil then
+    settings.autoScreenshotOnHardcoreDeath = true
+  end
+  if settings.minLootQuality == nil then
+    settings.minLootQuality = 2
+  end
+  if settings.suppressAutoPlayedChat == nil then
+    settings.suppressAutoPlayedChat = true
+  end
+end
+
+--- Returns the global addon settings table, initialized defensively.
+function HT.GetSettings()
+  HT.EnsureDatabase()
+  return HearthAndTrailDB.settings
 end
 
 --- Returns the current character's SavedVariables entry, initializing missing
 --- subtables defensively without clobbering existing records.
 function HT.GetCharacterEntry()
-  EnsureDatabaseInitialized()
+  HT.EnsureDatabase()
   local identity = HT.GetCharacterIdentity()
   local characters = HearthAndTrailDB.characters
 
@@ -24,41 +45,260 @@ function HT.GetCharacterEntry()
     characters[identity.key] = entry
   end
 
-  entry.meta = entry.meta or {
-    region = identity.region,
-    firstName = identity.firstName,
-    surname = identity.surname,
-    slug = identity.slug,
-    classFile = select(2, UnitClass("player")) or "UNKNOWN",
-    raceFile = select(2, UnitRace("player")) or "UNKNOWN",
-    faction = UnitFactionGroup("player") or "Neutral",
-    ruleset = "Normal",
-    isHardcore = false,
-  }
-  entry.events = entry.events or {}
-  entry.snapshots = entry.snapshots or {}
+  local detectedRuleset, detectedHc = HT.DetectRulesetInfo()
+  local classOk, _, classFile = HT.SafeCall(UnitClass, "player")
+  local raceOk, _, raceFile = HT.SafeCall(UnitRace, "player")
+  local factionOk, faction = HT.SafeCall(UnitFactionGroup, "player")
+
+  if type(entry.meta) ~= "table" then
+    entry.meta = {}
+  end
+
+  local meta = entry.meta
+  meta.region = identity.region
+  meta.firstName = identity.firstName
+  meta.surname = identity.surname
+  meta.slug = identity.slug
+  meta.classFile = (classOk and HT.SafeString(classFile, nil)) or HT.SafeString(meta.classFile, "UNKNOWN")
+  meta.raceFile = (raceOk and HT.SafeString(raceFile, nil)) or HT.SafeString(meta.raceFile, "UNKNOWN")
+  meta.faction = (factionOk and HT.SafeString(faction, nil)) or HT.SafeString(meta.faction, "Neutral")
+
+  if meta.rulesetOverride ~= true then
+    local normalizedRuleset, normalizedHc = HT.NormalizeRuleset(detectedRuleset)
+    meta.ruleset = normalizedRuleset or HT.SafeString(meta.ruleset, "Normal")
+    if detectedHc ~= nil then
+      meta.isHardcore = detectedHc
+    elseif meta.isHardcore == nil then
+      meta.isHardcore = false
+    end
+  else
+    meta.ruleset = HT.SafeString(meta.ruleset, "Normal")
+    meta.isHardcore = meta.isHardcore == true
+  end
+
+  entry.events = type(entry.events) == "table" and entry.events or {}
+  entry.snapshots = type(entry.snapshots) == "table" and entry.snapshots or {}
+  entry.nextEventSeq = HT.SafeNumber(entry.nextEventSeq, #entry.events)
+  entry.nextSnapshotSeq = HT.SafeNumber(entry.nextSnapshotSeq, #entry.snapshots)
 
   return entry, identity.key
+end
+
+--- Returns monotonically increasing interpolated `/played` seconds if anchored in this session,
+--- falling back to `lastKnownPlayedSeconds` / `lastPlayedSync.totalSeconds`.
+function HT.GetInterpolatedPlayedSeconds(entry)
+  local meta = entry.meta or {}
+  local lastKnown = HT.SafeNumber(meta.lastKnownPlayedSeconds, nil)
+  if lastKnown == nil and type(meta.lastPlayedSync) == "table" then
+    lastKnown = HT.SafeNumber(meta.lastPlayedSync.totalSeconds, nil)
+  end
+
+  local computed = lastKnown
+  if type(HT.runtimePlayedAnchor) == "table" then
+    local anchorTotal = HT.SafeNumber(HT.runtimePlayedAnchor.totalSeconds, nil)
+    local anchorUptime = HT.SafeNumber(HT.runtimePlayedAnchor.uptimeAtSample, nil)
+    if anchorTotal and anchorUptime then
+      local elapsed = math.max(0, HT.GetUptime() - anchorUptime)
+      computed = math.floor(anchorTotal + elapsed)
+    end
+  end
+
+  if computed == nil then
+    return nil
+  end
+
+  if lastKnown and computed < lastKnown then
+    computed = math.floor(lastKnown)
+  else
+    computed = math.floor(computed)
+  end
+
+  if lastKnown == nil or computed > lastKnown then
+    meta.lastKnownPlayedSeconds = computed
+  end
+
+  return computed
+end
+
+--- Allocates a strictly monotonic sequence ID for `entry.events`.
+function HT.NextEventSeq(entry)
+  local currentMax = math.max(HT.SafeNumber(entry.nextEventSeq, 0), #entry.events)
+  local nextSeq = math.floor(currentMax) + 1
+  entry.nextEventSeq = nextSeq
+  return nextSeq
+end
+
+--- Allocates a strictly monotonic sequence ID for `entry.snapshots`.
+function HT.NextSnapshotSeq(entry)
+  local currentMax = math.max(HT.SafeNumber(entry.nextSnapshotSeq, 0), #entry.snapshots)
+  local nextSeq = math.floor(currentMax) + 1
+  entry.nextSnapshotSeq = nextSeq
+  return nextSeq
+end
+
+--- Builds a canonical journey event, appends it to `entry.events`, and returns it.
+function HT.AppendEvent(eventType, payload, overrides)
+  local entry = HT.GetCharacterEntry()
+  local opt = type(overrides) == "table" and overrides or {}
+
+  local levelOk, rawLevel = HT.SafeCall(UnitLevel, "player")
+  local detectedLevel = levelOk and HT.SafeNumber(rawLevel, 1) or 1
+  local level = math.floor(math.max(1, HT.SafeNumber(opt.level, detectedLevel)))
+
+  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
+  local money = math.floor(math.max(0, HT.SafeNumber(opt.money, moneyOk and HT.SafeNumber(rawMoney, 0) or 0)))
+
+  local loc = HT.GetLocationInfo()
+  local played = opt.played ~= nil and HT.SafeNumber(opt.played, nil) or HT.GetInterpolatedPlayedSeconds(entry)
+  if played ~= nil then
+    played = math.floor(math.max(0, played))
+  end
+
+  local eventRecord = {
+    seq = HT.NextEventSeq(entry),
+    type = eventType,
+    ts = HT.SafeNumber(opt.ts, HT.GetTimestamp()),
+    level = level,
+    played = played,
+    money = money,
+    mapId = loc.mapId,
+    x = loc.x,
+    y = loc.y,
+    zone = loc.zone,
+    subzone = loc.subzone,
+    instanceId = loc.instanceId,
+    instanceName = loc.instanceName,
+    screenshotRequestedAt = HT.SafeNumber(opt.screenshotRequestedAt, nil),
+    payload = type(payload) == "table" and payload or {},
+  }
+
+  table.insert(entry.events, eventRecord)
+  return eventRecord
 end
 
 coreFrame:RegisterEvent("ADDON_LOADED")
 coreFrame:SetScript("OnEvent", function(_, eventName, loadedAddon)
   if eventName == "ADDON_LOADED" and loadedAddon == addonName then
-    HT.SafeCall(EnsureDatabaseInitialized)
+    HT.SafeCall(HT.EnsureDatabase)
   end
 end)
 
-SLASH_HEARTHANDTRAIL1 = "/hat"
-SlashCmdList["HEARTHANDTRAIL"] = function()
+local LOOT_QUALITY_NAMES = {
+  [0] = "Poor",
+  [1] = "Common",
+  [2] = "Uncommon+",
+  [3] = "Rare+",
+  [4] = "Epic+",
+  [5] = "Legendary",
+}
+
+local function PrintStatus()
   local entry, charKey = HT.GetCharacterEntry()
-  local eventCount = type(entry.events) == "table" and #entry.events or 0
+  local settings = HT.GetSettings()
+  local levelOk, rawLevel = HT.SafeCall(UnitLevel, "player")
+  local level = math.floor(math.max(1, levelOk and HT.SafeNumber(rawLevel, 1) or 1))
+  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
+  local money = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  local played = HT.GetInterpolatedPlayedSeconds(entry)
+  local rulesetTag = entry.meta.isHardcore and "|cffff4444[HARDCORE]|r" or ("[" .. tostring(entry.meta.ruleset) .. "]")
 
   HT.Print(
     string.format(
-      "v%s | Character: %s | Recorded events: %d",
+      "v%s | %s %s (Lv %d) | Gold: %s | /played: %s",
       HT.ADDON_VERSION,
       charKey,
-      eventCount
+      rulesetTag,
+      level,
+      HT.FormatCopper(money),
+      played and HT.FormatDuration(played) or "syncing..."
     )
   )
+  HT.Print(
+    string.format(
+      "Events: %d | Snapshots: %d | Level-up Screenshot: %s | Loot filter: %s",
+      #entry.events,
+      #entry.snapshots,
+      settings.autoScreenshotOnLevelUp ~= false and "ON" or "OFF",
+      LOOT_QUALITY_NAMES[settings.minLootQuality] or tostring(settings.minLootQuality)
+    )
+  )
+end
+
+local function PrintHelp()
+  HT.Print("Commands:")
+  HT.Print("  /hat status - Show character & tracking status")
+  HT.Print("  /hat screenshot [note] - Capture screenshot & timeline marker")
+  HT.Print("  /hat autoshot [on|off] - Toggle auto-screenshot on level-up")
+  HT.Print("  /hat loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
+  HT.Print("  /hat ruleset [normal|pvp|rp|rp-pvp|hardcore] - Override ruleset")
+  HT.Print("  /hat snapshot - Capture immediate gear & talent snapshot")
+end
+
+SLASH_HEARTHANDTRAIL1 = "/hat"
+SlashCmdList["HEARTHANDTRAIL"] = function(msg)
+  local trimmed = string.gsub(tostring(msg or ""), "^%s+", "")
+  trimmed = string.gsub(trimmed, "%s+$", "")
+  local cmd, rest = string.match(trimmed, "^(%S+)%s*(.-)$")
+  cmd = cmd and string.lower(cmd) or "status"
+
+  if cmd == "" or cmd == "status" then
+    PrintStatus()
+  elseif cmd == "screenshot" or cmd == "shot" then
+    local ev = HT.TriggerManualScreenshot(rest ~= "" and rest or nil)
+    HT.Print(string.format("Screenshot captured (event #%d).", ev.seq))
+  elseif cmd == "autoshot" then
+    local settings = HT.GetSettings()
+    local arg = string.lower(rest or "")
+    if arg == "on" or arg == "true" or arg == "1" then
+      settings.autoScreenshotOnLevelUp = true
+    elseif arg == "off" or arg == "false" or arg == "0" then
+      settings.autoScreenshotOnLevelUp = false
+    else
+      settings.autoScreenshotOnLevelUp = not (settings.autoScreenshotOnLevelUp ~= false)
+    end
+    HT.Print("Auto-screenshot on level-up: " .. (settings.autoScreenshotOnLevelUp and "ON" or "OFF"))
+  elseif cmd == "loot" then
+    local settings = HT.GetSettings()
+    local arg = string.lower(rest or "")
+    local map = {
+      ["0"] = 0, poor = 0,
+      ["1"] = 1, common = 1,
+      ["2"] = 2, uncommon = 2, green = 2,
+      ["3"] = 3, rare = 3, blue = 3,
+      ["4"] = 4, epic = 4, purple = 4,
+      ["5"] = 5, legendary = 5,
+    }
+    if map[arg] ~= nil then
+      settings.minLootQuality = map[arg]
+      HT.Print("Minimum loot filter set to: " .. (LOOT_QUALITY_NAMES[map[arg]] or tostring(map[arg])))
+    else
+      HT.Print("Current loot filter: " .. (LOOT_QUALITY_NAMES[settings.minLootQuality] or tostring(settings.minLootQuality)) .. " (use: 2|3|4|uncommon|rare|epic)")
+    end
+  elseif cmd == "ruleset" then
+    local entry = HT.GetCharacterEntry()
+    if not rest or rest == "" then
+      HT.Print(string.format("Current ruleset: %s (Hardcore=%s)", tostring(entry.meta.ruleset), tostring(entry.meta.isHardcore)))
+      return
+    end
+    local normalized, isHc = HT.NormalizeRuleset(rest)
+    if normalized then
+      entry.meta.ruleset = normalized
+      entry.meta.isHardcore = isHc
+      entry.meta.rulesetOverride = true
+      HT.Print(string.format("Ruleset overridden to %s (Hardcore=%s).", normalized, tostring(isHc)))
+    else
+      HT.Print("Unknown ruleset. Use: normal, pvp, rp, rp-pvp, or hardcore")
+    end
+  elseif cmd == "snapshot" then
+    local snap = HT.CaptureSnapshot("GEAR_CHANGE")
+    local count = 0
+    for _ in pairs(snap.equipment) do
+      count = count + 1
+    end
+    HT.Print(string.format("Captured snapshot #%d (%d equipped slots).", snap.seq, count))
+  elseif cmd == "help" then
+    PrintHelp()
+  else
+    HT.Print("Unknown subcommand '" .. cmd .. "'. Type /hat help for commands.")
+  end
 end

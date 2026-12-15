@@ -9,6 +9,14 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./lua-parser": {
+      "types": "./src/lua-parser/index.ts",
+      "default": "./src/lua-parser/index.ts"
+    },
+    "./canonical": {
+      "types": "./src/hash/canonical.ts",
+      "default": "./src/hash/canonical.ts"
     }
   },
   "scripts": {

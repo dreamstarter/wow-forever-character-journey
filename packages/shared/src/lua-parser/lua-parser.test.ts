@@ -1,0 +1,286 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildHashedSyncBatches } from "../sync/build-hashed-batches";
+import {
+  LuaParseError,
+  extractSyncBatches,
+  normalizeHearthAndTrailDb,
+  parseHearthAndTrailLua,
+  parseLuaSavedVariables,
+} from "./index";
+
+function loadFixture(name: string): string {
+  return readFileSync(resolve(__dirname, "__fixtures__", name), "utf-8");
+}
+
+describe("lua-parser fixtures", () => {
+  it("parses normal-journey.lua end-to-end and generates deterministic hashed batches", () => {
+    const source = loadFixture("normal-journey.lua");
+    const parsed = parseHearthAndTrailLua(source);
+
+    expect(parsed.status).toBe("ok");
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.db.settings).toEqual({
+      autoScreenshotOnLevelUp: true,
+      autoScreenshotOnHardcoreDeath: true,
+      minLootQuality: 2,
+      suppressAutoPlayedChat: true,
+    });
+
+    const aldric = parsed.db.characters["US:Aldric-Stormwind"];
+    expect(aldric).toBeDefined();
+    expect(aldric?.events).toHaveLength(8);
+    expect(aldric?.events[3]?.payload).toEqual({ deltaCopper: -5000 });
+    expect(aldric?.events[5]?.instanceId).toBe(36);
+    expect(aldric?.events[5]?.instanceName).toBe("The Deadmines");
+    expect(aldric?.snapshots).toHaveLength(2);
+    expect(aldric?.snapshots[0]?.equipment["16"]).toEqual({
+      itemId: 2042,
+      enchantId: 0,
+    });
+
+    const batches = extractSyncBatches(parsed.db, "browser_fsa");
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.events).toHaveLength(8);
+
+    const hashedA = buildHashedSyncBatches(parsed.db, "browser_fsa");
+    const hashedB = buildHashedSyncBatches(
+      parseHearthAndTrailLua(source).db,
+      "browser_fsa",
+    );
+    expect(hashedA).toEqual(hashedB);
+    expect(hashedA[0]?.events[0]?.eventHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(hashedA[0]?.snapshots[0]?.snapshotHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("parses hardcore-fallen.lua and preserves 1-based equipment slot IDs 1..19", () => {
+    const source = loadFixture("hardcore-fallen.lua");
+    const parsed = parseHearthAndTrailLua(source);
+
+    expect(parsed.status).toBe("ok");
+
+    const kaelen = parsed.db.characters["US:Kaelen-Duskwood"];
+    expect(kaelen?.meta.isHardcore).toBe(true);
+    expect(kaelen?.events[0]?.type).toBe("DEATH");
+    expect(kaelen?.events[0]?.screenshotRequestedAt).toBe(1797300100);
+    expect(kaelen?.events[0]?.payload).toEqual({
+      killerName: "Defias Pillager",
+    });
+
+    const deathSnap = kaelen?.snapshots[0];
+    expect(deathSnap?.reason).toBe("DEATH");
+    expect(Object.keys(deathSnap?.equipment ?? {})).toHaveLength(19);
+    expect(deathSnap?.equipment["0"]).toBeUndefined();
+    expect(deathSnap?.equipment["1"]).toEqual({ itemId: 1001, enchantId: 0 });
+    expect(deathSnap?.equipment["19"]).toEqual({ itemId: 1019, enchantId: 0 });
+
+    const bram = parsed.db.characters["EU:Bram-Ironforge"];
+    expect(bram?.events[0]?.payload).toEqual({ killerName: "Unknown" });
+    expect(bram?.snapshots).toEqual([]);
+  });
+});
+
+describe("cold-start & empty SavedVariables handling", () => {
+  it("handles empty string, nil DB, empty table, and empty characters safely", () => {
+    expect(parseHearthAndTrailLua("").status).toBe("empty_or_cold_start");
+    expect(
+      parseHearthAndTrailLua("HearthAndTrailDB = nil").status,
+    ).toBe("empty_or_cold_start");
+    expect(parseHearthAndTrailLua("HearthAndTrailDB = {}").status).toBe(
+      "empty_or_cold_start",
+    );
+    expect(
+      parseHearthAndTrailLua(
+        "HearthAndTrailDB = { schemaVersion = 1, characters = {} }",
+      ).status,
+    ).toBe("empty_or_cold_start");
+
+    const nilNorm = normalizeHearthAndTrailDb(null);
+    expect(nilNorm.status).toBe("empty_or_cold_start");
+    expect(nilNorm.warnings[0]).toMatch(/cold-start/i);
+  });
+
+  it("coerces empty events/snapshots/equipment/payload tables and warns when all characters are empty", () => {
+    const lua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        characters = {
+          ["US:Empty-Hero"] = {
+            meta = {
+              region = "us",
+              firstName = "Empty",
+              surname = "Hero",
+              slug = "empty-hero",
+              classFile = "ROGUE",
+              raceFile = "Human",
+              faction = "Alliance",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {},
+            snapshots = {},
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(lua);
+    expect(parsed.status).toBe("ok");
+    expect(parsed.warnings).toHaveLength(1);
+    expect(parsed.db.characters["US:Empty-Hero"]?.events).toEqual([]);
+    expect(parsed.db.characters["US:Empty-Hero"]?.snapshots).toEqual([]);
+
+    const legacyLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        characters = {
+          ["US:Legacy-Hero"] = {
+            meta = {
+              region = "us",
+              firstName = "Legacy",
+              surname = "Hero",
+              slug = "legacy-hero",
+              classFile = "PRIEST",
+              raceFile = "Human",
+              faction = "Alliance",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {
+              {
+                seq = 1,
+                type = "ZONE_CHANGE",
+                ts = 1797280000,
+                level = 10,
+                instance = { id = 36, name = "The Deadmines", difficultyId = 1 },
+                payload = {},
+              },
+            },
+            snapshots = {
+              {
+                seq = 1,
+                ts = 1797280000,
+                reason = "LOGOUT",
+                level = 10,
+                equipment = {},
+              },
+            },
+          },
+        },
+      }
+    `;
+
+    const legacyParsed = parseHearthAndTrailLua(legacyLua);
+    const ev = legacyParsed.db.characters["US:Legacy-Hero"]?.events[0];
+    expect(ev?.instanceId).toBe(36);
+    expect(ev?.instanceName).toBe("The Deadmines");
+    expect(ev?.payload).toEqual({ difficultyId: 1 });
+    expect(
+      legacyParsed.db.characters["US:Legacy-Hero"]?.snapshots[0]?.equipment,
+    ).toEqual({});
+  });
+});
+
+describe("Lua syntax edge cases and error reporting", () => {
+  it("supports BOM, comments, long strings, escapes, numbers, semicolons, mixed tables, and nil omission", () => {
+    const source = [
+      "\uFEFF-- leading comment",
+      "--[[ block comment with ]] ignored = 999",
+      "--[=[ long block comment with [[nested]] ]=]",
+      "TestTable = {",
+      '  utf8Bytes = "Caf\\195\\169";',
+      '  hexEscape = "\\x41\\x42";',
+      '  unicodeEscape = "\\u{2694}";',
+      '  quoted = "line1\\nline2\\"\\\\\\\'";',
+      "  lineCont = 'hello\\\nworld';",
+      "  skipWs = 'a\\z   \n   b';",
+      "  longStr = [=[",
+      "first line",
+      "second [[line]]]=];",
+      "  negInt = -42;",
+      "  floatVal = .5;",
+      "  sciVal = 1.5e-2;",
+      "  hexVal = 0x1F;",
+      "  omitted = nil;",
+      '  "firstPos";',
+      '  [2] = "secondPos";',
+      "  nested = { 10, 20, 30 };",
+      "}",
+    ].join("\n");
+
+    const globals = parseLuaSavedVariables(source);
+    const tbl = globals.TestTable as Record<string, unknown>;
+
+    expect(tbl.utf8Bytes).toBe("Café");
+    expect(tbl.hexEscape).toBe("AB");
+    expect(tbl.unicodeEscape).toBe("⚔");
+    expect(tbl.quoted).toBe("line1\nline2\"\\'");
+    expect(tbl.lineCont).toBe("hello\nworld");
+    expect(tbl.skipWs).toBe("ab");
+    expect(tbl.longStr).toBe("first line\nsecond [[line]]");
+    expect(tbl.negInt).toBe(-42);
+    expect(tbl.floatVal).toBe(0.5);
+    expect(tbl.sciVal).toBe(0.015);
+    expect(tbl.hexVal).toBe(31);
+    expect("omitted" in tbl).toBe(false);
+    expect(tbl["1"]).toBe("firstPos");
+    expect(tbl["2"]).toBe("secondPos");
+    expect(tbl.nested).toEqual([10, 20, 30]);
+  });
+
+  it("chunks large batches respecting SyncBatch max sizes", () => {
+    const events = Array.from({ length: 505 }, (_, i) => ({
+      seq: i + 1,
+      type: "MONEY_DELTA" as const,
+      ts: 1797280000 + i,
+      level: 10,
+      payload: { deltaCopper: 100 },
+    }));
+
+    const batches = extractSyncBatches(
+      {
+        schemaVersion: 1,
+        characters: {
+          "US:Bulk-Hero": {
+            meta: {
+              region: "us",
+              firstName: "Bulk",
+              surname: "Hero",
+              slug: "bulk-hero",
+              classFile: "HUNTER",
+              raceFile: "NightElf",
+              faction: "Alliance",
+              ruleset: "Normal",
+              isHardcore: false,
+            },
+            events,
+            snapshots: [],
+          },
+        },
+      },
+      "node_watcher",
+    );
+
+    expect(batches).toHaveLength(2);
+    expect(batches[0]?.events).toHaveLength(500);
+    expect(batches[1]?.events).toHaveLength(5);
+  });
+
+  it("throws LuaParseError with accurate line/column on malformed Lua and excessive nesting", () => {
+    const malformed = "HearthAndTrailDB = {\n  bad = 'unterminated\n}";
+    let caught: unknown;
+    try {
+      parseLuaSavedVariables(malformed);
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(LuaParseError);
+    expect((caught as LuaParseError).line).toBe(2);
+    expect((caught as LuaParseError).column).toBe(9);
+
+    const deep = `Deep = ${"{".repeat(65)} 1 ${"}".repeat(65)}`;
+    expect(() => parseLuaSavedVariables(deep)).toThrow(LuaParseError);
+  });
+});

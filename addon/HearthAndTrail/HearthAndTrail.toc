@@ -1,4 +1,4 @@
-## Interface: 11507
+## Interface: 11507, 11508, 16001
 ## Title: Hearth and Trail
 ## Notes: Zero-UI chronological journey recorder for WoW: Forever
 ## Author: Hearth and Trail
