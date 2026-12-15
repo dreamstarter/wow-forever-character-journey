@@ -14,9 +14,10 @@ export async function TopNav() {
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)]/90 bg-[var(--bg-canvas)]/88 shadow-[0_4px_20px_rgba(0,0,0,0.35)] backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-6">
           <Link
             href="/"
+            aria-label="Hearth and Trail Home"
             className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-sm font-semibold tracking-wide text-[var(--accent-gold)]"
           >
             <Image
@@ -27,7 +28,9 @@ export async function TopNav() {
               className="h-7 w-7 rounded-md border border-[var(--border-brass)]/70 object-cover shadow-[0_0_12px_rgba(229,184,92,0.2)]"
               priority
             />
-            <span className="font-display tracking-wider">Hearth &amp; Trail</span>
+            <span className="hidden font-display tracking-wider sm:inline">
+              Hearth &amp; Trail
+            </span>
           </Link>
 
           <TopNavLinks isAuthenticated={Boolean(user)} />

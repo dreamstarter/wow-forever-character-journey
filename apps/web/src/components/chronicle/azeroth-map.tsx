@@ -914,9 +914,11 @@ export function AzerothMap({
             })}
           </div>
 
-          <span className="pointer-events-none hidden rounded-lg border border-[var(--border-subtle)]/70 bg-[#0b0e14]/75 px-2.5 py-1 font-mono-tabular text-[10px] text-[var(--text-secondary)] backdrop-blur-md xl:inline-flex">
-            Click zone • Right-click back
-          </span>
+          {tall && (
+            <span className="pointer-events-none hidden whitespace-nowrap rounded-lg border border-[var(--border-subtle)]/70 bg-[#0b0e14]/75 px-2.5 py-1 font-mono-tabular text-[10px] text-[var(--text-secondary)] backdrop-blur-md xl:inline-flex">
+              Click zone • Right-click back
+            </span>
+          )}
         </div>
       </div>
     </div>
