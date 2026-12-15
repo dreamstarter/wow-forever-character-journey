@@ -14,5 +14,8 @@
     "db:generate": "pnpm --filter @hearth-and-trail/web db:generate",
     "db:migrate": "pnpm --filter @hearth-and-trail/web db:migrate",
     "db:studio": "pnpm --filter @hearth-and-trail/web db:studio"
+  },
+  "devDependencies": {
+    "supabase": "^3.6.0"
   }
 }
