@@ -98,4 +98,21 @@ describe("sync-watcher backup", () => {
     expect(wipeAttempt.retainedCount).toBe(10);
     expect(await listAccountBackups(wowDir, account)).toHaveLength(10);
   });
+
+  it("supports saving backups to a custom backupRootDir outside wowDir", async () => {
+    const wowDir = await makeTempDir();
+    const customBackupRoot = await makeTempDir();
+
+    const created = await createRollingBackup({
+      wowDir,
+      accountName: "DREAMSTARTER",
+      backupRootDir: customBackupRoot,
+      content: 'HearthAndTrailDB = { ["schemaVersion"] = 1 }',
+    });
+
+    expect(created.created).toBe(true);
+    expect(created.backupPath?.startsWith(customBackupRoot)).toBe(true);
+    expect(await listAccountBackups(wowDir, "DREAMSTARTER", customBackupRoot)).toHaveLength(1);
+    expect(await listAccountBackups(wowDir, "DREAMSTARTER")).toHaveLength(0);
+  });
 });

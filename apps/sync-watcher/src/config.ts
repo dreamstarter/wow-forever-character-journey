@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 export interface WatcherConfig {
   wowDir: string;
+  backupDir: string;
   apiUrl: string;
   token: string | null;
   once: boolean;
@@ -13,10 +15,16 @@ export interface WatcherConfig {
   maxBackups: number;
   retryIntervalMs: number;
   help: boolean;
+  setup: boolean;
+  installAutostart: boolean;
+  uninstallAutostart: boolean;
+  installAddon: boolean;
+  needsSetup: boolean;
 }
 
-interface WatcherJsonConfig {
+export interface PersistentWatcherJsonConfig {
   wowDir?: string;
+  backupDir?: string;
   apiUrl?: string;
   token?: string;
   uploadScreenshots?: boolean;
@@ -27,18 +35,17 @@ interface WatcherJsonConfig {
 
 const DEFAULT_API_URL = "https://hearth-and-trail.vercel.app";
 
-const WINDOWS_WOW_CANDIDATE_ROOTS = [
-  "C:\\Program Files (x86)\\World of Warcraft",
-  "C:\\Program Files\\World of Warcraft",
-  "C:\\World of Warcraft",
-  "D:\\World of Warcraft",
-  "D:\\Games\\World of Warcraft",
-  "E:\\World of Warcraft",
-  "E:\\Games\\World of Warcraft",
-  "F:\\World of Warcraft",
-  "F:\\Games\\World of Warcraft",
-  "G:\\World of Warcraft",
-  "G:\\Games\\World of Warcraft",
+const SUBFOLDER_CANDIDATES = [
+  "World of Warcraft",
+  path.join("Program Files (x86)", "World of Warcraft"),
+  path.join("Program Files", "World of Warcraft"),
+  path.join("Games", "World of Warcraft"),
+  path.join("Blizzard", "World of Warcraft"),
+];
+
+const WOW_REGISTRY_KEYS = [
+  "HKLM\\SOFTWARE\\WOW6432Node\\Blizzard Entertainment\\World of Warcraft",
+  "HKLM\\SOFTWARE\\Blizzard Entertainment\\World of Warcraft",
 ];
 
 /**
@@ -56,10 +63,45 @@ export function maskToken(token: string | null | undefined): string {
 }
 
 /**
+ * Returns the primary persistent JSON config path (`%APPDATA%\HearthAndTrail\config.json`).
+ */
+export function getUserConfigPath(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const appDataDir =
+    env.APPDATA && env.APPDATA.trim().length > 0
+      ? env.APPDATA.trim()
+      : path.join(os.homedir(), "AppData", "Roaming");
+  return path.join(appDataDir, "HearthAndTrail", "config.json");
+}
+
+/**
+ * Saves persistent settings into `%APPDATA%\HearthAndTrail\config.json` (merging with existing keys).
+ */
+export function saveUserConfig(
+  partial: PersistentWatcherJsonConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const configPath = getUserConfigPath(env);
+  const existing = readJsonConfigFile(configPath);
+  const merged: PersistentWatcherJsonConfig = {
+    ...existing,
+    ...partial,
+  };
+  mkdirSync(path.dirname(configPath), { recursive: true });
+  writeFileSync(configPath, JSON.stringify(merged, null, 2), "utf8");
+  return configPath;
+}
+
+/**
  * Normalizes a user-supplied WoW folder so either `<root>` or `<root>\_forever_` resolves to `_forever_`.
  */
 export function normalizeWowForeverDir(inputDir: string): string {
-  const resolved = path.resolve(inputDir);
+  const trimmed = inputDir.trim().replace(/^["']|["']$/g, "");
+  const resolved = path.resolve(trimmed);
+  if (path.basename(resolved).toLowerCase() === "_forever_") {
+    return resolved;
+  }
   const foreverSubdir = path.join(resolved, "_forever_");
   if (existsSync(foreverSubdir)) {
     return foreverSubdir;
@@ -67,20 +109,80 @@ export function normalizeWowForeverDir(inputDir: string): string {
   return resolved;
 }
 
-/**
- * Auto-detects `World of Warcraft\_forever_` on standard Windows drives.
- */
-export function detectWowForeverDir(): string | null {
-  for (const root of WINDOWS_WOW_CANDIDATE_ROOTS) {
-    const foreverCandidate = path.join(root, "_forever_");
-    if (existsSync(foreverCandidate)) {
-      return foreverCandidate;
+function queryRegistryWowPaths(): string[] {
+  if (process.platform !== "win32") return [];
+  const results: string[] = [];
+
+  for (const regKey of WOW_REGISTRY_KEYS) {
+    try {
+      const stdout = execFileSync("reg", ["query", regKey, "/v", "InstallPath"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 2000,
+      });
+      const match = /InstallPath\s+REG_SZ\s+(.+)/i.exec(stdout);
+      if (match?.[1]) {
+        results.push(match[1].trim());
+      }
+    } catch {
+      // Registry key optional
     }
   }
-  return null;
+
+  return results;
 }
 
-function readJsonConfigFile(filePath: string): WatcherJsonConfig {
+/**
+ * Discovers all local WoW: Forever `_forever_` directories across Windows Registry
+ * `InstallPath` entries and standard drive/folder locations `C:`–`Z:`.
+ */
+export function detectWowForeverDirs(): string[] {
+  const found = new Set<string>();
+
+  const tryAddCandidate = (candidate: string) => {
+    const normalized = normalizeWowForeverDir(candidate);
+    if (
+      existsSync(normalized) &&
+      (path.basename(normalized).toLowerCase() === "_forever_" ||
+        existsSync(path.join(normalized, "WTF")))
+    ) {
+      found.add(normalized);
+    }
+  };
+
+  for (const regPath of queryRegistryWowPaths()) {
+    tryAddCandidate(regPath);
+    const parent = path.dirname(regPath);
+    tryAddCandidate(path.join(parent, "_forever_"));
+  }
+
+  if (process.platform === "win32") {
+    for (let code = 67; code <= 90; code += 1) {
+      const drive = `${String.fromCharCode(code)}:\\`;
+      try {
+        if (!existsSync(drive)) continue;
+      } catch {
+        continue;
+      }
+
+      tryAddCandidate(path.join(drive, "_forever_"));
+      for (const sub of SUBFOLDER_CANDIDATES) {
+        tryAddCandidate(path.join(drive, sub));
+      }
+    }
+  }
+
+  return Array.from(found);
+}
+
+/**
+ * Returns the first auto-detected WoW: Forever `_forever_` folder, if any.
+ */
+export function detectWowForeverDir(): string | null {
+  return detectWowForeverDirs()[0] ?? null;
+}
+
+function readJsonConfigFile(filePath: string): PersistentWatcherJsonConfig {
   try {
     if (!existsSync(filePath)) return {};
     const raw = readFileSync(filePath, "utf8");
@@ -88,7 +190,7 @@ function readJsonConfigFile(filePath: string): WatcherJsonConfig {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {};
     }
-    return parsed as WatcherJsonConfig;
+    return parsed as PersistentWatcherJsonConfig;
   } catch {
     return {};
   }
@@ -99,11 +201,16 @@ export function getCliHelpText(): string {
     "Hearth and Trail — Windows Background Sync Watcher",
     "",
     "Usage:",
+    "  HearthAndTrail-SyncWatcher.exe [options]",
     "  pnpm watcher:start -- [options]",
-    "  powershell -ExecutionPolicy Bypass -File scripts/start-sync-watcher.ps1 [options]",
     "",
     "Options:",
-    "  --wow-dir <path>        Path to World of Warcraft\\_forever_ (auto-detected on C:-G:)",
+    "  --setup                 Run interactive Setup Wizard (pick WoW & backup folders + token)",
+    "  --install-addon         Install/update bundled HearthAndTrail WoW addon into _forever_",
+    "  --install-autostart     Start automatically when Windows starts",
+    "  --uninstall-autostart   Remove Windows startup entry",
+    "  --wow-dir <path>        Path to World of Warcraft\\_forever_ (any custom drive/path)",
+    "  --backup-dir <path>     Custom folder for 10 rolling .bak SavedVariables backups",
     "  --api-url <url>         Hearth and Trail web URL (default: https://hearth-and-trail.vercel.app)",
     "  --token <hat_sync_...>  Personal Sync Token from /settings (or HAT_SYNC_TOKEN env)",
     "  --once                  Run one immediate scan + backup + sync and exit",
@@ -123,13 +230,14 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 
 /**
  * Resolves watcher configuration from CLI flags, environment variables,
- * optional JSON config files, and Windows path auto-detection.
+ * `%APPDATA%\HearthAndTrail\config.json`, legacy JSON files, and WoW auto-detection.
  */
 export function loadWatcherConfig(
   argv: string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
 ): WatcherConfig {
   let cliWowDir: string | undefined;
+  let cliBackupDir: string | undefined;
   let cliApiUrl: string | undefined;
   let cliToken: string | undefined;
   let cliOnce = false;
@@ -138,11 +246,23 @@ export function loadWatcherConfig(
   let cliDebounceMs: string | undefined;
   let cliMaxBackups: string | undefined;
   let help = false;
+  let setup = false;
+  let installAutostart = false;
+  let uninstallAutostart = false;
+  let installAddon = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
     if (arg === "--help" || arg === "-h") {
       help = true;
+    } else if (arg === "--setup" || arg === "--reconfigure") {
+      setup = true;
+    } else if (arg === "--install-autostart") {
+      installAutostart = true;
+    } else if (arg === "--uninstall-autostart") {
+      uninstallAutostart = true;
+    } else if (arg === "--install-addon") {
+      installAddon = true;
     } else if (arg === "--once") {
       cliOnce = true;
     } else if (arg === "--dry-run") {
@@ -153,6 +273,10 @@ export function loadWatcherConfig(
       cliWowDir = argv[++i];
     } else if (arg.startsWith("--wow-dir=")) {
       cliWowDir = arg.slice("--wow-dir=".length);
+    } else if (arg === "--backup-dir" && argv[i + 1]) {
+      cliBackupDir = argv[++i];
+    } else if (arg.startsWith("--backup-dir=")) {
+      cliBackupDir = arg.slice("--backup-dir=".length);
     } else if (arg === "--api-url" && argv[i + 1]) {
       cliApiUrl = argv[++i];
     } else if (arg.startsWith("--api-url=")) {
@@ -172,53 +296,98 @@ export function loadWatcherConfig(
     }
   }
 
+  const appDataConfig = readJsonConfigFile(getUserConfigPath(env));
   const homeConfig = readJsonConfigFile(path.join(os.homedir(), ".hearth-and-trail.json"));
-  const candidateWowDir = cliWowDir ?? env.HAT_WOW_DIR ?? homeConfig.wowDir ?? detectWowForeverDir();
 
-  if (!candidateWowDir && !help) {
-    throw new Error(
-      "Could not auto-detect World of Warcraft\\_forever_. Pass --wow-dir <path> or set HAT_WOW_DIR.",
-    );
-  }
+  const shouldSkipAutoDetect = help || uninstallAutostart;
+  const candidateWowDir =
+    cliWowDir ??
+    env.HAT_WOW_DIR ??
+    appDataConfig.wowDir ??
+    homeConfig.wowDir ??
+    (shouldSkipAutoDetect ? null : detectWowForeverDir());
 
   const wowDir = candidateWowDir ? normalizeWowForeverDir(candidateWowDir) : "";
   const wowConfig = wowDir
     ? readJsonConfigFile(path.join(wowDir, ".hearth-and-trail-watcher.json"))
     : {};
 
+  const candidateBackupDir =
+    cliBackupDir ??
+    env.HAT_BACKUP_DIR ??
+    appDataConfig.backupDir ??
+    wowConfig.backupDir ??
+    homeConfig.backupDir;
+
+  const backupDir =
+    candidateBackupDir && candidateBackupDir.trim().length > 0
+      ? path.resolve(candidateBackupDir.trim())
+      : wowDir
+        ? path.join(wowDir, ".hearth-and-trail-backups")
+        : "";
+
   const rawApiUrl = (
     cliApiUrl ??
     env.HAT_API_URL ??
+    appDataConfig.apiUrl ??
     wowConfig.apiUrl ??
     homeConfig.apiUrl ??
     DEFAULT_API_URL
   ).trim();
   const apiUrl = rawApiUrl.replace(/\/+$/, "");
 
-  const tokenRaw = cliToken ?? env.HAT_SYNC_TOKEN ?? wowConfig.token ?? homeConfig.token ?? null;
+  const tokenRaw =
+    cliToken ??
+    env.HAT_SYNC_TOKEN ??
+    appDataConfig.token ??
+    wowConfig.token ??
+    homeConfig.token ??
+    null;
   const token = tokenRaw && tokenRaw.trim().length > 0 ? tokenRaw.trim() : null;
+
+  const needsSetup =
+    !help &&
+    !installAutostart &&
+    !uninstallAutostart &&
+    !installAddon &&
+    !cliOnce &&
+    !cliDryRun &&
+    (!wowDir || !token);
 
   return {
     wowDir,
+    backupDir,
     apiUrl,
     token,
     once: cliOnce,
     dryRun: cliDryRun,
     uploadScreenshots:
       !cliNoScreenshots &&
-      (wowConfig.uploadScreenshots ?? homeConfig.uploadScreenshots ?? true),
+      (appDataConfig.uploadScreenshots ??
+        wowConfig.uploadScreenshots ??
+        homeConfig.uploadScreenshots ??
+        true),
     debounceMs: parsePositiveInt(
       cliDebounceMs ?? env.HAT_DEBOUNCE_MS,
-      wowConfig.debounceMs ?? homeConfig.debounceMs ?? 1500,
+      appDataConfig.debounceMs ?? wowConfig.debounceMs ?? homeConfig.debounceMs ?? 1500,
     ),
     maxBackups: Math.min(
       50,
       parsePositiveInt(
         cliMaxBackups ?? env.HAT_MAX_BACKUPS,
-        wowConfig.maxBackups ?? homeConfig.maxBackups ?? 10,
+        appDataConfig.maxBackups ?? wowConfig.maxBackups ?? homeConfig.maxBackups ?? 10,
       ),
     ),
-    retryIntervalMs: wowConfig.retryIntervalMs ?? homeConfig.retryIntervalMs ?? 30_000,
+    retryIntervalMs:
+      appDataConfig.retryIntervalMs ??
+      wowConfig.retryIntervalMs ??
+      homeConfig.retryIntervalMs ??
+      30_000,
     help,
+    setup,
+    installAutostart,
+    uninstallAutostart,
+    installAddon,
+    needsSetup,
   };
 }

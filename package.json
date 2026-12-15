@@ -10,6 +10,7 @@
     "test": "pnpm -r test",
     "lint": "pnpm --filter @hearth-and-trail/web lint",
     "addon:package": "powershell -ExecutionPolicy Bypass -File scripts/install-addon.ps1 -Zip",
+    "watcher:package": "powershell -ExecutionPolicy Bypass -File scripts/build-watcher-release.ps1",
     "watcher:start": "pnpm --filter @hearth-and-trail/sync-watcher start",
     "watcher:once": "pnpm --filter @hearth-and-trail/sync-watcher once",
     "verify:env": "pnpm --filter @hearth-and-trail/web verify:env",

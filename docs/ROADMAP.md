@@ -120,13 +120,14 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ### Post-Phase 4 Follow-Ups (Queued)
 
-#### Follow-Up 1: Live Windows Background Sync Watcher Verification & Autostart
+#### Follow-Up 1: Standalone Windows Background Sync Watcher, Setup Wizard & GitHub Release
 
-* **Goal:** Validate end-to-end hands-free syncing against a live WoW: Forever play session.
+* **Goal:** Allow any player (no developer tooling, Git, or Node.js required) to run zero-click background syncing across custom WoW: Forever install paths and custom backup folders via a standalone GitHub Releases download.
 * **Tasks:**
-  * Issue a Personal Sync Token (`hat_sync_...`) in `/settings` and start the watcher locally via `.\scripts\start-sync-watcher.ps1 -Token "<your hat_sync_... token>"`.
-  * Verify post-`/reload` and post-logout events sync to Supabase within 5 seconds, `WoWScrnShot_*` images transcode to WebP and commit cleanly, and rolling `.bak` files retain in `G:\World of Warcraft\_forever_\.hearth-and-trail-backups\`.
-  * Optionally register a Windows Task Scheduler startup job so the watcher starts automatically with Windows.
+  * Support flexible `--wow-dir` / `--backup-dir` overrides, Windows Registry (`HKLM\...\World of Warcraft`) + drive `C:`–`Z:` auto-discovery, and persistent settings in `%APPDATA%\HearthAndTrail\config.json`.
+  * Ship an interactive first-run Setup Wizard with a native Windows Folder Picker (`FolderBrowserDialog`), custom rolling backup location choice, one-click `/settings` browser launch for `hat_sync_...` token entry, bundled `HearthAndTrail` addon installation, and current-user Windows autostart (`HKCU\...\Run`).
+  * Package standalone `HearthAndTrail-SyncWatcher.exe` (Node SEA) + bundled `HearthAndTrail` addon + `Configure-Watcher.bat` / `Install-Addon.bat` into `HearthAndTrail-SyncWatcher-win64.zip` via `scripts/build-watcher-release.ps1` and `.github/workflows/release-watcher.yml`, published on GitHub Releases and linked directly in `/settings` and `/sync`.
+  * Validate a live Windows session using the packaged standalone executable against a custom WoW: Forever installation.
 
 #### Follow-Up 2: Performance, Route-Handler Auth Testing & Hygiene Hardening (Auditor Pass)
 

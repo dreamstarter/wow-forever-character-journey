@@ -85,7 +85,20 @@ async function encodeScreenshotForUpload(
     ext === ".png" ? "image/png" : "image/jpeg";
 
   try {
-    const sharpModule = await import("sharp");
+    const sharpPkg = "sharp";
+    const sharpModule = (await import(sharpPkg)) as {
+      default: (buf: Buffer) => {
+        rotate: () => {
+          resize: (opts: { width: number; withoutEnlargement: boolean }) => {
+            webp: (opts: { quality: number }) => {
+              toBuffer: (opts: {
+                resolveWithObject: true;
+              }) => Promise<{ data: Buffer; info: { width: number; height: number } }>;
+            };
+          };
+        };
+      };
+    };
     const sharpFn = sharpModule.default;
     const pipeline = sharpFn(rawBuffer).rotate().resize({
       width: 1920,
@@ -398,6 +411,7 @@ export class HearthTrailSyncClient {
       wowDir: this.config.wowDir,
       accountName,
       content,
+      backupRootDir: this.config.backupDir,
       maxBackups: this.config.maxBackups,
     });
 
@@ -406,7 +420,11 @@ export class HearthTrailSyncClient {
     const characterCount = Object.keys(parsed.db.characters).length;
 
     if (parsed.status === "empty_or_cold_start" || characterCount === 0) {
-      const priorBackups = await listAccountBackups(this.config.wowDir, accountName);
+      const priorBackups = await listAccountBackups(
+        this.config.wowDir,
+        accountName,
+        this.config.backupDir,
+      );
       if (priorBackups.length > 0 && warnings.length === 0) {
         warnings.push(
           `SavedVariables file had 0 characters while ${priorBackups.length} local backup(s) exist.`,

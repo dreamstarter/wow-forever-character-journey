@@ -35,7 +35,13 @@ function logLuaResult(res: ProcessLuaResult): void {
  * offline retries.
  */
 export async function runOnce(config: WatcherConfig): Promise<WatcherStats> {
-  const backupRootDir = path.join(config.wowDir, ".hearth-and-trail-backups");
+  if (!config.wowDir) {
+    throw new Error(
+      "World of Warcraft\\_forever_ folder is not configured. Run with --setup or --wow-dir <path>.",
+    );
+  }
+  const backupRootDir =
+    config.backupDir || path.join(config.wowDir, ".hearth-and-trail-backups");
   const queue = new OfflineSyncQueue(backupRootDir);
   const shotTracker = new UploadedScreenshotTracker(backupRootDir);
   const client = new HearthTrailSyncClient({ config, queue, shotTracker });
@@ -81,7 +87,13 @@ export async function runOnce(config: WatcherConfig): Promise<WatcherStats> {
 export async function startContinuousWatcher(
   config: WatcherConfig,
 ): Promise<() => Promise<void>> {
-  const backupRootDir = path.join(config.wowDir, ".hearth-and-trail-backups");
+  if (!config.wowDir) {
+    throw new Error(
+      "World of Warcraft\\_forever_ folder is not configured. Run with --setup or --wow-dir <path>.",
+    );
+  }
+  const backupRootDir =
+    config.backupDir || path.join(config.wowDir, ".hearth-and-trail-backups");
   const queue = new OfflineSyncQueue(backupRootDir);
   const shotTracker = new UploadedScreenshotTracker(backupRootDir);
   const client = new HearthTrailSyncClient({ config, queue, shotTracker });

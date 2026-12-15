@@ -50,13 +50,24 @@ export function isEmptyOrColdStartLua(content: string): boolean {
 }
 
 /**
+ * Resolves the root folder used for rolling `.bak` backups.
+ */
+export function resolveBackupRootDir(wowDir: string, backupRootDir?: string): string {
+  if (backupRootDir && backupRootDir.trim().length > 0) {
+    return path.resolve(backupRootDir.trim());
+  }
+  return path.join(wowDir, BACKUP_DIR_NAME);
+}
+
+/**
  * Lists existing `.bak` files for an account ordered newest-first.
  */
 export async function listAccountBackups(
   wowDir: string,
   accountName: string,
+  backupRootDir?: string,
 ): Promise<string[]> {
-  const accountBackupDir = path.join(wowDir, BACKUP_DIR_NAME, accountName);
+  const accountBackupDir = path.join(resolveBackupRootDir(wowDir, backupRootDir), accountName);
   try {
     const entries = await readdir(accountBackupDir, { withFileTypes: true });
     return entries
@@ -78,11 +89,20 @@ export async function createRollingBackup(options: {
   wowDir: string;
   accountName: string;
   content: string;
+  backupRootDir?: string;
   maxBackups?: number;
   now?: Date;
 }): Promise<BackupResult> {
-  const { wowDir, accountName, content, maxBackups = 10, now = new Date() } = options;
-  const existing = await listAccountBackups(wowDir, accountName);
+  const {
+    wowDir,
+    accountName,
+    content,
+    backupRootDir,
+    maxBackups = 10,
+    now = new Date(),
+  } = options;
+  const rootDir = resolveBackupRootDir(wowDir, backupRootDir);
+  const existing = await listAccountBackups(wowDir, accountName, rootDir);
 
   if (isEmptyOrColdStartLua(content)) {
     return {
@@ -110,7 +130,7 @@ export async function createRollingBackup(options: {
     }
   }
 
-  const accountBackupDir = path.join(wowDir, BACKUP_DIR_NAME, accountName);
+  const accountBackupDir = path.join(rootDir, accountName);
   await mkdir(accountBackupDir, { recursive: true });
 
   const stamp = formatTimestampForFilename(now);
@@ -120,7 +140,7 @@ export async function createRollingBackup(options: {
 
   await writeFile(backupPath, content, "utf8");
 
-  const updated = await listAccountBackups(wowDir, accountName);
+  const updated = await listAccountBackups(wowDir, accountName, rootDir);
   let prunedCount = 0;
 
   if (updated.length > maxBackups) {

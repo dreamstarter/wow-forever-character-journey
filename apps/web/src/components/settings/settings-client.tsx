@@ -549,19 +549,47 @@ export function SettingsClient({
             )}
           </div>
 
-          <div className="mt-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
-            <div className="font-semibold text-[var(--text-primary)]">
-              Windows Background Sync Watcher (Zero-Click Sync + 10 Rolling Backups)
+          <div className="mt-5 rounded-lg border border-[var(--border-brass)]/50 bg-[var(--bg-canvas)] p-4 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold text-[var(--text-primary)]">
+                  Windows Background Sync Watcher (Standalone App — No Git/Node Required)
+                </div>
+                <p className="mt-1 max-w-2xl text-[var(--text-secondary)]">
+                  Includes the standalone Windows <code className="text-[var(--text-primary)]">.exe</code>{" "}
+                  and the bundled <code className="text-[var(--text-primary)]">HearthAndTrail</code>{" "}
+                  WoW addon:
+                </p>
+                <ol className="mt-2 list-inside list-decimal space-y-1 text-[var(--text-secondary)]">
+                  <li>Download and extract the zip anywhere on your PC.</li>
+                  <li>
+                    Double-click{" "}
+                    <code className="text-[var(--accent-gold)]">HearthAndTrail-SyncWatcher.exe</code>.
+                  </li>
+                  <li>
+                    Pick your WoW <code className="text-[var(--text-primary)]">_forever_</code> folder
+                    on any drive, choose your backup folder, paste your{" "}
+                    <code className="text-[var(--accent-gold)]">hat_sync_...</code> token, and
+                    optionally enable Windows auto-start.
+                  </li>
+                </ol>
+              </div>
+              <a
+                href="https://github.com/dreamstarter/wow-forever-character-journey/releases/latest/download/HearthAndTrail-SyncWatcher-win64.zip"
+                className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Windows Sync Watcher (.zip)
+              </a>
             </div>
-            <p className="mt-1 text-[var(--text-secondary)]">
-              Run locally in Windows PowerShell to automatically sync after every{" "}
-              <code className="text-[var(--accent-gold)]">/reload</code> or logout and maintain 10
-              rolling <code className="text-[var(--text-primary)]">.bak</code> copies in{" "}
-              <code className="text-[var(--text-primary)]">_forever_\.hearth-and-trail-backups\</code>:
-            </p>
-            <pre className="mt-2 overflow-x-auto rounded bg-black/60 px-3 py-2 font-mono-tabular text-[11px] text-[var(--accent-gold)]">
-              {`.\\scripts\\start-sync-watcher.ps1 -Token "<your hat_sync_... token>"`}
-            </pre>
+            <details className="mt-3 border-t border-[var(--border-subtle)]/70 pt-2.5">
+              <summary className="cursor-pointer text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                Developer / Repo CLI Command
+              </summary>
+              <pre className="mt-2 overflow-x-auto rounded bg-black/60 px-3 py-2 font-mono-tabular text-[11px] text-[var(--accent-gold)]">
+                {`.\\scripts\\start-sync-watcher.ps1 -Token "<your hat_sync_... token>"`}
+              </pre>
+            </details>
           </div>
         </section>
       </div>

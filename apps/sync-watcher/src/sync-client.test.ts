@@ -72,6 +72,7 @@ function makeSampleLua(levelUpTs: number): string {
 function makeConfig(wowDir: string, overrides?: Partial<WatcherConfig>): WatcherConfig {
   return {
     wowDir,
+    backupDir: path.join(wowDir, ".hearth-and-trail-backups"),
     apiUrl: "https://hearth-and-trail.vercel.app",
     token: "hat_sync_test_token_value",
     once: true,
@@ -81,6 +82,11 @@ function makeConfig(wowDir: string, overrides?: Partial<WatcherConfig>): Watcher
     maxBackups: 10,
     retryIntervalMs: 30_000,
     help: false,
+    setup: false,
+    installAutostart: false,
+    uninstallAutostart: false,
+    installAddon: false,
+    needsSetup: false,
     ...overrides,
   };
 }
