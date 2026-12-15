@@ -5,6 +5,7 @@ import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
 import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
 import { getChronicleSharePath } from "@/lib/format/wow";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const PatchCharacterSchema = z
   .object({
@@ -95,6 +96,77 @@ export async function PATCH(
     return NextResponse.json(
       {
         error: "Failed to update character settings.",
+        detail: err instanceof Error ? err.message : String(err),
+      },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ region: string; slug: string }> },
+) {
+  try {
+    const user = await requireSessionUser();
+    const { region: rawRegion, slug: rawSlug } = await context.params;
+    const regionParsed = RegionSchema.safeParse(rawRegion.toLowerCase());
+    if (!regionParsed.success) {
+      return NextResponse.json({ error: "Invalid region." }, { status: 400 });
+    }
+
+    const db = getDb();
+    const slug = rawSlug.toLowerCase();
+
+    const [owned] = await db
+      .select({ id: schema.characters.id })
+      .from(schema.characters)
+      .where(
+        and(
+          eq(schema.characters.userId, user.userId),
+          eq(schema.characters.region, regionParsed.data),
+          eq(schema.characters.slug, slug),
+        ),
+      )
+      .limit(1);
+
+    if (!owned) {
+      return NextResponse.json({ error: "Character not found." }, { status: 404 });
+    }
+
+    const shotRows = await db
+      .select({ storagePath: schema.screenshots.storagePath })
+      .from(schema.screenshots)
+      .where(eq(schema.screenshots.characterId, owned.id));
+
+    if (shotRows.length > 0) {
+      try {
+        const admin = createAdminSupabaseClient();
+        await admin.storage
+          .from("screenshots")
+          .remove(shotRows.map((s) => s.storagePath));
+      } catch {
+        // Soft-fail storage removal so database cascade delete always completes
+      }
+    }
+
+    await db
+      .delete(schema.characters)
+      .where(and(eq(schema.characters.id, owned.id), eq(schema.characters.userId, user.userId)));
+
+    return NextResponse.json({
+      deleted: true,
+      id: owned.id,
+      region: regionParsed.data,
+      slug,
+    });
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      return NextResponse.json({ error: err.message }, { status: 401 });
+    }
+    return NextResponse.json(
+      {
+        error: "Failed to remove character.",
         detail: err instanceof Error ? err.message : String(err),
       },
       { status: 500 },

@@ -1,6 +1,9 @@
 import {
+  CLASSIC_CONTINENT_AREA_IDS,
   CLASSIC_INSTANCES,
   CLASSIC_ZONES,
+  MAP_CANVAS_HEIGHT,
+  MAP_CANVAS_WIDTH,
   type ClassicInstanceDef,
   type ClassicZoneDef,
   type ContinentBounds,
@@ -8,8 +11,11 @@ import {
 } from "./classic-zones";
 
 export {
+  CLASSIC_CONTINENT_AREA_IDS,
   CLASSIC_INSTANCES,
   CLASSIC_ZONES,
+  MAP_CANVAS_HEIGHT,
+  MAP_CANVAS_WIDTH,
   type ClassicInstanceDef,
   type ClassicZoneDef,
   type ContinentBounds,
@@ -18,11 +24,13 @@ export {
 
 export interface ProjectedPoint {
   continent: ContinentId;
-  /** Normalized continent X in 0..1000 (west -> east) */
+  mapId: number;
+  wowheadAreaId: number;
+  /** Calibrated continent X in 0..1002 (west -> east) */
   continentX: number;
-  /** Normalized continent Y in 0..1000 (north -> south) */
+  /** Calibrated continent Y in 0..668 (north -> south) */
   continentY: number;
-  /** Leaflet L.CRS.Simple Y (1000 - continentY, north-up) */
+  /** Leaflet L.CRS.Simple Y (MAP_CANVAS_HEIGHT - continentY, north-up) */
   lat: number;
   /** Leaflet L.CRS.Simple X (continentX, west-left) */
   lng: number;
@@ -53,6 +61,13 @@ function clampPercent(value: number): number {
 }
 
 /**
+ * Resolves the authentic in-game WoW Classic parchment map URL (`1002 x 668`).
+ */
+export function getClassicMapImageUrl(areaId: number): string {
+  return `https://wow.zamimg.com/images/wow/classic/maps/enus/original/${areaId}.jpg`;
+}
+
+/**
  * Resolves a Classic Azeroth zone definition by WoW `uiMapID` or zone name.
  */
 export function findClassicZone(
@@ -80,7 +95,24 @@ export function findClassicZone(
 }
 
 /**
- * Projects a zone-local (0..100, 0..100) coordinate onto its normalized 1000x1000 continent canvas.
+ * Projects a zone-local (0..100, 0..100) coordinate onto a 1:1 zone map (`1002 x 668`).
+ */
+export function projectZoneLocalCoord(
+  coordX: number | string | null | undefined,
+  coordY: number | string | null | undefined,
+): { lat: number; lng: number } {
+  const parsedX = typeof coordX === "string" ? Number.parseFloat(coordX) : coordX;
+  const parsedY = typeof coordY === "string" ? Number.parseFloat(coordY) : coordY;
+  const xPct = clampPercent(typeof parsedX === "number" && Number.isFinite(parsedX) ? parsedX : 50);
+  const yPct = clampPercent(typeof parsedY === "number" && Number.isFinite(parsedY) ? parsedY : 50);
+
+  const lng = Number(((xPct / 100) * MAP_CANVAS_WIDTH).toFixed(2));
+  const lat = Number((MAP_CANVAS_HEIGHT - (yPct / 100) * MAP_CANVAS_HEIGHT).toFixed(2));
+  return { lat, lng };
+}
+
+/**
+ * Projects a zone-local (0..100, 0..100) coordinate onto its calibrated `1002 x 668` continent canvas.
  */
 export function projectZoneCoordToContinent(
   mapId: number | null | undefined,
@@ -107,9 +139,11 @@ export function projectZoneCoordToContinent(
 
   return {
     continent: zone.continent,
+    mapId: zone.mapId,
+    wowheadAreaId: zone.wowheadAreaId,
     continentX,
     continentY,
-    lat: Number((1000 - continentY).toFixed(2)),
+    lat: Number((MAP_CANVAS_HEIGHT - continentY).toFixed(2)),
     lng: continentX,
     zoneName: zone.name,
     isInstanceEntrance: false,
@@ -180,7 +214,12 @@ export function projectEventLocation(input: {
     }
   }
 
-  if (input.coordX !== null && input.coordX !== undefined && input.coordY !== null && input.coordY !== undefined) {
+  if (
+    input.coordX !== null &&
+    input.coordX !== undefined &&
+    input.coordY !== null &&
+    input.coordY !== undefined
+  ) {
     const direct = projectZoneCoordToContinent(
       input.mapId,
       input.coordX,

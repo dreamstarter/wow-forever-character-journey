@@ -583,4 +583,58 @@ describe("Battle.net Forever hydration", () => {
     expect(itemStats).toEqual({ hydrated: 0, cached: 1, failed: 0 });
     expect(client.getStaticItem).not.toHaveBeenCalled();
   });
+
+  it("extracts real Forever surnames from char.surname and character.href instead of falling back to Forever", async () => {
+    const store = new InMemoryHydrationStore();
+    const client = createMockClient({
+      getUserWowProfile: vi.fn(async () => ({
+        wow_accounts: [
+          {
+            id: 1,
+            characters: [
+              {
+                name: "Lunicide",
+                surname: "Moonweaver",
+                level: 51,
+                ruleset: { slug: "normal", name: "Normal" },
+                playable_class: { name: "Paladin" },
+                playable_race: { name: "Scourge" },
+                faction: { name: "Horde" },
+              },
+              {
+                name: "Lunazephyr",
+                character: {
+                  href: "https://us.api.blizzard.com/profile/wow/character/lunazephyr-skyborne?namespace=profile-forever-us",
+                },
+                level: 12,
+                ruleset: { slug: "normal", name: "Normal" },
+                playable_class: { name: "Shaman" },
+                playable_race: { name: "Tauren" },
+                faction: { name: "Horde" },
+              },
+            ],
+          },
+        ],
+      })),
+    });
+
+    const result = await discoverUserBattleNetCharacters("user-99", "us", "tok", {
+      client,
+      store,
+    });
+
+    expect(result.discoveredCount).toBe(2);
+    expect(store.characters.get("char_us_lunicide-moonweaver")).toMatchObject({
+      firstName: "Lunicide",
+      surname: "Moonweaver",
+      slug: "lunicide-moonweaver",
+      bnetVerifiedOwner: true,
+    });
+    expect(store.characters.get("char_us_lunazephyr-skyborne")).toMatchObject({
+      firstName: "Lunazephyr",
+      surname: "Skyborne",
+      slug: "lunazephyr-skyborne",
+      bnetVerifiedOwner: true,
+    });
+  });
 });

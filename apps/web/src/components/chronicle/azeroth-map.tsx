@@ -3,12 +3,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import {
+  CLASSIC_CONTINENT_AREA_IDS,
+  CLASSIC_INSTANCES,
+  CLASSIC_ZONES,
+  findClassicZone,
+  getClassicMapImageUrl,
   getLevelBracketColor,
+  MAP_CANVAS_HEIGHT,
+  MAP_CANVAS_WIDTH,
   projectEventLocation,
+  projectZoneLocalCoord,
   type ContinentId,
   type ProjectedPoint,
 } from "@hearth-and-trail/shared/coords";
-import { Compass, Layers } from "lucide-react";
+import { ChevronRight, Compass, Globe, Layers, ZoomOut } from "lucide-react";
 import type {
   ChronicleEventDto,
   ChronicleScreenshotDto,
@@ -38,6 +46,7 @@ interface ProjectedEventItem {
   screenshot?: ChronicleScreenshotDto;
 }
 
+type MapViewLevel = "world" | "continent" | "zone";
 type LayerKey = "path" | "LEVEL_UP" | "DEATH" | "LOOT" | "INSTANCE" | "SCREENSHOT";
 
 function escapeHtml(text: string): string {
@@ -58,6 +67,11 @@ const LAYER_LABELS: Array<{ key: LayerKey; label: string; dotColor: string }> = 
   { key: "SCREENSHOT", label: "Screenshots", dotColor: "#10B981" },
 ];
 
+const CANVAS_BOUNDS: L.LatLngBoundsExpression = [
+  [0, 0],
+  [MAP_CANVAS_HEIGHT, MAP_CANVAS_WIDTH],
+];
+
 export function AzerothMap({
   events,
   screenshots,
@@ -74,6 +88,7 @@ export function AzerothMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const imageOverlayRef = useRef<L.ImageOverlay | null>(null);
+  const zoneHitboxLayerRef = useRef<L.LayerGroup | null>(null);
   const vectorLayerRef = useRef<L.LayerGroup | null>(null);
   const beaconLayerRef = useRef<L.LayerGroup | null>(null);
 
@@ -119,9 +134,29 @@ export function AzerothMap({
     return { ek, kal };
   }, [projectedEvents]);
 
+  const visitedZones = useMemo(() => {
+    const counts = new Map<number, { mapId: number; name: string; continent: ContinentId; count: number }>();
+    for (const item of projectedEvents) {
+      const existing = counts.get(item.point.mapId);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(item.point.mapId, {
+          mapId: item.point.mapId,
+          name: item.point.zoneName,
+          continent: item.point.continent,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  }, [projectedEvents]);
+
   const [continent, setContinent] = useState<ContinentId>(() =>
     continentCounts.kal > continentCounts.ek ? "kalimdor" : "eastern_kingdoms",
   );
+  const [viewLevel, setViewLevel] = useState<MapViewLevel>("continent");
+  const [activeZoneMapId, setActiveZoneMapId] = useState<number | null>(null);
 
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     path: true,
@@ -132,7 +167,11 @@ export function AzerothMap({
     SCREENSHOT: true,
   });
 
-  // Switch continent automatically when active snapshot is on another continent or Jump to Death triggered
+  const activeZoneDef = useMemo(() => {
+    if (!activeZoneMapId) return null;
+    return findClassicZone(activeZoneMapId, null);
+  }, [activeZoneMapId]);
+
   const activeSnapshotPoint = useMemo(() => {
     if (!activeSnapshot) return null;
     return projectEventLocation({
@@ -145,85 +184,244 @@ export function AzerothMap({
     });
   }, [activeSnapshot]);
 
+  // Auto-follow continent/zone changes only when active snapshot changes
   useEffect(() => {
-    if (activeSnapshotPoint && activeSnapshotPoint.continent !== continent) {
+    if (!activeSnapshotPoint) return;
+    if (viewLevel === "continent" && activeSnapshotPoint.continent !== continent) {
       setContinent(activeSnapshotPoint.continent);
+    } else if (viewLevel === "zone" && activeSnapshotPoint.mapId !== activeZoneMapId) {
+      setContinent(activeSnapshotPoint.continent);
+      setActiveZoneMapId(activeSnapshotPoint.mapId);
     }
-    // Only auto-follow when snapshot changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSnapshot?.id]);
 
-  // Initialize Leaflet Map once
+  // Ref for right-click zoom-out handler without recreating map
+  const viewStateRef = useRef({ viewLevel, continent });
+  viewStateRef.current = { viewLevel, continent };
+
+  // Initialize Leaflet map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const bounds: L.LatLngBoundsExpression = [
-      [0, 0],
-      [1000, 1000],
-    ];
     const map = L.map(containerRef.current, {
       crs: L.CRS.Simple,
-      minZoom: -1,
+      minZoom: -0.75,
       maxZoom: 3,
       zoomSnap: 0.25,
       zoomDelta: 0.5,
       maxBounds: [
-        [-120, -120],
-        [1120, 1120],
+        [-40, -60],
+        [MAP_CANVAS_HEIGHT + 40, MAP_CANVAS_WIDTH + 60],
       ],
       attributionControl: false,
     });
 
-    const overlay = L.imageOverlay("/maps/eastern-kingdoms.svg", bounds).addTo(map);
+    const overlay = L.imageOverlay(
+      getClassicMapImageUrl(CLASSIC_CONTINENT_AREA_IDS.kalimdor),
+      CANVAS_BOUNDS,
+      { errorOverlayUrl: "/maps/kalimdor.svg" },
+    ).addTo(map);
+
+    const zoneHitboxLayer = L.layerGroup().addTo(map);
     const vectorLayer = L.layerGroup().addTo(map);
     const beaconLayer = L.layerGroup().addTo(map);
 
-    map.fitBounds(bounds);
+    map.fitBounds(CANVAS_BOUNDS, { padding: [4, 4] });
+
+    map.on("contextmenu", () => {
+      const current = viewStateRef.current;
+      if (current.viewLevel === "zone") {
+        setViewLevel("continent");
+        setActiveZoneMapId(null);
+      } else if (current.viewLevel === "continent") {
+        setViewLevel("world");
+      }
+    });
+
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(containerRef.current);
 
     mapRef.current = map;
     imageOverlayRef.current = overlay;
+    zoneHitboxLayerRef.current = zoneHitboxLayer;
     vectorLayerRef.current = vectorLayer;
     beaconLayerRef.current = beaconLayer;
 
     return () => {
+      ro.disconnect();
       map.remove();
       mapRef.current = null;
       imageOverlayRef.current = null;
+      zoneHitboxLayerRef.current = null;
       vectorLayerRef.current = null;
       beaconLayerRef.current = null;
     };
   }, []);
 
-  // Swap continent map SVG
+  // Swap background parchment map when viewLevel / continent / zone changes
   useEffect(() => {
-    if (!imageOverlayRef.current) return;
-    const url =
-      continent === "eastern_kingdoms"
-        ? "/maps/eastern-kingdoms.svg"
-        : "/maps/kalimdor.svg";
-    imageOverlayRef.current.setUrl(url);
-  }, [continent]);
+    const map = mapRef.current;
+    const overlay = imageOverlayRef.current;
+    if (!map || !overlay) return;
+
+    let areaId: number = CLASSIC_CONTINENT_AREA_IDS.eastern_kingdoms;
+    let fallbackUrl = "/maps/eastern-kingdoms.svg";
+
+    if (viewLevel === "world") {
+      areaId = CLASSIC_CONTINENT_AREA_IDS.azeroth;
+      fallbackUrl = "/maps/eastern-kingdoms.svg";
+    } else if (viewLevel === "zone" && activeZoneDef) {
+      areaId = activeZoneDef.wowheadAreaId;
+      fallbackUrl =
+        activeZoneDef.continent === "kalimdor"
+          ? "/maps/kalimdor.svg"
+          : "/maps/eastern-kingdoms.svg";
+    } else if (continent === "kalimdor") {
+      areaId = CLASSIC_CONTINENT_AREA_IDS.kalimdor;
+      fallbackUrl = "/maps/kalimdor.svg";
+    }
+
+    (overlay.options as L.ImageOverlayOptions).errorOverlayUrl = fallbackUrl;
+    overlay.setUrl(getClassicMapImageUrl(areaId));
+    map.fitBounds(CANVAS_BOUNDS, { padding: [4, 4] });
+  }, [viewLevel, continent, activeZoneDef]);
 
   // Focus on Hardcore death marker when "Jump to Final Moments" clicked
   useEffect(() => {
     if (focusDeathCounter === 0 || !mapRef.current) return;
     const deathItem = projectedEvents.find((p) => p.event.eventType === "DEATH");
     if (!deathItem) return;
-    if (deathItem.point.continent !== continent) {
-      setContinent(deathItem.point.continent);
-    }
-    mapRef.current.setView([deathItem.point.lat, deathItem.point.lng], 1, {
-      animate: true,
-    });
-  }, [focusDeathCounter, projectedEvents, continent]);
+    setContinent(deathItem.point.continent);
+    setViewLevel("zone");
+    setActiveZoneMapId(deathItem.point.mapId);
+  }, [focusDeathCounter, projectedEvents]);
 
-  // Render polylines & pins
+  // Interactive zone & continent hitboxes
+  useEffect(() => {
+    const hitboxLayer = zoneHitboxLayerRef.current;
+    if (!hitboxLayer) return;
+    hitboxLayer.clearLayers();
+
+    if (viewLevel === "world") {
+      const worldTargets: Array<{
+        id: ContinentId;
+        label: string;
+        count: number;
+        lat: number;
+        lng: number;
+      }> = [
+        {
+          id: "kalimdor",
+          label: "Kalimdor",
+          count: continentCounts.kal,
+          lat: 334,
+          lng: 235,
+        },
+        {
+          id: "eastern_kingdoms",
+          label: "Eastern Kingdoms",
+          count: continentCounts.ek,
+          lat: 334,
+          lng: 765,
+        },
+      ];
+
+      for (const target of worldTargets) {
+        const icon = L.divIcon({
+          className: "hat-continent-badge",
+          html: `<div style="padding:8px 14px;border-radius:10px;background:rgba(11,14,20,0.9);border:1.5px solid #a68246;color:#f1ede4;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,0.6);white-space:nowrap;cursor:pointer;">
+            <div style="font-weight:700;font-size:13px;color:#e5b85c;letter-spacing:0.6px;">${escapeHtml(target.label)}</div>
+            <div style="font-size:11px;color:#9ca7b8;margin-top:2px;">${target.count} event${target.count === 1 ? "" : "s"} • Click to open</div>
+          </div>`,
+          iconSize: [160, 48],
+          iconAnchor: [80, 24],
+        });
+
+        const marker = L.marker([target.lat, target.lng], { icon }).addTo(hitboxLayer);
+        marker.on("click", () => {
+          setContinent(target.id);
+          setViewLevel("continent");
+          setActiveZoneMapId(null);
+        });
+      }
+      return;
+    }
+
+    if (viewLevel === "continent") {
+      const countByMapId = new Map<number, number>();
+      for (const item of projectedEvents) {
+        countByMapId.set(item.point.mapId, (countByMapId.get(item.point.mapId) ?? 0) + 1);
+      }
+
+      const continentZones = CLASSIC_ZONES.filter((z) => z.continent === continent);
+      for (const zone of continentZones) {
+        const evCount = countByMapId.get(zone.mapId) ?? 0;
+        const rectBounds: L.LatLngBoundsExpression = [
+          [MAP_CANVAS_HEIGHT - zone.bounds.maxY, zone.bounds.minX],
+          [MAP_CANVAS_HEIGHT - zone.bounds.minY, zone.bounds.maxX],
+        ];
+
+        const rect = L.rectangle(rectBounds, {
+          color: evCount > 0 ? "#E5B85C" : "#9ca7b8",
+          weight: evCount > 0 ? 1.2 : 0.6,
+          opacity: evCount > 0 ? 0.32 : 0,
+          fillColor: "#E5B85C",
+          fillOpacity: 0,
+        }).addTo(hitboxLayer);
+
+        rect.bindTooltip(
+          `${zone.name}${evCount > 0 ? ` (${evCount} events — Click to zoom)` : " (Click to open zone map)"}`,
+          { sticky: true, direction: "top" },
+        );
+
+        rect.on("mouseover", () => {
+          rect.setStyle({ opacity: 0.75, fillOpacity: 0.1 });
+        });
+        rect.on("mouseout", () => {
+          rect.setStyle({ opacity: evCount > 0 ? 0.32 : 0, fillOpacity: 0 });
+        });
+        rect.on("click", () => {
+          setViewLevel("zone");
+          setActiveZoneMapId(zone.mapId);
+        });
+      }
+    }
+  }, [viewLevel, continent, continentCounts, projectedEvents]);
+
+  // Render polylines & pins for continent and zone modes
   useEffect(() => {
     const vectorLayer = vectorLayerRef.current;
     if (!vectorLayer) return;
     vectorLayer.clearLayers();
 
-    const visibleItems = projectedEvents.filter((item) => item.point.continent === continent);
+    if (viewLevel === "world") {
+      return;
+    }
+
+    const visibleItems =
+      viewLevel === "zone" && activeZoneDef
+        ? projectedEvents.filter((item) => item.point.mapId === activeZoneDef.mapId)
+        : projectedEvents.filter((item) => item.point.continent === continent);
+
+    function getLatLngForItem(item: ProjectedEventItem): [number, number] {
+      if (viewLevel === "zone" && activeZoneDef) {
+        if (item.event.instanceId !== null) {
+          const inst = CLASSIC_INSTANCES.find(
+            (i) => i.instanceId === item.event.instanceId,
+          );
+          if (inst && inst.entranceMapId === activeZoneDef.mapId) {
+            const p = projectZoneLocalCoord(inst.entranceX, inst.entranceY);
+            return [p.lat, p.lng];
+          }
+        }
+        const p = projectZoneLocalCoord(item.event.coordX, item.event.coordY);
+        return [p.lat, p.lng];
+      }
+      return [item.point.lat, item.point.lng];
+    }
 
     // 1. Travel path segmented by level bracket
     if (layers.path && visibleItems.length > 1) {
@@ -234,18 +432,12 @@ export function AzerothMap({
           activeTimestampMs !== null && curr.tsMs > activeTimestampMs + 1000;
         const color = getLevelBracketColor(curr.event.level);
 
-        L.polyline(
-          [
-            [prev.point.lat, prev.point.lng],
-            [curr.point.lat, curr.point.lng],
-          ],
-          {
-            color,
-            weight: isFuture ? 1.5 : 3,
-            opacity: isFuture ? 0.22 : 0.85,
-            dashArray: isFuture ? "4 6" : undefined,
-          },
-        ).addTo(vectorLayer);
+        L.polyline([getLatLngForItem(prev), getLatLngForItem(curr)], {
+          color,
+          weight: isFuture ? 1.5 : viewLevel === "zone" ? 3.5 : 3,
+          opacity: isFuture ? 0.25 : 0.9,
+          dashArray: isFuture ? "4 6" : undefined,
+        }).addTo(vectorLayer);
       }
     }
 
@@ -253,22 +445,27 @@ export function AzerothMap({
     if (layers.INSTANCE) {
       const groupedPortals = new Map<
         string,
-        { point: ProjectedPoint; items: ProjectedEventItem[] }
+        { latLng: [number, number]; label: string; zoneName: string; items: ProjectedEventItem[] }
       >();
 
       for (const item of visibleItems) {
         if (!item.point.isInstanceEntrance) continue;
-        const key = `${item.point.instanceName ?? "Dungeon"}:${item.point.lat}:${item.point.lng}`;
+        const latLng = getLatLngForItem(item);
+        const key = `${item.point.instanceName ?? "Dungeon"}:${latLng[0]}:${latLng[1]}`;
         let group = groupedPortals.get(key);
         if (!group) {
-          group = { point: item.point, items: [] };
+          group = {
+            latLng,
+            label: item.point.instanceName ?? "Dungeon",
+            zoneName: item.point.zoneName,
+            items: [],
+          };
           groupedPortals.set(key, group);
         }
         group.items.push(item);
       }
 
       for (const group of groupedPortals.values()) {
-        const label = group.point.instanceName ?? "Dungeon";
         const count = group.items.length;
         const isFutureAll =
           activeTimestampMs !== null &&
@@ -276,7 +473,7 @@ export function AzerothMap({
 
         const icon = L.divIcon({
           className: "hat-map-pin",
-          html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#0c2238;border:2px solid #38BDF8;color:#bae6fd;font-size:10px;font-weight:700;opacity:${isFutureAll ? 0.35 : 0.95};box-shadow:0 0 12px rgba(56,189,248,0.45);">◈${count > 1 ? `<span style="position:absolute;top:-5px;right:-6px;background:#0b0e14;border:1px solid #38BDF8;border-radius:999px;padding:0 4px;font-size:9px;color:#e0f2fe;">${count}</span>` : ""}</div>`,
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#0c2238;border:2px solid #38BDF8;color:#bae6fd;font-size:10px;font-weight:700;opacity:${isFutureAll ? 0.35 : 0.96};box-shadow:0 0 12px rgba(56,189,248,0.5);">◈${count > 1 ? `<span style="position:absolute;top:-5px;right:-6px;background:#0b0e14;border:1px solid #38BDF8;border-radius:999px;padding:0 4px;font-size:9px;color:#e0f2fe;">${count}</span>` : ""}</div>`,
           iconSize: [24, 24],
           iconAnchor: [12, 12],
         });
@@ -289,11 +486,11 @@ export function AzerothMap({
           )
           .join("");
 
-        L.marker([group.point.lat, group.point.lng], { icon })
+        L.marker(group.latLng, { icon })
           .bindPopup(
             `<div style="min-width:170px;">
-              <div style="font-weight:700;color:#38BDF8;margin-bottom:4px;">${escapeHtml(label)}</div>
-              <div style="font-size:11px;color:#f1ede4;margin-bottom:4px;">Entrance in ${escapeHtml(group.point.zoneName)}</div>
+              <div style="font-weight:700;color:#38BDF8;margin-bottom:4px;">${escapeHtml(group.label)}</div>
+              <div style="font-size:11px;color:#f1ede4;margin-bottom:4px;">Entrance in ${escapeHtml(group.zoneName)}</div>
               ${listHtml}
             </div>`,
           )
@@ -305,7 +502,7 @@ export function AzerothMap({
     for (const item of visibleItems) {
       const { event, point, screenshot } = item;
       const isFuture = activeTimestampMs !== null && item.tsMs > activeTimestampMs + 1000;
-      const opacity = isFuture ? 0.28 : 0.96;
+      const opacity = isFuture ? 0.3 : 0.98;
       const isSelected = selectedEventId === event.id;
 
       const isDeath = event.eventType === "DEATH";
@@ -325,23 +522,23 @@ export function AzerothMap({
 
       if (!showForType && !isSelected) continue;
 
-      let markerHtml = `<div style="width:12px;height:12px;border-radius:9999px;background:#E5B85C;border:2px solid #0b0e14;opacity:${opacity};"></div>`;
+      let markerHtml = `<div style="width:12px;height:12px;border-radius:9999px;background:#E5B85C;border:2px solid #0b0e14;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);"></div>`;
       let size: [number, number] = [14, 14];
 
       if (isDeath) {
         const glow = isHardcoreFallen
           ? "box-shadow:0 0 18px rgba(239,68,68,0.85);"
-          : "box-shadow:0 0 8px rgba(239,68,68,0.5);";
+          : "box-shadow:0 0 8px rgba(239,68,68,0.6);";
         markerHtml = `<div class="${isHardcoreFallen ? "hat-beacon-ring" : ""}" style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#450a0a;border:2px solid #ef4444;color:#fecaca;font-size:13px;opacity:${opacity};${glow}">☠</div>`;
         size = [24, 24];
       } else if (isLevel) {
-        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#2a1f0b;border:2px solid #E5B85C;color:#F5C451;font-size:11px;font-weight:700;opacity:${opacity};">★</div>`;
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#2a1f0b;border:2px solid #E5B85C;color:#F5C451;font-size:11px;font-weight:700;opacity:${opacity};box-shadow:0 2px 8px rgba(0,0,0,0.75);">★</div>`;
         size = [20, 20];
       } else if (hasShot) {
-        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:#064e3b;border:1.5px solid #10B981;color:#d1fae5;font-size:10px;opacity:${opacity};">📷</div>`;
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:#064e3b;border:1.5px solid #10B981;color:#d1fae5;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);">📷</div>`;
         size = [18, 18];
       } else if (isLoot) {
-        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:9999px;background:#3b0764;border:1.5px solid #A335EE;color:#f3e8ff;font-size:9px;opacity:${opacity};">✦</div>`;
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:9999px;background:#3b0764;border:1.5px solid #A335EE;color:#f3e8ff;font-size:9px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.75);">✦</div>`;
         size = [14, 14];
       }
 
@@ -394,7 +591,7 @@ export function AzerothMap({
         popupEl.appendChild(btn);
       }
 
-      const marker = L.marker([point.lat, point.lng], { icon })
+      const marker = L.marker(getLatLngForItem(item), { icon })
         .bindPopup(popupEl)
         .addTo(vectorLayer);
 
@@ -403,6 +600,8 @@ export function AzerothMap({
       });
     }
   }, [
+    viewLevel,
+    activeZoneDef,
     projectedEvents,
     continent,
     layers,
@@ -420,7 +619,21 @@ export function AzerothMap({
     if (!beaconLayer) return;
     beaconLayer.clearLayers();
 
-    if (!activeSnapshotPoint || activeSnapshotPoint.continent !== continent) {
+    if (!activeSnapshotPoint || viewLevel === "world") {
+      return;
+    }
+
+    let beaconLatLng: [number, number] | null = null;
+    if (viewLevel === "zone" && activeZoneDef) {
+      if (activeSnapshotPoint.mapId === activeZoneDef.mapId && activeSnapshot) {
+        const local = projectZoneLocalCoord(activeSnapshot.coordX, activeSnapshot.coordY);
+        beaconLatLng = [local.lat, local.lng];
+      }
+    } else if (activeSnapshotPoint.continent === continent) {
+      beaconLatLng = [activeSnapshotPoint.lat, activeSnapshotPoint.lng];
+    }
+
+    if (!beaconLatLng) {
       return;
     }
 
@@ -430,9 +643,9 @@ export function AzerothMap({
       html: `<div class="hat-beacon-ring" style="width:26px;height:26px;border-radius:9999px;border:2px solid ${
         isDeathSnapshot ? "#ef4444" : "#E5B85C"
       };background:${
-        isDeathSnapshot ? "rgba(239,68,68,0.28)" : "rgba(229,184,92,0.24)"
+        isDeathSnapshot ? "rgba(239,68,68,0.28)" : "rgba(229,184,92,0.26)"
       };display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px ${
-        isDeathSnapshot ? "rgba(239,68,68,0.85)" : "rgba(229,184,92,0.8)"
+        isDeathSnapshot ? "rgba(239,68,68,0.85)" : "rgba(229,184,92,0.85)"
       };"><div style="width:9px;height:9px;border-radius:9999px;background:${
         isDeathSnapshot ? "#fecaca" : "#fef08a"
       };"></div></div>`,
@@ -440,7 +653,7 @@ export function AzerothMap({
       iconAnchor: [13, 13],
     });
 
-    L.marker([activeSnapshotPoint.lat, activeSnapshotPoint.lng], {
+    L.marker(beaconLatLng, {
       icon: beaconIcon,
       zIndexOffset: 1000,
     })
@@ -449,31 +662,92 @@ export function AzerothMap({
         { direction: "top" },
       )
       .addTo(beaconLayer);
-  }, [activeSnapshotPoint, continent, activeSnapshot, isHardcoreFallen]);
+  }, [
+    viewLevel,
+    activeZoneDef,
+    activeSnapshotPoint,
+    continent,
+    activeSnapshot,
+    isHardcoreFallen,
+  ]);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      {/* Map Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <Compass className="h-4 w-4 text-[var(--accent-gold)]" />
-          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-xs">
+      {/* Map Breadcrumb & Layer Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs">
             <button
               type="button"
-              onClick={() => setContinent("eastern_kingdoms")}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
-                continent === "eastern_kingdoms"
+              onClick={() => {
+                setViewLevel("world");
+                setActiveZoneMapId(null);
+              }}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition ${
+                viewLevel === "world"
+                  ? "font-semibold text-[var(--accent-gold)]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Azeroth</span>
+            </button>
+
+            {viewLevel !== "world" && (
+              <>
+                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewLevel("continent");
+                    setActiveZoneMapId(null);
+                  }}
+                  className={`rounded px-1.5 py-0.5 transition ${
+                    viewLevel === "continent"
+                      ? "font-semibold text-[var(--accent-gold)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {continent === "kalimdor" ? "Kalimdor" : "Eastern Kingdoms"}
+                </button>
+              </>
+            )}
+
+            {viewLevel === "zone" && activeZoneDef && (
+              <>
+                <ChevronRight className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                <span className="px-1.5 py-0.5 font-semibold text-[var(--accent-gold)]">
+                  {activeZoneDef.name}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                setContinent("eastern_kingdoms");
+                setViewLevel("continent");
+                setActiveZoneMapId(null);
+              }}
+              className={`rounded-md px-2 py-1 font-medium transition ${
+                continent === "eastern_kingdoms" && viewLevel !== "world"
                   ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              Eastern Kingdoms ({continentCounts.ek})
+              EK ({continentCounts.ek})
             </button>
             <button
               type="button"
-              onClick={() => setContinent("kalimdor")}
-              className={`rounded-md px-2.5 py-1 font-medium transition ${
-                continent === "kalimdor"
+              onClick={() => {
+                setContinent("kalimdor");
+                setViewLevel("continent");
+                setActiveZoneMapId(null);
+              }}
+              className={`rounded-md px-2 py-1 font-medium transition ${
+                continent === "kalimdor" && viewLevel !== "world"
                   ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
@@ -481,6 +755,25 @@ export function AzerothMap({
               Kalimdor ({continentCounts.kal})
             </button>
           </div>
+
+          {viewLevel !== "world" && (
+            <button
+              type="button"
+              onClick={() => {
+                if (viewLevel === "zone") {
+                  setViewLevel("continent");
+                  setActiveZoneMapId(null);
+                } else {
+                  setViewLevel("world");
+                }
+              }}
+              title="Zoom out one map level (or right-click map)"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+            >
+              <ZoomOut className="h-3 w-3" />
+              <span className="hidden sm:inline">Zoom Out</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -494,7 +787,7 @@ export function AzerothMap({
                 onClick={() =>
                   setLayers((prev) => ({ ...prev, [layer.key]: !prev[layer.key] }))
                 }
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
                   active
                     ? "border-[var(--border-brass)]/70 bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                     : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] opacity-55"
@@ -511,17 +804,51 @@ export function AzerothMap({
         </div>
       </div>
 
-      {/* Leaflet Canvas */}
-      <div className="relative">
+      {/* Visited Zones Quick Strip */}
+      {visitedZones.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 px-4 py-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
+            <Compass className="h-3 w-3 text-[var(--accent-gold)]" />
+            Visited Zones:
+          </span>
+          {visitedZones.map((z) => {
+            const isActiveZone = viewLevel === "zone" && activeZoneMapId === z.mapId;
+            return (
+              <button
+                key={z.mapId}
+                type="button"
+                onClick={() => {
+                  setContinent(z.continent);
+                  setViewLevel("zone");
+                  setActiveZoneMapId(z.mapId);
+                }}
+                className={`rounded-md border px-2 py-0.5 transition ${
+                  isActiveZone
+                    ? "border-[var(--border-brass)] bg-[var(--bg-elevated)] font-semibold text-[var(--accent-gold)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-brass)]/60 hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {z.name} ({z.count})
+              </button>
+            );
+          })}
+          <span className="ml-auto hidden font-mono-tabular text-[10px] text-[var(--text-secondary)] xl:inline">
+            Click zone to inspect • Right-click to zoom out
+          </span>
+        </div>
+      )}
+
+      {/* Isolated 3:2 Leaflet Viewport (traps Leaflet panes beneath sticky chrome) */}
+      <div className="relative z-0 isolate overflow-hidden bg-[#090c12]">
         <div
           ref={containerRef}
-          className={`w-full ${tall ? "h-[640px]" : "h-[460px] lg:h-[540px]"}`}
+          className={`aspect-[3/2] w-full ${tall ? "max-h-[680px]" : ""}`}
         />
 
         {projectedEvents.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 p-6 text-center">
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-5 py-4 text-xs text-[var(--text-secondary)]">
-              No overworld or dungeon coordinates logged on this continent yet.
+              No overworld or dungeon coordinates logged yet.
             </div>
           </div>
         )}

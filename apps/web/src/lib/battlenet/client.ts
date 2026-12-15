@@ -105,6 +105,8 @@ export interface BattleNetStaticItemMedia {
 export interface BattleNetUserWowCharacter {
   id?: number;
   name?: string;
+  surname?: string;
+  character?: { href?: string; [key: string]: unknown };
   level?: number;
   realm?: BattleNetNamedRef;
   ruleset?: BattleNetNamedRef;

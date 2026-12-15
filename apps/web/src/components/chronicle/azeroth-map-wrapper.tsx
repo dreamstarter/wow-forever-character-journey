@@ -13,7 +13,7 @@ const DynamicAzerothMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[460px] items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)] lg:h-[540px]">
+      <div className="flex aspect-[3/2] w-full items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
         Unrolling Azerothian atlas...
       </div>
     ),

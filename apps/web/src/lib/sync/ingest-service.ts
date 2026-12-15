@@ -212,18 +212,44 @@ function computeHighestPlayedSeconds(batch: SyncBatch): number {
 function computeLatestMoneyCopper(batch: SyncBatch): number | null {
   let latestTs = -1;
   let latestMoney: number | null = null;
+  let hasNonZero = false;
 
   for (const event of batch.events) {
-    if (typeof event.money === "number" && event.ts >= latestTs) {
-      latestTs = event.ts;
-      latestMoney = event.money;
+    if (typeof event.money === "number" && event.money > 0) {
+      hasNonZero = true;
     }
   }
   for (const snapshot of batch.snapshots) {
-    if (typeof snapshot.money === "number" && snapshot.ts >= latestTs) {
-      latestTs = snapshot.ts;
-      latestMoney = snapshot.money;
+    if (typeof snapshot.money === "number" && snapshot.money > 0) {
+      hasNonZero = true;
     }
+  }
+
+  for (const event of batch.events) {
+    if (typeof event.money === "number") {
+      if (event.type === "LOGOUT" && event.money === 0) {
+        continue;
+      }
+      if (event.ts >= latestTs) {
+        latestTs = event.ts;
+        latestMoney = event.money;
+      }
+    }
+  }
+  for (const snapshot of batch.snapshots) {
+    if (typeof snapshot.money === "number") {
+      if (snapshot.reason === "LOGOUT" && snapshot.money === 0) {
+        continue;
+      }
+      if (snapshot.ts >= latestTs) {
+        latestTs = snapshot.ts;
+        latestMoney = snapshot.money;
+      }
+    }
+  }
+
+  if (latestMoney === null && !hasNonZero) {
+    return null;
   }
 
   return latestMoney;

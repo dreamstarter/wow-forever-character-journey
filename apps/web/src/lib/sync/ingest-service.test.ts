@@ -286,4 +286,53 @@ describe("ingestSyncPayload", () => {
 
     expect(bad.success).toBe(false);
   });
+
+  it("ignores LOGOUT money: 0 so client teardown never zeroes out prior character gold", async () => {
+    const parsed = parseHearthAndTrailLua(loadFixture("normal-journey.lua"));
+    const batches = extractSyncBatches(parsed.db, "browser_fsa");
+    const base = batches[0]!;
+    const mem = createInMemorySyncIngestStore();
+
+    const first = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-gold",
+      payload: base,
+    });
+    expect(first.character?.currentMoneyCopper).toBeGreaterThan(0);
+    const preservedGold = first.character!.currentMoneyCopper;
+
+    const logoutOnlyZero = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-gold",
+      payload: {
+        ...base,
+        events: [
+          {
+            seq: 999,
+            type: "LOGOUT",
+            ts: 1797299999,
+            level: first.character!.currentLevel,
+            played: first.character!.totalPlayedSeconds + 60,
+            money: 0,
+            zone: "Feralas",
+            payload: { sessionSeconds: 60 },
+          },
+        ],
+        snapshots: [
+          {
+            seq: 999,
+            ts: 1797299999,
+            reason: "LOGOUT",
+            level: first.character!.currentLevel,
+            played: first.character!.totalPlayedSeconds + 60,
+            money: 0,
+            zone: "Feralas",
+            equipment: {},
+          },
+        ],
+      },
+    });
+
+    expect(logoutOnlyZero.character?.currentMoneyCopper).toBe(preservedGold);
+  });
 });

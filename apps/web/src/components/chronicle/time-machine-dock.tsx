@@ -54,7 +54,7 @@ export function TimeMachineDock({
   }
 
   return (
-    <div className="sticky bottom-0 z-30 border-t border-[var(--border-brass)]/75 bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.6)] backdrop-blur sm:px-6">
+    <div className="sticky bottom-0 z-40 border-t border-[var(--border-brass)]/75 bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.6)] backdrop-blur sm:px-6">
       <div className="mx-auto flex max-w-7xl flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Play/Pause + Speed + Mode */}

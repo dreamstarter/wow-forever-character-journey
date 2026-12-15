@@ -64,6 +64,9 @@ local function OnPlayerLogin()
 
   local moneyOk, rawMoney = HT.SafeCall(GetMoney)
   lastMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  if lastMoney > 0 then
+    HT.lastKnownNonZeroMoney = lastMoney
+  end
   pendingMoneyDelta = 0
 
   local loc = HT.GetLocationInfo()
@@ -272,6 +275,9 @@ end
 local function OnPlayerMoney()
   local moneyOk, rawMoney = HT.SafeCall(GetMoney)
   local currentMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  if currentMoney > 0 then
+    HT.lastKnownNonZeroMoney = currentMoney
+  end
 
   if lastMoney == nil then
     lastMoney = currentMoney
@@ -315,10 +321,18 @@ local function OnPlayerLogout()
   gearTimer = CancelTimer(gearTimer)
   HT.FlushPendingMoney()
 
+  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
+  local logoutMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  if logoutMoney == 0 and HT.lastKnownNonZeroMoney and HT.lastKnownNonZeroMoney > 0 then
+    logoutMoney = HT.lastKnownNonZeroMoney
+  end
+
   HT.AppendEvent("LOGOUT", {
     sessionSeconds = math.floor(HT.GetUptime()),
+  }, {
+    money = logoutMoney,
   })
-  HT.CaptureSnapshot("LOGOUT")
+  HT.CaptureSnapshot("LOGOUT", { money = logoutMoney })
 end
 
 local eventHandlers = {

@@ -1,5 +1,14 @@
 export type ContinentId = "eastern_kingdoms" | "kalimdor";
 
+export const MAP_CANVAS_WIDTH = 1002;
+export const MAP_CANVAS_HEIGHT = 668;
+
+export const CLASSIC_CONTINENT_AREA_IDS = {
+  azeroth: -1,
+  eastern_kingdoms: -3,
+  kalimdor: -6,
+} as const;
+
 export interface ContinentBounds {
   minX: number;
   minY: number;
@@ -9,6 +18,7 @@ export interface ContinentBounds {
 
 export interface ClassicZoneDef {
   mapId: number;
+  wowheadAreaId: number;
   continent: ContinentId;
   name: string;
   bounds: ContinentBounds;
@@ -25,288 +35,335 @@ export interface ClassicInstanceDef {
 }
 
 /**
- * Normalized 1000x1000 continent canvas bounds for Classic Azeroth zones.
- * `x`: 0 (west) -> 1000 (east), `y`: 0 (north) -> 1000 (south).
+ * Calibrated bounding boxes on WoW's real 1002 x 668 (3:2) parchment continent maps
+ * (`-3.jpg` for Eastern Kingdoms, `-6.jpg` for Kalimdor).
+ * `x`: 0 (west) -> 1002 (east), `y`: 0 (north) -> 668 (south).
  */
 export const CLASSIC_ZONES: ClassicZoneDef[] = [
-  // Eastern Kingdoms (continent 1415)
+  // Eastern Kingdoms (continent uiMapID 1415, Wowhead -3)
   {
-    mapId: 1420,
+    mapId: 1423,
+    wowheadAreaId: 139,
     continent: "eastern_kingdoms",
-    name: "Tirisfal Glades",
-    bounds: { minX: 255, minY: 110, maxX: 465, maxY: 245 },
-  },
-  {
-    mapId: 1458,
-    continent: "eastern_kingdoms",
-    name: "Undercity",
-    bounds: { minX: 350, minY: 205, maxX: 415, maxY: 255 },
+    name: "Eastern Plaguelands",
+    bounds: { minX: 520, minY: 112, maxX: 632, maxY: 205 },
   },
   {
     mapId: 1422,
+    wowheadAreaId: 28,
     continent: "eastern_kingdoms",
     name: "Western Plaguelands",
-    bounds: { minX: 455, minY: 135, maxX: 605, maxY: 280 },
+    bounds: { minX: 480, minY: 120, maxX: 552, maxY: 205 },
   },
   {
-    mapId: 1423,
+    mapId: 1420,
+    wowheadAreaId: 85,
     continent: "eastern_kingdoms",
-    name: "Eastern Plaguelands",
-    bounds: { minX: 595, minY: 85, maxX: 810, maxY: 255 },
+    name: "Tirisfal Glades",
+    bounds: { minX: 372, minY: 132, maxX: 492, maxY: 202 },
+  },
+  {
+    mapId: 1458,
+    wowheadAreaId: 1497,
+    continent: "eastern_kingdoms",
+    name: "Undercity",
+    bounds: { minX: 422, minY: 170, maxX: 465, maxY: 202 },
   },
   {
     mapId: 1421,
+    wowheadAreaId: 130,
     continent: "eastern_kingdoms",
     name: "Silverpine Forest",
-    bounds: { minX: 250, minY: 235, maxX: 390, maxY: 405 },
+    bounds: { minX: 382, minY: 192, maxX: 448, maxY: 295 },
   },
   {
     mapId: 1416,
+    wowheadAreaId: 36,
     continent: "eastern_kingdoms",
     name: "Alterac Mountains",
-    bounds: { minX: 400, minY: 250, maxX: 525, maxY: 345 },
+    bounds: { minX: 452, minY: 185, maxX: 515, maxY: 235 },
   },
   {
     mapId: 1424,
+    wowheadAreaId: 267,
     continent: "eastern_kingdoms",
     name: "Hillsbrad Foothills",
-    bounds: { minX: 380, minY: 325, maxX: 540, maxY: 420 },
+    bounds: { minX: 432, minY: 202, maxX: 515, maxY: 258 },
   },
   {
     mapId: 1425,
+    wowheadAreaId: 47,
     continent: "eastern_kingdoms",
     name: "The Hinterlands",
-    bounds: { minX: 545, minY: 255, maxX: 760, maxY: 375 },
+    bounds: { minX: 498, minY: 195, maxX: 590, maxY: 265 },
   },
   {
     mapId: 1417,
+    wowheadAreaId: 45,
     continent: "eastern_kingdoms",
     name: "Arathi Highlands",
-    bounds: { minX: 515, minY: 360, maxX: 685, maxY: 465 },
+    bounds: { minX: 478, minY: 232, maxX: 575, maxY: 288 },
   },
   {
     mapId: 1437,
+    wowheadAreaId: 11,
     continent: "eastern_kingdoms",
     name: "Wetlands",
-    bounds: { minX: 475, minY: 455, maxX: 675, maxY: 570 },
+    bounds: { minX: 480, minY: 282, maxX: 590, maxY: 348 },
   },
   {
     mapId: 1426,
+    wowheadAreaId: 1,
     continent: "eastern_kingdoms",
     name: "Dun Morogh",
-    bounds: { minX: 300, minY: 505, maxX: 530, maxY: 625 },
+    bounds: { minX: 398, minY: 326, maxX: 542, maxY: 405 },
   },
   {
     mapId: 1455,
+    wowheadAreaId: 1537,
     continent: "eastern_kingdoms",
     name: "Ironforge",
-    bounds: { minX: 410, minY: 515, maxX: 475, maxY: 565 },
+    bounds: { minX: 468, minY: 345, maxX: 505, maxY: 376 },
   },
   {
     mapId: 1432,
+    wowheadAreaId: 38,
     continent: "eastern_kingdoms",
     name: "Loch Modan",
-    bounds: { minX: 525, minY: 545, maxX: 675, maxY: 655 },
+    bounds: { minX: 530, minY: 335, maxX: 605, maxY: 400 },
   },
   {
     mapId: 1427,
+    wowheadAreaId: 51,
     continent: "eastern_kingdoms",
     name: "Searing Gorge",
-    bounds: { minX: 440, minY: 620, maxX: 560, maxY: 700 },
+    bounds: { minX: 475, minY: 392, maxX: 540, maxY: 432 },
   },
   {
     mapId: 1418,
+    wowheadAreaId: 3,
     continent: "eastern_kingdoms",
     name: "Badlands",
-    bounds: { minX: 540, minY: 645, maxX: 710, maxY: 730 },
+    bounds: { minX: 530, minY: 390, maxX: 604, maxY: 438 },
   },
   {
     mapId: 1428,
+    wowheadAreaId: 46,
     continent: "eastern_kingdoms",
     name: "Burning Steppes",
-    bounds: { minX: 430, minY: 690, maxX: 605, maxY: 765 },
+    bounds: { minX: 472, minY: 422, maxX: 556, maxY: 468 },
   },
   {
     mapId: 1453,
+    wowheadAreaId: 1519,
     continent: "eastern_kingdoms",
     name: "Stormwind City",
-    bounds: { minX: 295, minY: 705, maxX: 375, maxY: 775 },
+    bounds: { minX: 406, minY: 432, maxX: 448, maxY: 468 },
   },
   {
     mapId: 1429,
+    wowheadAreaId: 12,
     continent: "eastern_kingdoms",
     name: "Elwynn Forest",
-    bounds: { minX: 325, minY: 730, maxX: 500, maxY: 825 },
+    bounds: { minX: 416, minY: 442, maxX: 504, maxY: 505 },
   },
   {
     mapId: 1433,
+    wowheadAreaId: 44,
     continent: "eastern_kingdoms",
     name: "Redridge Mountains",
-    bounds: { minX: 495, minY: 740, maxX: 640, maxY: 825 },
+    bounds: { minX: 498, minY: 455, maxX: 570, maxY: 500 },
   },
   {
     mapId: 1436,
+    wowheadAreaId: 40,
     continent: "eastern_kingdoms",
     name: "Westfall",
-    bounds: { minX: 225, minY: 790, maxX: 365, maxY: 895 },
+    bounds: { minX: 390, minY: 480, maxX: 448, maxY: 545 },
   },
   {
     mapId: 1431,
+    wowheadAreaId: 10,
     continent: "eastern_kingdoms",
     name: "Duskwood",
-    bounds: { minX: 360, minY: 810, maxX: 520, maxY: 890 },
+    bounds: { minX: 438, minY: 495, maxX: 510, maxY: 540 },
   },
   {
     mapId: 1430,
+    wowheadAreaId: 41,
     continent: "eastern_kingdoms",
     name: "Deadwind Pass",
-    bounds: { minX: 515, minY: 825, maxX: 580, maxY: 880 },
+    bounds: { minX: 502, minY: 500, maxX: 532, maxY: 535 },
   },
   {
     mapId: 1435,
+    wowheadAreaId: 8,
     continent: "eastern_kingdoms",
     name: "Swamp of Sorrows",
-    bounds: { minX: 575, minY: 805, maxX: 725, maxY: 885 },
+    bounds: { minX: 525, minY: 490, maxX: 590, maxY: 536 },
   },
   {
     mapId: 1419,
+    wowheadAreaId: 4,
     continent: "eastern_kingdoms",
     name: "Blasted Lands",
-    bounds: { minX: 550, minY: 875, maxX: 705, maxY: 965 },
+    bounds: { minX: 518, minY: 528, maxX: 582, maxY: 590 },
   },
   {
     mapId: 1434,
+    wowheadAreaId: 33,
     continent: "eastern_kingdoms",
     name: "Stranglethorn Vale",
-    bounds: { minX: 315, minY: 880, maxX: 510, maxY: 985 },
+    bounds: { minX: 432, minY: 530, maxX: 524, maxY: 632 },
   },
 
-  // Kalimdor (continent 1414)
+  // Kalimdor (continent uiMapID 1414, Wowhead -6)
   {
     mapId: 1438,
+    wowheadAreaId: 141,
     continent: "kalimdor",
     name: "Teldrassil",
-    bounds: { minX: 245, minY: 40, maxX: 430, maxY: 175 },
+    bounds: { minX: 382, minY: 34, maxX: 460, maxY: 118 },
   },
   {
     mapId: 1457,
+    wowheadAreaId: 1657,
     continent: "kalimdor",
     name: "Darnassus",
-    bounds: { minX: 255, minY: 85, maxX: 325, maxY: 145 },
+    bounds: { minX: 388, minY: 64, maxX: 422, maxY: 96 },
   },
   {
     mapId: 1450,
+    wowheadAreaId: 493,
     continent: "kalimdor",
     name: "Moonglade",
-    bounds: { minX: 505, minY: 110, maxX: 605, maxY: 195 },
+    bounds: { minX: 505, minY: 108, maxX: 552, maxY: 148 },
   },
   {
     mapId: 1452,
+    wowheadAreaId: 618,
     continent: "kalimdor",
     name: "Winterspring",
-    bounds: { minX: 575, minY: 120, maxX: 785, maxY: 295 },
+    bounds: { minX: 522, minY: 105, maxX: 630, maxY: 215 },
   },
   {
     mapId: 1439,
+    wowheadAreaId: 148,
     continent: "kalimdor",
     name: "Darkshore",
-    bounds: { minX: 300, minY: 185, maxX: 435, maxY: 365 },
+    bounds: { minX: 435, minY: 120, maxX: 510, maxY: 255 },
   },
   {
     mapId: 1448,
+    wowheadAreaId: 361,
     continent: "kalimdor",
     name: "Felwood",
-    bounds: { minX: 435, minY: 205, maxX: 575, maxY: 370 },
+    bounds: { minX: 472, minY: 148, maxX: 535, maxY: 265 },
   },
   {
     mapId: 1447,
+    wowheadAreaId: 16,
     continent: "kalimdor",
     name: "Azshara",
-    bounds: { minX: 610, minY: 295, maxX: 810, maxY: 445 },
+    bounds: { minX: 555, minY: 205, maxX: 676, maxY: 292 },
   },
   {
     mapId: 1440,
+    wowheadAreaId: 331,
     continent: "kalimdor",
     name: "Ashenvale",
-    bounds: { minX: 350, minY: 345, maxX: 615, maxY: 465 },
+    bounds: { minX: 432, minY: 232, maxX: 565, maxY: 308 },
   },
   {
     mapId: 1442,
+    wowheadAreaId: 406,
     continent: "kalimdor",
     name: "Stonetalon Mountains",
-    bounds: { minX: 250, minY: 410, maxX: 425, maxY: 545 },
+    bounds: { minX: 380, minY: 258, maxX: 478, maxY: 356 },
   },
   {
     mapId: 1454,
+    wowheadAreaId: 1637,
     continent: "kalimdor",
     name: "Orgrimmar",
-    bounds: { minX: 625, minY: 415, maxX: 705, maxY: 485 },
+    bounds: { minX: 562, minY: 268, maxX: 604, maxY: 308 },
   },
   {
     mapId: 1411,
+    wowheadAreaId: 14,
     continent: "kalimdor",
     name: "Durotar",
-    bounds: { minX: 615, minY: 435, maxX: 760, maxY: 590 },
+    bounds: { minX: 558, minY: 278, maxX: 620, maxY: 385 },
   },
   {
     mapId: 1413,
+    wowheadAreaId: 17,
     continent: "kalimdor",
     name: "The Barrens",
-    bounds: { minX: 425, minY: 455, maxX: 635, maxY: 710 },
+    bounds: { minX: 458, minY: 285, maxX: 568, maxY: 468 },
   },
   {
     mapId: 1443,
+    wowheadAreaId: 405,
     continent: "kalimdor",
     name: "Desolace",
-    bounds: { minX: 195, minY: 530, maxX: 365, maxY: 675 },
+    bounds: { minX: 374, minY: 344, maxX: 454, maxY: 442 },
   },
   {
     mapId: 1412,
+    wowheadAreaId: 215,
     continent: "kalimdor",
     name: "Mulgore",
-    bounds: { minX: 355, minY: 565, maxX: 485, maxY: 705 },
+    bounds: { minX: 444, minY: 365, maxX: 506, maxY: 458 },
   },
   {
     mapId: 1456,
+    wowheadAreaId: 1638,
     continent: "kalimdor",
     name: "Thunder Bluff",
-    bounds: { minX: 390, minY: 600, maxX: 455, maxY: 655 },
+    bounds: { minX: 460, minY: 388, maxX: 492, maxY: 422 },
   },
   {
     mapId: 1445,
+    wowheadAreaId: 15,
     continent: "kalimdor",
     name: "Dustwallow Marsh",
-    bounds: { minX: 560, minY: 655, maxX: 740, maxY: 780 },
+    bounds: { minX: 530, minY: 405, maxX: 604, maxY: 492 },
   },
   {
     mapId: 1444,
+    wowheadAreaId: 357,
     continent: "kalimdor",
     name: "Feralas",
-    bounds: { minX: 215, minY: 670, maxX: 440, maxY: 825 },
+    bounds: { minX: 374, minY: 430, maxX: 486, maxY: 526 },
   },
   {
     mapId: 1441,
+    wowheadAreaId: 400,
     continent: "kalimdor",
     name: "Thousand Needles",
-    bounds: { minX: 430, minY: 700, maxX: 625, maxY: 805 },
+    bounds: { minX: 474, minY: 460, maxX: 586, maxY: 520 },
   },
   {
     mapId: 1451,
+    wowheadAreaId: 1377,
     continent: "kalimdor",
     name: "Silithus",
-    bounds: { minX: 225, minY: 815, maxX: 410, maxY: 945 },
+    bounds: { minX: 378, minY: 510, maxX: 474, maxY: 635 },
   },
   {
     mapId: 1449,
+    wowheadAreaId: 490,
     continent: "kalimdor",
     name: "Un'Goro Crater",
-    bounds: { minX: 405, minY: 800, maxX: 540, maxY: 915 },
+    bounds: { minX: 466, minY: 510, maxX: 540, maxY: 598 },
   },
   {
     mapId: 1446,
+    wowheadAreaId: 440,
     continent: "kalimdor",
     name: "Tanaris",
-    bounds: { minX: 530, minY: 790, maxX: 735, maxY: 955 },
+    bounds: { minX: 524, minY: 502, maxX: 616, maxY: 625 },
   },
 ];
 

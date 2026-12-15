@@ -8,7 +8,7 @@ Verified behavior against live US **WoW: Forever (`1.60.1`)** endpoints.
 | :--- | :--- | :--- | :--- |
 | Ruleset Index | `dynamic-forever-{region}` | `/data/wow/ruleset/index` | Returns `{ rulesets: [{ id, key }] }` **without `name`/`slug`**. |
 | Ruleset Detail | `dynamic-forever-{region}` | `/data/wow/ruleset/{id}` | Resolve each ID to get `name` (`PvP`, `Normal`, `Roleplay`, `Roleplay PvP`). |
-| Account Roster | `profile-forever-{region}` | `/profile/user/wow` | Requires user OAuth token (`wow.profile`). Sets `bnet_verified_owner = true`. |
+| Account Roster | `profile-forever-{region}` | `/profile/user/wow` | Requires user OAuth token (`wow.profile`). Characters include `surname` and `character.href` (`/profile/wow/character/{first}-{surname}`) — read both so real surnames don't get replaced with a fallback. Sets `bnet_verified_owner = true`. |
 | Character Summary | `profile-forever-{region}` | `/profile/wow/character/{slug}` | `404` if `< Level 10`, never logged out, or privacy disabled. |
 | Character Media | `profile-forever-{region}` | `.../character-media` | Live Forever assets: `avatar`, `avatar-sd`, `main-raw`, `main-sd-raw`. |
 | Equipment | `profile-forever-{region}` | `.../equipment` | **Omits `item_level`** — hydrate via `static_items` cache. |

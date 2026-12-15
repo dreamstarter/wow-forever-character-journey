@@ -97,7 +97,12 @@ function HT.CaptureSnapshot(reason, overrides)
   local level = math.floor(math.max(1, overrideLevel or detectedLevel or 1))
 
   local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  local money = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  local detectedMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
+  if detectedMoney > 0 then
+    HT.lastKnownNonZeroMoney = detectedMoney
+  end
+  local overrideMoney = overrides and HT.SafeNumber(overrides.money, nil) or nil
+  local money = math.floor(math.max(0, overrideMoney or detectedMoney))
 
   local loc = HT.GetLocationInfo()
   local played = HT.GetInterpolatedPlayedSeconds(entry)

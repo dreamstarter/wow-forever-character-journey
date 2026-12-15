@@ -37,7 +37,7 @@ export default function RootLayout({
       lang="en"
       className={`dark ${cinzel.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen font-sans antialiased">
+      <body className="min-h-screen overflow-x-clip font-sans antialiased">
         <TopNav />
         {children}
       </body>

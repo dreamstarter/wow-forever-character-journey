@@ -1,41 +1,68 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLASSIC_CONTINENT_AREA_IDS,
   CLASSIC_INSTANCES,
   CLASSIC_ZONES,
+  getClassicMapImageUrl,
   getLevelBracket,
   getLevelBracketColor,
+  MAP_CANVAS_HEIGHT,
+  MAP_CANVAS_WIDTH,
   projectEventLocation,
   projectInstanceToContinent,
   projectZoneCoordToContinent,
+  projectZoneLocalCoord,
 } from "./index";
 
-describe("Azeroth coordinate projection", () => {
-  it("projects Elwynn Forest and Stormwind Gates onto Eastern Kingdoms", () => {
+describe("Azeroth 1002x668 coordinate projection", () => {
+  it("uses WoW Classic 1002x668 canvas dimensions and continent area IDs", () => {
+    expect(MAP_CANVAS_WIDTH).toBe(1002);
+    expect(MAP_CANVAS_HEIGHT).toBe(668);
+    expect(CLASSIC_CONTINENT_AREA_IDS).toEqual({
+      azeroth: -1,
+      eastern_kingdoms: -3,
+      kalimdor: -6,
+    });
+    expect(getClassicMapImageUrl(357)).toBe(
+      "https://wow.zamimg.com/images/wow/classic/maps/enus/original/357.jpg",
+    );
+  });
+
+  it("projects Elwynn Forest and Stormwind Gates onto Eastern Kingdoms 1002x668 canvas", () => {
     const point = projectZoneCoordToContinent(1429, 25, 42, "Elwynn Forest");
     expect(point).not.toBeNull();
     expect(point?.continent).toBe("eastern_kingdoms");
-    expect(point?.continentX).toBeGreaterThan(325);
-    expect(point?.continentX).toBeLessThan(500);
-    expect(point?.lat).toBeCloseTo(1000 - (point?.continentY ?? 0), 2);
+    expect(point?.wowheadAreaId).toBe(12);
+    expect(point?.continentX).toBeGreaterThan(416);
+    expect(point?.continentX).toBeLessThan(504);
+    expect(point?.lat).toBeCloseTo(MAP_CANVAS_HEIGHT - (point?.continentY ?? 0), 2);
   });
 
   it("projects Barrens Crossroads and Feralas landmarks onto Kalimdor", () => {
     const crossroads = projectZoneCoordToContinent(1413, 51.5, 30.4);
     expect(crossroads?.continent).toBe("kalimdor");
     expect(crossroads?.zoneName).toBe("The Barrens");
+    expect(crossroads?.wowheadAreaId).toBe(17);
 
-    const feralas = projectZoneCoordToContinent(1444, 48.2, 50.0);
+    const feralas = projectZoneCoordToContinent(1444, 49.5, 50.1);
     expect(feralas?.continent).toBe("kalimdor");
     expect(feralas?.zoneName).toBe("Feralas");
+    expect(feralas?.wowheadAreaId).toBe(357);
+  });
+
+  it("projects 1:1 zone-local coordinates cleanly across the 1002x668 frame", () => {
+    const pt = projectZoneLocalCoord(49.5, 50.1);
+    expect(pt.lng).toBeCloseTo(495.99, 1);
+    expect(pt.lat).toBeCloseTo(333.33, 1);
   });
 
   it("clamps out-of-range zone coordinates to [0, 100]", () => {
     const min = projectZoneCoordToContinent(1434, -20, -10);
     const max = projectZoneCoordToContinent(1434, 150, 180);
-    expect(min?.continentX).toBe(315);
-    expect(min?.continentY).toBe(880);
-    expect(max?.continentX).toBe(510);
-    expect(max?.continentY).toBe(985);
+    expect(min?.continentX).toBe(432);
+    expect(min?.continentY).toBe(530);
+    expect(max?.continentX).toBe(524);
+    expect(max?.continentY).toBe(632);
   });
 
   it("resolves dungeon entrances for The Deadmines and Wailing Caverns", () => {
@@ -67,9 +94,12 @@ describe("Azeroth coordinate projection", () => {
     expect(insideDungeon?.isInstanceEntrance).toBe(true);
   });
 
-  it("covers all expected Classic open-world zones and instances", () => {
-    expect(CLASSIC_ZONES.length).toBeGreaterThanOrEqual(45);
-    expect(CLASSIC_INSTANCES.length).toBeGreaterThanOrEqual(24);
+  it("covers all 46 Classic zones with positive wowheadAreaIds and 26 instances", () => {
+    expect(CLASSIC_ZONES).toHaveLength(46);
+    for (const z of CLASSIC_ZONES) {
+      expect(z.wowheadAreaId).toBeGreaterThan(0);
+    }
+    expect(CLASSIC_INSTANCES.length).toBeGreaterThanOrEqual(26);
   });
 
   it("returns distinct level-bracket colors from 1 to 60+", () => {

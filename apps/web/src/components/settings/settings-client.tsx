@@ -52,6 +52,8 @@ export function SettingsClient({
   const [copiedToken, setCopiedToken] = useState(false);
   const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
   const [togglingCharId, setTogglingCharId] = useState<string | null>(null);
+  const [confirmDeleteCharId, setConfirmDeleteCharId] = useState<string | null>(null);
+  const [deletingCharId, setDeletingCharId] = useState<string | null>(null);
   const [tokenBusy, setTokenBusy] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -106,6 +108,26 @@ export function SettingsClient({
       );
     } finally {
       setTogglingCharId(null);
+    }
+  }
+
+  async function removeCharacter(char: RosterCharacterSummary) {
+    setErrorBanner(null);
+    setDeletingCharId(char.id);
+    try {
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(char.region)}/${encodeURIComponent(char.slug)}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorBanner(data.error ?? "Failed to remove character.");
+        return;
+      }
+      setCharacters((prev) => prev.filter((item) => item.id !== char.id));
+      setConfirmDeleteCharId(null);
+    } finally {
+      setDeletingCharId(null);
     }
   }
 
@@ -335,7 +357,7 @@ export function SettingsClient({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={togglingCharId === char.id}
@@ -377,6 +399,36 @@ export function SettingsClient({
                           </>
                         )}
                       </button>
+
+                      {confirmDeleteCharId === char.id ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={deletingCharId === char.id}
+                            onClick={() => removeCharacter(char)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-600 bg-red-900/70 px-2.5 py-1.5 text-xs font-semibold text-red-100"
+                          >
+                            {deletingCharId === char.id ? "Removing..." : "Confirm Remove"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCharId(null)}
+                            className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteCharId(char.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-900/50 bg-red-950/25 px-2.5 py-1.5 text-xs text-red-200 transition hover:bg-red-900/45"
+                          title="Remove character"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Remove</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

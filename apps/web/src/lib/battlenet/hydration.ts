@@ -182,7 +182,17 @@ function normalizeRulesetFromBnet(raw: string | undefined): RulesetSlug {
   return "normal";
 }
 
-function parseForeverCharacterName(rawName: string): {
+function titleCaseSegment(segment: string): string {
+  const trimmed = segment.trim();
+  if (!trimmed) return "";
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+}
+
+function parseForeverCharacterName(
+  rawName: string,
+  rawSurname?: string,
+  characterHref?: string,
+): {
   firstName: string;
   surname: string;
   slug: string;
@@ -193,19 +203,38 @@ function parseForeverCharacterName(rawName: string): {
   }
 
   let firstName = trimmed;
-  let surname = "Forever";
+  let surname = rawSurname?.trim() || "";
 
-  if (trimmed.includes("-")) {
-    const [first, ...rest] = trimmed.split("-");
-    firstName = (first ?? "").trim() || trimmed;
-    surname = rest.join("-").trim() || "Forever";
-  } else if (trimmed.includes(" ")) {
-    const parts = trimmed.split(/\s+/);
-    firstName = parts[0] ?? trimmed;
-    surname = parts.slice(1).join(" ") || "Forever";
+  if (!surname) {
+    if (trimmed.includes("-")) {
+      const [first, ...rest] = trimmed.split("-");
+      firstName = (first ?? "").trim() || trimmed;
+      surname = rest.join("-").trim();
+    } else if (trimmed.includes(" ")) {
+      const parts = trimmed.split(/\s+/);
+      firstName = parts[0] ?? trimmed;
+      surname = parts.slice(1).join(" ").trim();
+    }
   }
 
-  const slug = `${firstName}-${surname}`
+  let slugFromHref: string | null = null;
+  if (characterHref) {
+    const match = characterHref.match(/\/profile\/wow\/character\/([^/?#]+)/i);
+    if (match?.[1]) {
+      const decoded = decodeURIComponent(match[1]).trim().toLowerCase();
+      if (decoded) {
+        slugFromHref = decoded;
+        if (!surname && decoded.includes("-")) {
+          const [firstSlug, ...restSlug] = decoded.split("-");
+          if (firstSlug && firstSlug === firstName.toLowerCase()) {
+            surname = restSlug.map(titleCaseSegment).filter(Boolean).join("-");
+          }
+        }
+      }
+    }
+  }
+
+  const normalizedSlug = (slugFromHref ?? (surname ? `${firstName}-${surname}` : firstName))
     .toLowerCase()
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9-]/g, "");
@@ -213,7 +242,7 @@ function parseForeverCharacterName(rawName: string): {
   return {
     firstName,
     surname,
-    slug: slug || firstName.toLowerCase(),
+    slug: normalizedSlug || firstName.toLowerCase(),
   };
 }
 
@@ -779,7 +808,11 @@ export async function discoverUserBattleNetCharacters(
         continue;
       }
 
-      const { firstName, surname, slug } = parseForeverCharacterName(char.name);
+      const { firstName, surname, slug } = parseForeverCharacterName(
+        char.name,
+        char.surname,
+        char.character?.href,
+      );
       const rulesetSlug = normalizeRulesetFromBnet(
         char.ruleset?.slug ?? char.ruleset?.name,
       );

@@ -205,7 +205,7 @@ export function ScreenshotLightbox({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#0B0E14]/92 p-4 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-[60] flex flex-col justify-between bg-[#0B0E14]/92 p-4 backdrop-blur-md sm:p-6"
     >
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-4">

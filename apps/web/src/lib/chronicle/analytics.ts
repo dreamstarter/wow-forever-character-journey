@@ -153,6 +153,9 @@ function buildGoldCurve(
     if (ev.moneyCopper === null) {
       continue;
     }
+    if (ev.eventType === "LOGOUT" && ev.moneyCopper === 0) {
+      continue;
+    }
     rawPoints.push({
       ms: parseIsoMs(ev.occurredAt),
       level: ev.level,

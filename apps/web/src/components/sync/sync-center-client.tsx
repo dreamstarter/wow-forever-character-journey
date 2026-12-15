@@ -150,6 +150,8 @@ export function SyncCenterClient({
   const [characters, setCharacters] = useState<SyncCharacterOverview[]>(initialCharacters);
   const [syncRuns, setSyncRuns] = useState<SyncRunOverview[]>(initialSyncRuns);
   const [hydrateFeedback, setHydrateFeedback] = useState<Record<string, string>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     const supported = isFileSystemAccessSupported();
@@ -530,6 +532,28 @@ export function SyncCenterClient({
     }
   }
 
+  async function handleRemoveCharacter(char: SyncCharacterOverview) {
+    setDeletingId(char.id);
+    try {
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(char.region)}/${encodeURIComponent(char.slug)}`,
+        { method: "DELETE" },
+      );
+      if (res.ok) {
+        setCharacters((prev) => prev.filter((item) => item.id !== char.id));
+        setConfirmDeleteId(null);
+      } else {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setHydrateFeedback((prev) => ({
+          ...prev,
+          [char.id]: data.error ?? "Failed to remove character.",
+        }));
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <div className="space-y-8">
       {bnetQueryBanner && (
@@ -833,14 +857,14 @@ export function SyncCenterClient({
             {characters.map((char) => (
               <div
                 key={char.id}
-                className={`rounded-xl border p-4 ${
+                className={`min-w-0 rounded-xl border p-4 ${
                   char.isHardcore
                     ? "border-red-500/40 bg-red-950/10"
                     : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     {char.avatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -895,6 +919,34 @@ export function SyncCenterClient({
                     >
                       {hydratingId === char.id ? "Hydrating..." : "Hydrate Armory"}
                     </button>
+                    {confirmDeleteId === char.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={deletingId === char.id}
+                          onClick={() => handleRemoveCharacter(char)}
+                          className="rounded-md border border-red-600 bg-red-900/70 px-2.5 py-1.5 text-xs font-semibold text-red-100 hover:bg-red-800 disabled:opacity-50"
+                        >
+                          {deletingId === char.id ? "Removing..." : "Confirm Remove"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(char.id)}
+                        className="rounded-md border border-red-900/50 bg-red-950/25 px-2.5 py-1.5 text-xs text-red-200 transition hover:bg-red-900/45"
+                        title="Remove character from synced roster"
+                      >
+                        Remove
+                      </button>
+                    )}
                   </div>
                 </div>
 

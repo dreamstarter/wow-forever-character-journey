@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Skull,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import {
@@ -54,10 +55,13 @@ export function RosterHubClient({
   const [rulesetFilter, setRulesetFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [ownedList, setOwnedList] = useState<RosterCharacterSummary[]>(ownedCharacters);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filteredOwned = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ownedCharacters.filter((char) => {
+    return ownedList.filter((char) => {
       if (hardcoreOnly && !char.isHardcore) return false;
       if (rulesetFilter !== "all" && char.rulesetSlug.toLowerCase() !== rulesetFilter) return false;
       if (q) {
@@ -66,15 +70,31 @@ export function RosterHubClient({
       }
       return true;
     });
-  }, [ownedCharacters, hardcoreOnly, rulesetFilter, query]);
+  }, [ownedList, hardcoreOnly, rulesetFilter, query]);
 
   const stats = useMemo(() => {
-    const totalPlayed = ownedCharacters.reduce((acc, c) => acc + c.totalPlayedSeconds, 0);
-    const hcAlive = ownedCharacters.filter((c) => c.isHardcore && c.hcStatus === "alive").length;
-    const hcFallen = ownedCharacters.filter((c) => c.isHardcore && c.hcStatus === "fallen").length;
-    const totalEvents = ownedCharacters.reduce((acc, c) => acc + c.counts.events, 0);
+    const totalPlayed = ownedList.reduce((acc, c) => acc + c.totalPlayedSeconds, 0);
+    const hcAlive = ownedList.filter((c) => c.isHardcore && c.hcStatus === "alive").length;
+    const hcFallen = ownedList.filter((c) => c.isHardcore && c.hcStatus === "fallen").length;
+    const totalEvents = ownedList.reduce((acc, c) => acc + c.counts.events, 0);
     return { totalPlayed, hcAlive, hcFallen, totalEvents };
-  }, [ownedCharacters]);
+  }, [ownedList]);
+
+  async function removeOwnedCharacter(char: RosterCharacterSummary) {
+    setDeletingId(char.id);
+    try {
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(char.region)}/${encodeURIComponent(char.slug)}`,
+        { method: "DELETE" },
+      );
+      if (res.ok) {
+        setOwnedList((prev) => prev.filter((item) => item.id !== char.id));
+        setConfirmDeleteId(null);
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   async function copyShareUrl(char: RosterCharacterSummary) {
     const path = getChronicleSharePath(char);
@@ -305,6 +325,37 @@ export function RosterHubClient({
               </Link>
             )
           )}
+
+          {isOwned &&
+            (confirmDeleteId === char.id ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={deletingId === char.id}
+                  onClick={() => removeOwnedCharacter(char)}
+                  className="rounded-lg border border-red-600 bg-red-900/70 px-2.5 py-2 text-[11px] font-semibold text-red-100"
+                >
+                  {deletingId === char.id ? "..." : "Confirm"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(null)}
+                  className="rounded-lg border border-[var(--border-subtle)] px-2 py-2 text-[11px] text-[var(--text-secondary)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(char.id)}
+                className="inline-flex items-center justify-center rounded-lg border border-red-900/40 bg-red-950/20 p-2 text-red-300/80 transition hover:border-red-600/60 hover:bg-red-900/40 hover:text-red-100"
+                title="Remove character from roster"
+                aria-label={`Remove ${char.firstName} ${char.surname}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            ))}
         </div>
       </article>
     );
@@ -360,7 +411,7 @@ export function RosterHubClient({
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5">
               <div className="text-[11px] text-[var(--text-secondary)]">Synced Heroes</div>
               <div className="mt-0.5 font-mono-tabular text-lg font-semibold text-[var(--text-primary)]">
-                {ownedCharacters.length}
+                {ownedList.length}
               </div>
             </div>
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5">
@@ -440,16 +491,16 @@ export function RosterHubClient({
           {filteredOwned.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-10 text-center">
               <p className="text-sm font-medium text-[var(--text-primary)]">
-                {ownedCharacters.length === 0
+                {ownedList.length === 0
                   ? "No characters synced yet."
                   : "No characters match the active filters."}
               </p>
               <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                {ownedCharacters.length === 0
+                {ownedList.length === 0
                   ? "Connect your _forever_ folder in Sync Center or link Battle.net to populate your roster."
                   : "Clear your ruleset or search filter to view all characters."}
               </p>
-              {ownedCharacters.length === 0 && (
+              {ownedList.length === 0 && (
                 <div className="mt-5 flex flex-wrap justify-center gap-3">
                   <Link
                     href="/sync"
