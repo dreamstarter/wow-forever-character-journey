@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   Compass,
@@ -23,9 +24,16 @@ export async function TopNav() {
         <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold tracking-wide text-[var(--accent-gold)]"
+            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-sm font-semibold tracking-wide text-[var(--accent-gold)]"
           >
-            <span className="inline-block h-2.5 w-2.5 rotate-45 border border-[var(--border-brass)] bg-[var(--accent-gold)]/25" />
+            <Image
+              src="/brand/hearth-and-trail-icon.png"
+              alt="Hearth and Trail"
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-md border border-[var(--border-brass)]/70 object-cover shadow-[0_0_12px_rgba(229,184,92,0.2)]"
+              priority
+            />
             <span className="font-display tracking-wider">Hearth &amp; Trail</span>
           </Link>
 
