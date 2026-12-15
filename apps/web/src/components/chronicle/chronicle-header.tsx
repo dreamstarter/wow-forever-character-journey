@@ -119,7 +119,7 @@ export function ChronicleHeader({
 
   return (
     <header
-      className={`rounded-2xl border p-5 sm:p-6 ${
+      className={`hat-card-sheen relative overflow-hidden rounded-2xl border p-5 sm:p-6 ${
         isFallen
           ? "border-red-900/75 bg-gradient-to-br from-[#1d1016] via-[#13141c] to-[#0f131b]"
           : character.isHardcore
@@ -127,7 +127,26 @@ export function ChronicleHeader({
             : "border-[var(--border-subtle)] bg-gradient-to-br from-[#151c29] via-[var(--bg-surface)] to-[#111520]"
       }`}
     >
-      <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+        style={{
+          background: character.isHardcore
+            ? "linear-gradient(90deg, #dc2626 0%, #f87171 55%, transparent 100%)"
+            : `linear-gradient(90deg, ${classColor} 0%, ${classColor}55 65%, transparent 100%)`,
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 -left-10 h-52 w-52 rounded-full blur-2xl"
+        style={{
+          background:
+            isFallen || character.isHardcore
+              ? "radial-gradient(circle, rgba(220,38,38,0.16), transparent 70%)"
+              : `radial-gradient(circle, ${classColor}22, transparent 70%)`,
+        }}
+      />
+      <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
         <div className="flex items-start gap-4 sm:items-center">
           <div
             className={`relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-[var(--bg-elevated)] sm:h-20 sm:w-20 ${
