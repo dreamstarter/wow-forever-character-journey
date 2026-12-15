@@ -1,7 +1,7 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.2.0"
+HT.ADDON_VERSION = "0.3.0"
 HT.SCHEMA_VERSION = 1
 
 local HUGE = math.huge

@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { Info, Shield, Sparkles, Swords } from "lucide-react";
+import {
+  hasEquippedGear,
+  resolveSnapshotMoneyCopper,
+} from "@/lib/chronicle/snapshot-fallback";
 import type {
   ChronicleCharacterDto,
   ChronicleSnapshotDto,
@@ -24,6 +28,7 @@ interface PaperDollProps {
   character: ChronicleCharacterDto;
   snapshot: ChronicleSnapshotDto | null;
   previousSnapshot: ChronicleSnapshotDto | null;
+  fallbackEquipmentSnapshot?: ChronicleSnapshotDto | null;
   staticItems: Record<number, StaticItemDto>;
 }
 
@@ -31,13 +36,23 @@ export function PaperDoll({
   character,
   snapshot,
   previousSnapshot,
+  fallbackEquipmentSnapshot = null,
   staticItems,
 }: PaperDollProps) {
   const [hoveredSlot, setHoveredSlot] = useState<number | null>(null);
   const classColor = getClassColor(character.classFile);
 
-  const equipment = snapshot?.equipment ?? {};
+  const isUsingEquipmentFallback =
+    Boolean(snapshot && !hasEquippedGear(snapshot) && fallbackEquipmentSnapshot && hasEquippedGear(fallbackEquipmentSnapshot));
+  const equipmentSnapshot = isUsingEquipmentFallback ? fallbackEquipmentSnapshot : snapshot;
+
+  const equipment = equipmentSnapshot?.equipment ?? {};
   const prevEquipment = previousSnapshot?.equipment ?? {};
+  const treasuryCopper = resolveSnapshotMoneyCopper(
+    snapshot,
+    fallbackEquipmentSnapshot,
+    character.currentMoneyCopper,
+  );
 
   function resolveSlotDetails(slotId: number) {
     const equipped = equipment[String(slotId)];
@@ -76,7 +91,7 @@ export function PaperDoll({
       enchantId: equipped.enchantId,
       name,
       qualityMeta,
-      itemLevel: itemMeta?.itemLevel ?? null,
+      itemLevel: itemMeta?.itemLevel ?? equipped.itemLevel ?? null,
       inventoryType: itemMeta?.inventoryType ?? null,
       iconUrl: itemMeta?.iconUrl ?? null,
       diffLabel,
@@ -194,13 +209,19 @@ export function PaperDoll({
 
         {snapshot && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {isUsingEquipmentFallback && equipmentSnapshot && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-700/60 bg-amber-950/35 px-2.5 py-1 text-[11px] text-amber-200">
+                <Info className="h-3 w-3 shrink-0 text-amber-400" />
+                Gear from nearest populated snapshot (Lv {equipmentSnapshot.level})
+              </span>
+            )}
             <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono-tabular text-[var(--text-secondary)]">
               Source: <strong className="text-[var(--text-primary)]">{snapshot.source}</strong>
             </span>
-            {snapshot.talents?.summary && (
+            {(snapshot.talents?.summary || snapshot.talents?.specName) && (
               <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-brass)]/60 bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[var(--accent-gold)]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Talents: {snapshot.talents.summary}
+                Talents: {snapshot.talents.summary ?? snapshot.talents.specName}
               </span>
             )}
           </div>
@@ -264,7 +285,7 @@ export function PaperDoll({
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-3 py-2">
               <div className="text-[10px] text-[var(--text-secondary)] uppercase">Treasury</div>
               <div className="truncate font-mono-tabular font-semibold text-amber-200">
-                {formatCopperText(snapshot?.moneyCopper ?? character.currentMoneyCopper)}
+                {formatCopperText(treasuryCopper)}
               </div>
             </div>
           </div>

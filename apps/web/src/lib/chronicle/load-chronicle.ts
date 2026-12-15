@@ -74,6 +74,18 @@ function normalizeEquipmentRecord(raw: Record<string, unknown>): Record<string, 
     }
     if (typeof obj.quality === "string" && obj.quality.trim()) {
       entry.quality = obj.quality.trim();
+    } else if (
+      typeof obj.quality === "number" &&
+      Number.isInteger(obj.quality) &&
+      obj.quality >= 0 &&
+      obj.quality <= 5
+    ) {
+      entry.quality = obj.quality;
+    }
+    const rawItemLevel =
+      typeof obj.itemLevel === "number" ? obj.itemLevel : Number(obj.itemLevel);
+    if (Number.isInteger(rawItemLevel) && rawItemLevel > 0) {
+      entry.itemLevel = rawItemLevel;
     }
     result[slotKey] = entry;
   }

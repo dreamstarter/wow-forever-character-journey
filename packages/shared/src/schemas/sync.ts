@@ -33,11 +33,16 @@ export const SnapshotReasonSchema = z.enum([
 export const EquipmentSlotSchema = z.object({
   itemId: z.number().int().positive(),
   enchantId: z.number().int().nonnegative().optional(),
+  name: z.string().min(1).optional(),
+  quality: z.union([z.string().min(1), z.number().int().min(0).max(5)]).optional(),
+  itemLevel: z.number().int().positive().optional(),
 });
 
 export const TalentSummarySchema = z.object({
   summary: z.string().min(1),
   points: z.array(z.number().int().nonnegative()).optional(),
+  specName: z.string().min(1).optional(),
+  specId: z.number().int().positive().optional(),
 });
 
 export const JourneyEventInputSchema = z.object({

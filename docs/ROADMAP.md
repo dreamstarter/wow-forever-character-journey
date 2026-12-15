@@ -2,7 +2,7 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4 and Post-Phase 4 Follow-Ups 1–2 are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.2.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
+> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, and **v0.3.0 Paper-Doll & Addon Capture Fixes** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub). Upcoming `v0.4.0` guild-sharing polish items are tracked below.
 
 ---
 
@@ -21,7 +21,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 **Goal:** Lock project decisions, initialize the `hearth-and-trail` monorepo, and provision external services.
 
 * **Tasks:**
-  * Confirm the four locked decisions in [BLUEPRINT.md](../BLUEPRINT.md#7-locked-product-decisions) (**Hearth and Trail**, multi-user with public read-only Chronicles, Hardcore emphasis, **Drizzle ORM**).
+  * Confirm the four locked decisions in [BLUEPRINT.md](./BLUEPRINT.md#7-locked-product-decisions) (**Hearth and Trail**, multi-user with public read-only Chronicles, Hardcore emphasis, **Drizzle ORM**).
   * Initialize pnpm monorepo (`apps/web`, `packages/shared` as `@hearth-and-trail/shared`, `addon/HearthAndTrail`, `apps/sync-watcher`).
   * Scaffold Next.js (App Router, TypeScript, Tailwind CSS), Vitest, ESLint/Prettier, and Drizzle ORM (`drizzle-orm` + `drizzle-kit`).
   * Provision Supabase project (PostgreSQL, Auth, private `screenshots` Storage bucket).
@@ -137,6 +137,20 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * **Route-Handler & Tenant Isolation Tests:** Add Vitest route-handler tests for `/api/sync/*`, `/api/characters/[region]/[slug]`, `/api/events/[id]/note`, `/api/tokens`, `/api/compare`, and `/api/auth/battlenet/callback` covering `401`/`403`/`404` checks, revoked `hat_sync_` tokens, OAuth `state` mismatch rejection, and `409` slug conflict handling.
   * **Hot-Path Sync Latency & Middleware Trim:** Skip Supabase cookie session checks in `apps/web/src/middleware.ts` on `/api/health`, `/downloads/*`, and `Authorization: Bearer hat_sync_...` requests; schedule `hydrateStaticItems` off the `POST /api/sync/events` response path using Next.js `after()`.
   * **Seed & Workspace Docs Hygiene:** Align `static_rulesets` seed IDs in migrations with live US Forever IDs (`1=PvP, 2=Normal, 3=Roleplay, 15=Roleplay PvP`) and update `AGENTS.md` with Lua validation notes and active `apps/sync-watcher` status.
+
+#### v0.3.0: Paper-Doll & Addon Capture Fixes — ✅ Complete
+
+* **Goal:** Eliminate empty 19-slot Paper-Doll views caused by WoW `PLAYER_LOGOUT` teardown and enrich local addon snapshots/events for custom Forever items, talents, and quests.
+* **Tasks:**
+  * **Addon `v0.3.0` (`addon/HearthAndTrail`):** Cache `HT.lastKnownEquipment` on login/gear scans so `PLAYER_LOGOUT` client teardown never saves `equipment = {}`; capture in-game `name`, `quality`, and `itemLevel` alongside `itemId`/`enchantId` for custom Forever gear; support Patch 12.0 (`1.60.1`) `C_SpecializationInfo` / `C_ClassTalents` / `C_Traits` inspection with Classic fallback; record `questTitle` on `QUEST_TURN_IN`.
+  * **Shared & UI Fallbacks:** Extend `EquipmentSlotSchema` and `TalentSummarySchema` in `@hearth-and-trail/shared`; default Time Machine to the newest populated gear snapshot; fall back to the nearest populated equipment snapshot and guard `LOGOUT` `0c` treasury glitches across `PaperDoll` and `TimeMachineDock`.
+
+---
+
+### Planned Next (v0.4.0 Pre-Guild-Share Polish)
+
+* **Character Sheet Panel & Wowhead Links:** Surface already-stored Battle.net `bnet_extras` and `stats` (**Professions**, **Reputations**, **Specializations / Talents**, **Average & Equipped Item Level**, **Achievement Points**) in a dedicated Character Sheet section on the Paper-Doll tab, plus clickable Wowhead Classic/Forever item links in equipment tooltips and Story Feed loot pills.
+* **Story Feed Cleanup & Friend/Guild Sharing CTA:** Hide `< 1g` `MONEY_DELTA` micro-deltas from the Story Feed by default (with an optional filter toggle while preserving every coin change in the Gold Velocity Chart), display resolved quest titles (`questTitle`), and add a subtle public-Chronicle footer CTA so friends and guildmates can install the standalone Windows Sync Watcher + Addon in one click.
 
 ---
 

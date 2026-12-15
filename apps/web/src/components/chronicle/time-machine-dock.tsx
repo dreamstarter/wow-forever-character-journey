@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, History, Pause, Play, Shield } from "lucide-react";
+import { resolveSnapshotMoneyCopper } from "@/lib/chronicle/snapshot-fallback";
 import type { ChronicleSnapshotDto } from "@/lib/chronicle/types";
 import { formatCopperText, formatPlayed } from "@/lib/format/wow";
 
@@ -8,6 +9,7 @@ export type ScrubMode = "level" | "date" | "played";
 
 interface TimeMachineDockProps {
   snapshots: ChronicleSnapshotDto[];
+  characterMoneyCopper?: number;
   activeIndex: number;
   onChangeIndex: (idx: number) => void;
   scrubMode: ScrubMode;
@@ -21,6 +23,7 @@ interface TimeMachineDockProps {
 
 export function TimeMachineDock({
   snapshots,
+  characterMoneyCopper = 0,
   activeIndex,
   onChangeIndex,
   scrubMode,
@@ -120,7 +123,10 @@ export function TimeMachineDock({
               </span>
               {current.moneyCopper !== null && (
                 <span className="hidden text-amber-200 md:inline">
-                  • {formatCopperText(current.moneyCopper)}
+                  •{" "}
+                  {formatCopperText(
+                    resolveSnapshotMoneyCopper(current, null, characterMoneyCopper),
+                  )}
                 </span>
               )}
             </span>

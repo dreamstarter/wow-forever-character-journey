@@ -84,6 +84,10 @@ local function OnPlayerLogin()
     isHardcore = entry.meta.isHardcore,
   })
 
+  -- Prime cached equipment immediately after login so a quick logout without gear changes
+  -- never records an empty gear snapshot if client teardown clears unit inventory first.
+  HT.InspectEquipment()
+
   if #entry.snapshots == 0 then
     HT.CaptureSnapshot("GEAR_CHANGE")
   end
@@ -239,9 +243,20 @@ local function OnQuestTurnedIn(questID, xpReward, moneyReward)
     return
   end
 
+  local questTitle = nil
+  if type(C_QuestLog) == "table" and type(C_QuestLog.GetTitleForQuestID) == "function" then
+    local titleOk, rawTitle = HT.SafeCall(C_QuestLog.GetTitleForQuestID, questId)
+    questTitle = titleOk and HT.SafeString(rawTitle, nil) or nil
+  end
+  if not questTitle and type(QuestUtils_GetQuestName) == "function" then
+    local titleOk, rawTitle = HT.SafeCall(QuestUtils_GetQuestName, questId)
+    questTitle = titleOk and HT.SafeString(rawTitle, nil) or nil
+  end
+
   turnedInQuests[questId] = true
   HT.AppendEvent("QUEST_TURN_IN", {
     questId = questId,
+    questTitle = questTitle,
     xpReward = xp,
     moneyReward = money,
   })

@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { BarChart3, Columns2, Map as MapIcon, Shield } from "lucide-react";
+import {
+  findDefaultSnapshotIndex,
+  findNearestPopulatedEquipmentSnapshot,
+} from "@/lib/chronicle/snapshot-fallback";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
@@ -48,8 +52,8 @@ export function ChronicleWorkspaceClient({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("split");
 
   const snapshots = initialData.snapshots;
-  const [activeSnapshotIndex, setActiveSnapshotIndex] = useState<number>(
-    Math.max(0, snapshots.length - 1),
+  const [activeSnapshotIndex, setActiveSnapshotIndex] = useState<number>(() =>
+    findDefaultSnapshotIndex(snapshots),
   );
   const [scrubMode, setScrubMode] = useState<ScrubMode>("level");
   const [isPlaying, setIsPlaying] = useState(false);
@@ -65,6 +69,11 @@ export function ChronicleWorkspaceClient({
 
   const previousSnapshot =
     activeSnapshotIndex > 0 ? snapshots[activeSnapshotIndex - 1] ?? null : null;
+
+  const equipmentResolution = useMemo(
+    () => findNearestPopulatedEquipmentSnapshot(snapshots, activeSnapshotIndex),
+    [snapshots, activeSnapshotIndex],
+  );
 
   const activeTimestampMs = useMemo(() => {
     if (!activeSnapshot) return null;
@@ -373,6 +382,9 @@ export function ChronicleWorkspaceClient({
             character={character}
             snapshot={activeSnapshot}
             previousSnapshot={previousSnapshot}
+            fallbackEquipmentSnapshot={
+              equipmentResolution.isFallback ? equipmentResolution.snapshot : null
+            }
             staticItems={initialData.staticItems}
           />
         )}
@@ -380,6 +392,7 @@ export function ChronicleWorkspaceClient({
 
       <TimeMachineDock
         snapshots={snapshots}
+        characterMoneyCopper={character.currentMoneyCopper}
         activeIndex={activeSnapshotIndex}
         onChangeIndex={(idx) => {
           setIsPlaying(false);

@@ -65,7 +65,8 @@ export interface SnapshotEquipmentEntry {
   itemId: number;
   enchantId?: number;
   name?: string;
-  quality?: string;
+  quality?: string | number;
+  itemLevel?: number;
 }
 
 export interface ChronicleSnapshotDto {
@@ -86,6 +87,8 @@ export interface ChronicleSnapshotDto {
   talents: {
     summary?: string;
     points?: number[];
+    specName?: string;
+    specId?: number;
     [key: string]: unknown;
   };
   stats: Record<string, unknown>;

@@ -21,6 +21,7 @@
     "LOOT_ITEM_SELF_MULTIPLE",
     "LOOT_ITEM_PUSHED_SELF",
     "LOOT_ITEM_PUSHED_SELF_MULTIPLE",
-    "SlashCmdList"
+    "SlashCmdList",
+    "QuestUtils_GetQuestName"
   ]
 }

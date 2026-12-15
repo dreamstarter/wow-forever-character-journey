@@ -283,4 +283,76 @@ describe("Lua syntax edge cases and error reporting", () => {
     const deep = `Deep = ${"{".repeat(65)} 1 ${"}".repeat(65)}`;
     expect(() => parseLuaSavedVariables(deep)).toThrow(LuaParseError);
   });
+
+  it("preserves v0.3.0 item metadata, Forever spec talents, and quest titles", () => {
+    const v3Lua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        characters = {
+          ["US:Lunicide-Moonweaver"] = {
+            meta = {
+              region = "us",
+              firstName = "Lunicide",
+              surname = "Moonweaver",
+              slug = "lunicide-moonweaver",
+              classFile = "PALADIN",
+              raceFile = "Scourge",
+              faction = "Horde",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {
+              {
+                seq = 1,
+                type = "QUEST_TURN_IN",
+                ts = 1797300000,
+                level = 52,
+                payload = {
+                  questId = 7721,
+                  questTitle = "Fuel for the Zapping",
+                  xpReward = 4400,
+                  moneyReward = 7000,
+                },
+              },
+            },
+            snapshots = {
+              {
+                seq = 1,
+                ts = 1797300000,
+                reason = "GEAR_CHANGE",
+                level = 52,
+                talents = {
+                  summary = "Retribution (43 pts)",
+                  specName = "Retribution",
+                  specId = 70,
+                },
+                equipment = {
+                  {
+                    itemId = 250543,
+                    enchantId = 0,
+                    name = "Crusader's Crown",
+                    quality = 3,
+                    itemLevel = 54,
+                  },
+                },
+              },
+            },
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(v3Lua);
+    const char = parsed.db.characters["US:Lunicide-Moonweaver"];
+    expect(char?.events[0]?.payload.questTitle).toBe("Fuel for the Zapping");
+    expect(char?.snapshots[0]?.talents?.specName).toBe("Retribution");
+    expect(char?.snapshots[0]?.talents?.specId).toBe(70);
+    expect(char?.snapshots[0]?.equipment["1"]).toEqual({
+      itemId: 250543,
+      enchantId: 0,
+      name: "Crusader's Crown",
+      quality: 3,
+      itemLevel: 54,
+    });
+  });
 });
