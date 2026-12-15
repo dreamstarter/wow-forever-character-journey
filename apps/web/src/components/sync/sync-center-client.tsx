@@ -503,24 +503,27 @@ export function SyncCenterClient({
     }
   }
 
-  async function handleHydrateCharacter(characterId: string) {
-    setHydratingId(characterId);
+  async function handleHydrateCharacter(char: SyncCharacterOverview) {
+    setHydratingId(char.id);
     try {
-      const res = await fetch(`/api/characters/${characterId}/hydrate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ force: true }),
-      });
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(char.region)}/${encodeURIComponent(char.slug)}/refresh`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force: true }),
+        },
+      );
       const data = (await res.json()) as { message?: string; error?: string };
       setHydrateFeedback((prev) => ({
         ...prev,
-        [characterId]: data.message ?? data.error ?? "Armory refresh complete.",
+        [char.id]: data.message ?? data.error ?? "Armory refresh complete.",
       }));
       await refreshDashboardData();
     } catch (err) {
       setHydrateFeedback((prev) => ({
         ...prev,
-        [characterId]: err instanceof Error ? err.message : "Hydration failed.",
+        [char.id]: err instanceof Error ? err.message : "Hydration failed.",
       }));
     } finally {
       setHydratingId(null);
@@ -879,7 +882,7 @@ export function SyncCenterClient({
 
                   <button
                     type="button"
-                    onClick={() => handleHydrateCharacter(char.id)}
+                    onClick={() => handleHydrateCharacter(char)}
                     disabled={hydratingId === char.id}
                     className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--accent-gold)] transition hover:border-[var(--border-brass)] disabled:opacity-50"
                   >
