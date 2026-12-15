@@ -586,6 +586,17 @@ export function SyncCenterClient({
               <code className="text-[var(--text-primary)]">HearthAndTrail.lua</code> +{" "}
               <code className="text-[var(--text-primary)]">WoWScrnShot_*</code> files below.
             </p>
+            <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
+              Want hands-free syncing on Windows? Run{" "}
+              <code className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[var(--accent-gold)]">
+                .\scripts\start-sync-watcher.ps1 -Token &quot;hat_sync_...&quot;
+              </code>{" "}
+              (auto-keeps 10 rolling <code>.bak</code> files; issue tokens in{" "}
+              <Link href="/settings" className="text-[var(--accent-gold)] underline">
+                Settings
+              </Link>
+              ).
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

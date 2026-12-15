@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { Compass, RefreshCw, Settings, Skull } from "lucide-react";
+import {
+  Compass,
+  GitCompareArrows,
+  RefreshCw,
+  ScrollText,
+  Settings,
+  Skull,
+} from "lucide-react";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 
 export async function TopNav() {
@@ -36,6 +43,20 @@ export async function TopNav() {
             >
               <Skull className="h-3.5 w-3.5 text-red-400" />
               <span>Hall of the Fallen</span>
+            </Link>
+            <Link
+              href="/compare"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
+            >
+              <GitCompareArrows className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Compare</span>
+            </Link>
+            <Link
+              href="/combat-logs"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
+            >
+              <ScrollText className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Logs</span>
             </Link>
             <Link
               href="/sync"

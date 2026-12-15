@@ -548,6 +548,21 @@ export function SettingsClient({
               ))
             )}
           </div>
+
+          <div className="mt-5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
+            <div className="font-semibold text-[var(--text-primary)]">
+              Windows Background Sync Watcher (Zero-Click Sync + 10 Rolling Backups)
+            </div>
+            <p className="mt-1 text-[var(--text-secondary)]">
+              Run locally in Windows PowerShell to automatically sync after every{" "}
+              <code className="text-[var(--accent-gold)]">/reload</code> or logout and maintain 10
+              rolling <code className="text-[var(--text-primary)]">.bak</code> copies in{" "}
+              <code className="text-[var(--text-primary)]">_forever_\.hearth-and-trail-backups\</code>:
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded bg-black/60 px-3 py-2 font-mono-tabular text-[11px] text-[var(--accent-gold)]">
+              {`.\\scripts\\start-sync-watcher.ps1 -Token "<your hat_sync_... token>"`}
+            </pre>
+          </div>
         </section>
       </div>
     </main>

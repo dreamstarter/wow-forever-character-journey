@@ -1,7 +1,7 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.1.0"
+HT.ADDON_VERSION = "0.2.0"
 HT.SCHEMA_VERSION = 1
 
 local HUGE = math.huge
@@ -369,7 +369,10 @@ function HT.ParseItemLink(text)
   if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
     local ok, cachedName, _, cachedQuality = HT.SafeCall(C_Item.GetItemInfo, itemId)
     if ok then
-      quality = HT.SafeNumber(cachedQuality, nil)
+      local resolvedQuality = HT.SafeNumber(cachedQuality, nil)
+      if resolvedQuality ~= nil then
+        quality = resolvedQuality
+      end
       if not itemName then
         itemName = HT.SafeString(cachedName, nil)
       end
@@ -377,7 +380,10 @@ function HT.ParseItemLink(text)
   elseif type(GetItemInfo) == "function" then
     local ok, cachedName, _, cachedQuality = HT.SafeCall(GetItemInfo, itemId)
     if ok then
-      quality = HT.SafeNumber(cachedQuality, nil)
+      local resolvedQuality = HT.SafeNumber(cachedQuality, nil)
+      if resolvedQuality ~= nil then
+        quality = resolvedQuality
+      end
       if not itemName then
         itemName = HT.SafeString(cachedName, nil)
       end

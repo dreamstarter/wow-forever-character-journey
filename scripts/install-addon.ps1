@@ -38,6 +38,14 @@ if ($Zip) {
 
     Compress-Archive -Path $StageAddonDir -DestinationPath $ZipPath -CompressionLevel Optimal
     Write-Host "Packaged HearthAndTrail addon zip to: $ZipPath"
+
+    $WebPublicDownloads = Join-Path $RepoRoot "apps\web\public\downloads"
+    if (Test-Path (Join-Path $RepoRoot "apps\web\public")) {
+      New-Item -ItemType Directory -Path $WebPublicDownloads -Force | Out-Null
+      $WebZipPath = Join-Path $WebPublicDownloads "HearthAndTrail.zip"
+      Copy-Item -Path $ZipPath -Destination $WebZipPath -Force
+      Write-Host "Synced web download archive to: $WebZipPath"
+    }
   }
   finally {
     if (Test-Path $StageRoot) {

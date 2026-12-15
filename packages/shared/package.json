@@ -25,6 +25,10 @@
     "./coords": {
       "types": "./src/coords/index.ts",
       "default": "./src/coords/index.ts"
+    },
+    "./combat-log": {
+      "types": "./src/combat-log/index.ts",
+      "default": "./src/combat-log/index.ts"
     }
   },
   "scripts": {

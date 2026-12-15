@@ -232,6 +232,7 @@ local function PrintHelp()
   HT.Print("  /hat loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
   HT.Print("  /hat ruleset [normal|pvp|rp|rp-pvp|hardcore] - Override ruleset")
   HT.Print("  /hat snapshot - Capture immediate gear & talent snapshot")
+  HT.Print("  /hat prune-synced [confirm] - Keep latest 25 events & 5 snapshots after syncing")
 end
 
 SLASH_HEARTHANDTRAIL1 = "/hat"
@@ -296,6 +297,49 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
       count = count + 1
     end
     HT.Print(string.format("Captured snapshot #%d (%d equipped slots).", snap.seq, count))
+  elseif cmd == "prune-synced" or cmd == "prune" then
+    local entry = HT.GetCharacterEntry()
+    local totalEvents = #entry.events
+    local totalSnaps = #entry.snapshots
+    local arg = string.lower(rest or "")
+    if arg ~= "confirm" then
+      HT.Print(
+        string.format(
+          "Current local buffer: %d events, %d snapshots. Sync first, then run '/hat prune-synced confirm' to retain only the latest 25 events & 5 snapshots (preserving monotonic sequence IDs).",
+          totalEvents,
+          totalSnaps
+        )
+      )
+      return
+    end
+
+    local keepEvents = {}
+    local startEv = math.max(1, totalEvents - 24)
+    for i = startEv, totalEvents do
+      table.insert(keepEvents, entry.events[i])
+    end
+
+    local keepSnaps = {}
+    local startSnap = math.max(1, totalSnaps - 4)
+    for i = startSnap, totalSnaps do
+      table.insert(keepSnaps, entry.snapshots[i])
+    end
+
+    entry.events = keepEvents
+    entry.snapshots = keepSnaps
+    entry.nextEventSeq = math.max(HT.SafeNumber(entry.nextEventSeq, 0), totalEvents)
+    entry.nextSnapshotSeq = math.max(HT.SafeNumber(entry.nextSnapshotSeq, 0), totalSnaps)
+
+    HT.Print(
+      string.format(
+        "Pruned %d event(s) and %d snapshot(s). Retained %d events & %d snapshots (nextEventSeq=%d).",
+        totalEvents - #keepEvents,
+        totalSnaps - #keepSnaps,
+        #keepEvents,
+        #keepSnaps,
+        entry.nextEventSeq
+      )
+    )
   elseif cmd == "help" then
     PrintHelp()
   else

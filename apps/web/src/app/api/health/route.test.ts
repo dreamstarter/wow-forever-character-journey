@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GET } from "./route";
 
 describe("GET /api/health", () => {
-  it("returns ok status for Hearth and Trail Phase 3", async () => {
+  it("returns ok status for Hearth and Trail Phase 4", async () => {
     const response = await GET();
     expect(response.status).toBe(200);
 
@@ -15,7 +15,7 @@ describe("GET /api/health", () => {
 
     expect(body.status).toBe("ok");
     expect(body.app).toBe("hearth-and-trail");
-    expect(body.phase).toBe(3);
+    expect(body.phase).toBe(4);
     expect(typeof body.timestamp).toBe("string");
   });
 });

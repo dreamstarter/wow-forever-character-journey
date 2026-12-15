@@ -2,7 +2,7 @@
 ## Title: Hearth and Trail
 ## Notes: Zero-UI chronological journey recorder for WoW: Forever
 ## Author: Hearth and Trail
-## Version: 0.1.0
+## Version: 0.2.0
 ## SavedVariables: HearthAndTrailDB
 
 Utils.lua

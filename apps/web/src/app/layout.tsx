@@ -22,6 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://hearth-and-trail.vercel.app",
+  ),
   title: "Hearth and Trail — WoW: Forever Character Journey",
   description:
     "Interactive chronological character journey, Azeroth trail map, Time Machine paper-doll, and Hardcore Hall of the Fallen for World of Warcraft: Forever.",

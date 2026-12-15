@@ -1,14 +1,35 @@
-import { SyncBatchSchema, computeEventHash } from "@hearth-and-trail/shared";
+import { getCliHelpText, loadWatcherConfig } from "./config";
+import { runOnce, startContinuousWatcher } from "./watcher";
 
-export { SyncBatchSchema, computeEventHash };
+async function main(): Promise<void> {
+  const config = loadWatcherConfig(process.argv.slice(2), process.env);
 
-function main(): void {
-  const schemaReady = typeof SyncBatchSchema.safeParse === "function";
-  const hashReady = typeof computeEventHash === "function";
+  if (config.help) {
+    console.log(getCliHelpText());
+    return;
+  }
 
-  console.log(
-    `[hearth-and-trail/sync-watcher] Phase 4 watcher scaffold ready (schema=${schemaReady}, hash=${hashReady}).`,
-  );
+  if (config.once) {
+    await runOnce(config);
+    return;
+  }
+
+  const shutdown = await startContinuousWatcher(config);
+
+  const handleSignal = (signal: string) => {
+    console.log(`\n[sync-watcher] Received ${signal}; shutting down cleanly...`);
+    void shutdown().finally(() => {
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGINT", () => handleSignal("SIGINT"));
+  process.on("SIGTERM", () => handleSignal("SIGTERM"));
 }
 
-main();
+main().catch((err) => {
+  console.error(
+    `[sync-watcher] Fatal error: ${err instanceof Error ? err.message : String(err)}`,
+  );
+  process.exit(1);
+});

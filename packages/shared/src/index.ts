@@ -5,3 +5,4 @@ export * from "./lua-parser";
 export * from "./sync/build-hashed-batches";
 export * from "./screenshots/correlate";
 export * from "./coords";
+export * from "./combat-log";

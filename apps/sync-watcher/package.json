@@ -4,13 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "tsx src/index.ts",
+    "once": "tsx src/index.ts --once",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hearth-and-trail/shared": "workspace:*"
+    "@hearth-and-trail/shared": "workspace:*",
+    "chokidar": "^4.0.3",
+    "sharp": "^0.34.1"
   },
   "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.3",
     "typescript": "^5.8.2",
-    "@types/node": "^22.15.0"
+    "vitest": "^3.1.1"
   }
 }
