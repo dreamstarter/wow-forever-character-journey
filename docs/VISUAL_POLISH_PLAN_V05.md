@@ -1,6 +1,8 @@
 # v0.5.0 Visual Redesign & Beautification Plan — Hearth and Trail
 
 > **Basis:** Live Chrome visual audit (`1440×900`) comparing [hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app) against three flagship **WoW: Forever** companion apps: [Polestar](https://polestar.guide/), [Journey](https://getjourney.gg/), and [Azeroth Forever](https://azerothforever.info/localisation/en/).
+>
+> **Status:** ✅ Complete & live at [hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app) (Batches A, B, C, and post-deploy Chrome QA polish shipped in `f015308`, `b9c2f2b`, `7214298`, `26e1400`, and `dd8b186`).
 
 ---
 
@@ -32,7 +34,7 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 
 ## 3. Five-Workstream Implementation Plan
 
-### Workstream 1 — Atmospheric Canvas, CTA Tokens & Ornamental Primitives
+### Workstream 1 — Atmospheric Canvas, CTA Tokens & Ornamental Primitives — ✅ Complete
 
 * **Target Files:**
   * [`apps/web/src/app/globals.css`](../apps/web/src/app/globals.css)
@@ -46,7 +48,7 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 
 ---
 
-### Workstream 2 — 2-Column Atmospheric Hero & Signed-Out Feature Showcase
+### Workstream 2 — 2-Column Atmospheric Hero & Signed-Out Feature Showcase — ✅ Complete
 
 * **Target Files:**
   * [`apps/web/src/components/roster/roster-hub-client.tsx`](../apps/web/src/components/roster/roster-hub-client.tsx)
@@ -59,7 +61,7 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 
 ---
 
-### Workstream 3 — Class-Accented Character Cards & Chronicle Header
+### Workstream 3 — Class-Accented Character Cards & Chronicle Header — ✅ Complete
 
 * **Target Files:**
   * [`apps/web/src/components/roster/roster-hub-client.tsx`](../apps/web/src/components/roster/roster-hub-client.tsx)
@@ -72,23 +74,25 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 
 ---
 
-### Workstream 4 — Map Framing, Floating HUD Controls, Slimmer Time Machine & Heroic Paper-Doll
+### Workstream 4 — Map Framing, Floating HUD Controls, Slimmer Time Machine & Heroic Paper-Doll — ✅ Complete
 
 * **Target Files:**
   * [`apps/web/src/components/chronicle/azeroth-map.tsx`](../apps/web/src/components/chronicle/azeroth-map.tsx)
   * [`apps/web/src/components/chronicle/time-machine-dock.tsx`](../apps/web/src/components/chronicle/time-machine-dock.tsx)
   * [`apps/web/src/components/chronicle/paper-doll.tsx`](../apps/web/src/components/chronicle/paper-doll.tsx)
+  * [`apps/web/src/components/chronicle/chronicle-workspace-client.tsx`](../apps/web/src/components/chronicle/chronicle-workspace-client.tsx)
+  * [`apps/web/src/lib/chronicle/snapshot-fallback.ts`](../apps/web/src/lib/chronicle/snapshot-fallback.ts) & [`snapshot-fallback.test.ts`](../apps/web/src/lib/chronicle/snapshot-fallback.test.ts)
 * **Changes:**
-  * **Slim Map Header & Floating HUD Controls:** Collapse the 3 stacked bars above `AzerothMap` into one crisp breadcrumb/continent header (`EK / Kalimdor / Zone`), move layer filter pills into a compact floating frosted-glass HUD bar overlaid at the bottom-left/top-right of the map canvas, and match Leaflet container framing (`minZoom` / `maxBoundsViscosity` / warm dark-parchment fill) so stark black side pillarboxes are eliminated.
-  * **Compact Time Machine Dock:** Tighten vertical padding (`py-2`) and group speed (`1x/2x/5x`) + mode (`Level/Date//played`) cleanly onto a single slim bottom strip so more of the Map and Story Feed fit above the fold.
+  * **Slim Map Header & Floating HUD Controls:** Collapse the 3 stacked bars above `AzerothMap` into one crisp breadcrumb/continent/visited-zones header (`EK / Kalimdor / Zone`), move layer filter pills into a compact floating frosted-glass HUD bar overlaid inside the map canvas (collapsing into a compact `Layers (6/6)` toggle button on `< sm` mobile), and match Leaflet container framing (`zoomSnap: 0` / `fitMapToCanvas` / `maxBoundsViscosity: 1.0` / warm dark-parchment fill `#13100c`) so stark black side pillarboxes are eliminated.
+  * **Compact Time Machine Dock:** Tighten vertical padding (`py-2`) and arrange controls, scrubber, readout, and Paper-Doll trigger cleanly onto a single slim bottom strip on `lg+` desktop while stacking neatly on mobile.
   * **Heroic Paper-Doll Stage & Smart Diffs:**
-    * Add `<CornerBrackets />` + a soft class/faction radial pedestal glow behind the central Battle.net 3D render so the character model stands out prominently.
-    * Guard gear upgrade diffs cleanly: only show `"Newly Equipped"` / `"Replaced ..."` badges when `previousSnapshot` actually has populated equipment (`hasEquippedGear(previousSnapshot)`), preventing every slot from flashing green `"Newly Equipped"` when scrubbing past an empty teardown snapshot.
+    * Add `<CornerBrackets />` + a soft class/faction radial pedestal glow + `scale-110` framing behind the central Battle.net 3D render so the character model stands out prominently.
+    * Guard gear upgrade diffs cleanly via `findPreviousPopulatedEquipmentSnapshot()` (with unit tests in `snapshot-fallback.test.ts`) + in-component `hasComparablePrevious` guard, skipping empty teardown snapshots so slots never flash green `"Newly Equipped"` spuriously.
     * Add quality-tinted hover glow around equipped item icons.
 
 ---
 
-### Workstream 5 — Active Navbar Indicator & Grounded Multi-Column Site Footer
+### Workstream 5 — Active Navbar Indicator & Grounded Multi-Column Site Footer — ✅ Complete
 
 * **Target Files:**
   * [`apps/web/src/components/top-nav.tsx`](../apps/web/src/components/top-nav.tsx)
@@ -107,19 +111,17 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 
 ## 4. Rollout Order & Verification Gate
 
-### Suggested Implementation Order
+### Completed Rollout & QA History
 
-1. **Batch A (Foundation & Global Chrome):** Workstream 1 (`globals.css`, `ornaments.tsx`) + Workstream 5 (`top-nav-links.tsx`, `top-nav.tsx`, `site-footer.tsx`, `layout.tsx`).
-2. **Batch B (Landing Hub & Cards):** Workstream 2 (2-column hero, featured Chronicle preview, Roman numeral strip, 4-card feature bento) + Workstream 3 (class-tinted card accents & Chronicle header glow).
-3. **Batch C (Chronicle Map, Time Machine & Paper-Doll):** Workstream 4 (floating map HUD, eliminated pillarboxes, slimmer dock, Paper-Doll pedestal lighting & smart diff guard).
+1. **Batch A (`f015308`) — ✅ Complete:** Foundation & Global Chrome (`globals.css`, `ornaments.tsx`, `top-nav-links.tsx`, `top-nav.tsx`, `site-footer.tsx`, `layout.tsx`).
+2. **Batch B (`b9c2f2b`) — ✅ Complete:** Landing Hub, Featured Chronicle Preview, Roman Numeral Strip, 4-Card Bento & Class-Tinted Cards (`roster-hub-client.tsx`, `chronicle-header.tsx`).
+3. **Batch C (`7214298`) — ✅ Complete:** Edge-to-Edge Map Framing (`zoomSnap: 0`), Floating Translucent Layer HUD, Single-Row Desktop Time Machine Dock, Heroic Paper-Doll Pedestal & Smart Diff Guard (`azeroth-map.tsx`, `time-machine-dock.tsx`, `paper-doll.tsx`, `chronicle-workspace-client.tsx`, `snapshot-fallback.ts`).
+4. **Batch C.1 Chrome QA Polish (`26e1400`, `dd8b186`) — ✅ Complete:** Fixed SSR/client timezone React hydration error `#418` (`suppressHydrationWarning`), added collapsible mobile `Layers (6/6)` map toggle, eliminated `390px` `TopNav` clipping & native scrollbar with explicit `aria-label`s, fixed desktop `TimeMachineDock` zone truncation, added `.hat-scrollbar-dark` on `StoryFeed`, aligned Paper-Doll `CornerBrackets` on `rounded-md`, kept `Chronicle Split` Layer HUD single-row at `1440×900`, and cleaned mobile Home section stacking.
 
-### Verification After Implementation
+### Verification Results (Observed)
 
-1. `pnpm -r typecheck`
-2. `pnpm -r test`
-3. `pnpm --filter @hearth-and-trail/web lint` (`0` errors, `0` warnings)
-4. `pnpm --filter @hearth-and-trail/web build`
-5. Visual QA pass in Chrome (`1440×900` desktop + `390×844` mobile) checking:
-   * Signed-out `/` hero CTA single-row alignment, featured card, Roman numeral strip, feature bento, and footer.
-   * `/c/[region]/[slug]` Chronicle Split map framing, floating HUD pills, slimmer Time Machine dock, and `Paper-Doll & Sheet` render framing + diff badge guard.
-   * `/hall-of-the-fallen`, `/compare`, `/combat-logs`, `/sync`, and `/settings` with consistent navbar active highlights and footer grounding.
+1. `pnpm -r typecheck` — **PASS** (`packages/shared`, `apps/sync-watcher`, `apps/web`)
+2. `pnpm -r test` — **PASS** (`31 test files, 137/137 tests passed`: `shared` 34, `sync-watcher` 11, `web` 92)
+3. `pnpm --filter @hearth-and-trail/web lint` — **PASS** (`0` errors, `0` warnings)
+4. `pnpm --filter @hearth-and-trail/web build` — **PASS** (`Next.js 15.5.29`, 19/19 routes)
+5. Live Chrome QA (`1440×900` desktop & `390×844` mobile on `https://hearth-and-trail.vercel.app` and `/c/us/lunicide-moonweaver`) — Verified zero console/hydration errors, zero black map pillarboxes, aligned markers, unobstructed mobile map HUD, and clean Paper-Doll diff guard (`26e1400` verified live; final 3-file `dd8b186` tweak verified via typecheck, test, lint, build, and Vercel `● Ready`).
