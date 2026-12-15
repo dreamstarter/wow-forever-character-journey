@@ -72,9 +72,13 @@ if ($AddOnsPath) {
   )
 
   foreach ($root in $CandidateRoots) {
-    $foreverDir = Join-Path $root "_forever_"
-    if (Test-Path $foreverDir) {
-      $TargetAddOnsDir = Join-Path $foreverDir "Interface\AddOns"
+    $driveRoot = [System.IO.Path]::GetPathRoot($root)
+    if (-not (Test-Path -LiteralPath $driveRoot)) {
+      continue
+    }
+    $foreverDir = [System.IO.Path]::Combine($root, "_forever_")
+    if (Test-Path -LiteralPath $foreverDir) {
+      $TargetAddOnsDir = [System.IO.Path]::Combine($foreverDir, "Interface", "AddOns")
       break
     }
   }
