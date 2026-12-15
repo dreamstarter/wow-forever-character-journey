@@ -1,9 +1,14 @@
-## Interface: 11507, 11508, 16001
+## Interface: 16001
 ## Title: Hearth and Trail
 ## Notes: Zero-UI chronological journey recorder for WoW: Forever
-## Author: Hearth and Trail
+## Author: Dreamstarter
 ## Version: 0.3.0
 ## SavedVariables: HearthAndTrailDB
+## X-Category: Map & Minimap
+## X-License: MIT
+## X-Website: https://hearth-and-trail.vercel.app
+# Uncomment and set your numeric ID after creating the project on CurseForge:
+# ## X-Curse-Project-ID: 000000
 
 Utils.lua
 Snapshot.lua

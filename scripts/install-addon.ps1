@@ -32,6 +32,11 @@ if ($Zip) {
       Copy-Item -Path $file.FullName -Destination (Join-Path $StageAddonDir $file.Name) -Force
     }
 
+    $LicensePath = Join-Path $RepoRoot "LICENSE"
+    if (Test-Path -LiteralPath $LicensePath) {
+      Copy-Item -Path $LicensePath -Destination (Join-Path $StageAddonDir "LICENSE") -Force
+    }
+
     if (Test-Path $ZipPath) {
       Remove-Item -Path $ZipPath -Force
     }

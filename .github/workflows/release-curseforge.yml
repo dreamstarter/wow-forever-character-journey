@@ -1,0 +1,46 @@
+name: Publish Addon to CurseForge
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  curseforge-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check CurseForge publishing configuration
+        id: cf-config
+        shell: bash
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: |
+          if [[ -n "$CF_API_KEY" && -n "$CF_PROJECT_ID" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping CurseForge upload: set CF_API_KEY secret and CURSEFORGE_PROJECT_ID repository variable after CurseForge approval."
+          fi
+
+      - name: Bundle LICENSE into addon directory
+        if: steps.cf-config.outputs.ready == 'true'
+        shell: bash
+        run: cp LICENSE addon/HearthAndTrail/LICENSE
+
+      - name: Package & Upload to CurseForge
+        if: steps.cf-config.outputs.ready == 'true'
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -e -t addon/HearthAndTrail -p ${{ vars.CURSEFORGE_PROJECT_ID }}
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}

@@ -41,6 +41,7 @@ If the client flags out-of-date interface versions on patch day, enable **Load o
 | `/hat loot [2\|3\|4\|uncommon\|rare\|epic]` | Set minimum loot quality recorded in `SavedVariables` (default: `Uncommon+`). |
 | `/hat ruleset [normal\|pvp\|rp\|rp-pvp\|hardcore]` | Override auto-detected ruleset for the current character. |
 | `/hat snapshot` | Force an immediate 19-slot equipment + talent snapshot. |
+| `/hat prune-synced [confirm]` | Trim older local `SavedVariables` events/snapshots while preserving monotonic sequence IDs. |
 | `/hat help` | List all available commands. |
 
 ## Verification Checklist Inside WoW: Forever

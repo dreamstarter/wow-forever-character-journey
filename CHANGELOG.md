@@ -1,0 +1,40 @@
+# Changelog — Hearth and Trail
+
+All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
+
+## [0.4.0] - 2026-12-15 (Web Companion & Pre-Guild-Share Polish)
+
+### Web Companion
+- **Character Sheet Panel (`Paper-Doll & Sheet` tab):** Surfaced Battle.net Forever Armory specializations/talents, primary & secondary professions, faction reputations, recent Forever achievements, and estimated/official average item level.
+- **Wowhead Classic Links:** Equipped Paper-Doll slots, Story Feed loot pills, and achievement rows link directly to Wowhead Classic.
+- **Story Feed Cleanup:** Micro coin deltas under `1g` (`MONEY_DELTA < 10,000c`) are hidden from the Milestone Story Feed by default with a one-click `Show < 1g coin deltas` toggle (preserved in Gold Velocity charts).
+- **Friend & Guild Onboarding CTA:** Added a non-intrusive footer card on public spectator Chronicles linking guildmates to the addon and standalone Windows Sync Watcher.
+
+## [0.3.0] - 2026-12-15 (Addon & Paper-Doll Capture Fixes)
+
+### HearthAndTrail Addon (`v0.3.0`)
+- **Non-Empty `PLAYER_LOGOUT` Equipment Snapshots:** Cached `HT.lastKnownEquipment` and `HT.lastKnownNonZeroMoney` from live scans so client teardown on exit never overwrites equipped gear with `{}` or `0c`.
+- **In-Game Custom Forever Item Metadata:** Captured item `name`, `quality`, and `itemLevel` directly in `Snapshot.lua` alongside `itemId`/`enchantId` so Forever-custom gear displays cleanly without waiting for static API lookups.
+- **Patch 12.0 Talent Inspection:** Added `C_SpecializationInfo` / `C_ClassTalents` / `C_Traits` support with Classic fallback.
+- **Quest Titles:** Recorded `questTitle` on `QUEST_TURNED_IN` events (via `C_QuestLog.GetTitleForQuestID` / quest log fallback).
+- **Login Pre-Scan:** Primed `HT.InspectEquipment()` on `PLAYER_LOGIN`.
+
+### Web Companion
+- Defaulted Time Machine scrubber to the newest snapshot containing equipped gear and added nearest-populated-snapshot fallback in `PaperDoll` and `TimeMachineDock`.
+
+## [0.2.0] - 2026-12-15 (CurseForge & Standalone Sync Readiness)
+
+### HearthAndTrail Addon (`v0.2.0`)
+- Added `/hat prune-synced [confirm]` to trim older local `SavedVariables` entries while preserving monotonic sequence IDs.
+- Fixed uncached item-link quality parsing fallback in `Utils.lua`.
+
+### Standalone Windows Sync Watcher & Web
+- Packaged standalone `HearthAndTrail-SyncWatcher.exe` + interactive Windows Setup Wizard (auto-discovery across drives, native folder picker, custom backup folder, autostart).
+- Added SSR `cache()` deduplication, `next/dynamic` chart splitting, Story Feed pagination, and route-handler auth test coverage.
+
+## [0.1.0] - 2026-12-14 (Initial WoW: Forever MVP Release)
+
+### HearthAndTrail Addon (`v0.1.0`)
+- Zero-UI chronological journey recorder for **WoW: Forever (`1.60.1`)** writing to `HearthAndTrailDB`.
+- Hooked `PLAYER_LOGIN`, `TIME_PLAYED_MSG`, `PLAYER_LEVEL_UP`, `ZONE_CHANGED_NEW_AREA`, `PLAYER_DEAD`, `QUEST_TURNED_IN`, `CHAT_MSG_LOOT`, `PLAYER_MONEY`, `PLAYER_EQUIPMENT_CHANGED`, and `PLAYER_LOGOUT`.
+- Added instance coordinate fallback (`GetInstanceInfo()`), combat-lockdown `pcall` guards for `PLAYER_DEAD`, Hardcore auto-`Screenshot()` + `DEATH` snapshot, and `/hat` slash commands.
