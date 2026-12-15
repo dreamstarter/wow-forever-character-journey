@@ -2,7 +2,7 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, and **v0.3.0 Paper-Doll & Addon Capture Fixes** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub). Upcoming `v0.4.0` guild-sharing polish items are tracked below.
+> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, and **v0.4.0 Pre-Guild-Share Polish** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
 
 ---
 
@@ -147,10 +147,12 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Planned Next (v0.4.0 Pre-Guild-Share Polish)
+#### v0.4.0: Pre-Guild-Share Polish — ✅ Complete
 
-* **Character Sheet Panel & Wowhead Links:** Surface already-stored Battle.net `bnet_extras` and `stats` (**Professions**, **Reputations**, **Specializations / Talents**, **Average & Equipped Item Level**, **Achievement Points**) in a dedicated Character Sheet section on the Paper-Doll tab, plus clickable Wowhead Classic/Forever item links in equipment tooltips and Story Feed loot pills.
-* **Story Feed Cleanup & Friend/Guild Sharing CTA:** Hide `< 1g` `MONEY_DELTA` micro-deltas from the Story Feed by default (with an optional filter toggle while preserving every coin change in the Gold Velocity Chart), display resolved quest titles (`questTitle`), and add a subtle public-Chronicle footer CTA so friends and guildmates can install the standalone Windows Sync Watcher + Addon in one click.
+* **Goal:** Surface rich Battle.net Forever character sheet data, clickable Wowhead links, a cleaner Milestone Story Feed, and a low-friction friend/guild onboarding CTA before broader guild sharing.
+* **Tasks:**
+  * **Character Sheet Panel & Wowhead Links:** Surfaced stored Battle.net `bnet_extras` and `stats` (**Specializations & Talents**, **Primary/Secondary Professions**, **Faction Reputations**, **Recent Forever Achievements**, **Average / Estimated Equipped Item Level**) in `CharacterSheetPanel` inside the `Paper-Doll & Sheet` tab, plus clickable Wowhead Classic links on equipped Paper-Doll tiles, Story Feed loot pills, and achievement links.
+  * **Story Feed Cleanup & Friend/Guild Sharing CTA:** Suppressed `< 1g` `MONEY_DELTA` micro-deltas from `StoryFeed` by default (with a one-click `Show < 1g coin deltas` toggle while preserving every coin row in `VelocityCharts`), polished `questTitle` display, and added a subtle `PublicChronicleCta` card on public spectator views (`!isOwner`) linking directly to the standalone Windows Sync Watcher + Addon download.
 
 ---
 

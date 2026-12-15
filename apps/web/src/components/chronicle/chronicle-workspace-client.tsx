@@ -14,9 +14,11 @@ import type {
   ChronicleWorkspacePayload,
 } from "@/lib/chronicle/types";
 import { AzerothMapWrapper } from "./azeroth-map-wrapper";
+import { CharacterSheetPanel } from "./character-sheet-panel";
 import { ChronicleHeader } from "./chronicle-header";
 import { HardcoreMemorialCard } from "./hardcore-memorial-card";
 import { PaperDoll } from "./paper-doll";
+import { PublicChronicleCta } from "./public-chronicle-cta";
 import { ScreenshotLightbox } from "./screenshot-lightbox";
 import { StoryFeed } from "./story-feed";
 import { TimeMachineDock, type ScrubMode } from "./time-machine-dock";
@@ -285,7 +287,7 @@ export function ChronicleWorkspaceClient({
                 { key: "split", label: "Chronicle Split", icon: Columns2 },
                 { key: "map", label: "Azeroth Atlas", icon: MapIcon },
                 { key: "analytics", label: "Velocity & Gold Charts", icon: BarChart3 },
-                { key: "gear", label: "19-Slot Paper-Doll", icon: Shield },
+                { key: "gear", label: "Paper-Doll & Sheet", icon: Shield },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -378,16 +380,27 @@ export function ChronicleWorkspaceClient({
         {activeTab === "analytics" && <VelocityCharts analytics={initialData.analytics} />}
 
         {activeTab === "gear" && (
-          <PaperDoll
-            character={character}
-            snapshot={activeSnapshot}
-            previousSnapshot={previousSnapshot}
-            fallbackEquipmentSnapshot={
-              equipmentResolution.isFallback ? equipmentResolution.snapshot : null
-            }
-            staticItems={initialData.staticItems}
-          />
+          <div className="space-y-6">
+            <PaperDoll
+              character={character}
+              snapshot={activeSnapshot}
+              previousSnapshot={previousSnapshot}
+              fallbackEquipmentSnapshot={
+                equipmentResolution.isFallback ? equipmentResolution.snapshot : null
+              }
+              staticItems={initialData.staticItems}
+            />
+            <CharacterSheetPanel
+              character={character}
+              snapshots={snapshots}
+              activeTimestampMs={activeTimestampMs}
+              equipmentSnapshot={equipmentResolution.snapshot ?? activeSnapshot}
+              staticItems={initialData.staticItems}
+            />
+          </div>
         )}
+
+        {!initialData.isOwner && <PublicChronicleCta />}
       </main>
 
       <TimeMachineDock

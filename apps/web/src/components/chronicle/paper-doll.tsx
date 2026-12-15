@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Info, Shield, Sparkles, Swords } from "lucide-react";
+import { ExternalLink, Info, Shield, Sparkles, Swords } from "lucide-react";
 import {
   hasEquippedGear,
   resolveSnapshotMoneyCopper,
@@ -18,6 +18,7 @@ import {
   formatRaceName,
   getClassColor,
   getItemQualityMeta,
+  getWowheadItemUrl,
   PAPER_DOLL_BOTTOM_SLOTS,
   PAPER_DOLL_LEFT_SLOTS,
   PAPER_DOLL_RIGHT_SLOTS,
@@ -104,61 +105,72 @@ export function PaperDoll({
     const slotLabel = PAPER_DOLL_SLOT_LABELS[slotId] ?? `Slot ${slotId}`;
     const isFocused = hoveredSlot === slotId;
 
+    const slotContent = (
+      <>
+        <div
+          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border bg-[var(--bg-elevated)]"
+          style={{
+            borderColor: details ? details.qualityMeta.color : "var(--border-subtle)",
+          }}
+        >
+          {details?.iconUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={details.iconUrl} alt={details.name} className="h-full w-full object-cover" />
+          ) : (
+            <Shield className="h-4 w-4 text-[var(--text-secondary)]/50" />
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1 text-[10px] font-medium tracking-wider text-[var(--text-secondary)] uppercase">
+            <span>{slotLabel}</span>
+            {details && <ExternalLink className="h-2.5 w-2.5 opacity-55" />}
+          </div>
+          <div
+            className="truncate text-xs font-semibold"
+            style={{ color: details ? details.qualityMeta.color : "var(--text-secondary)" }}
+          >
+            {details ? details.name : "Empty"}
+          </div>
+          {details?.diffLabel && (
+            <div
+              className={`truncate font-mono-tabular text-[10px] ${
+                details.diffPositive ? "text-emerald-400" : "text-red-300"
+              }`}
+            >
+              {details.diffLabel}
+            </div>
+          )}
+        </div>
+      </>
+    );
+
     return (
       <div key={slotId} className="relative">
-        <button
-          type="button"
-          onMouseEnter={() => setHoveredSlot(slotId)}
-          onMouseLeave={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
-          onFocus={() => setHoveredSlot(slotId)}
-          onBlur={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
-          className={`flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition ${
-            details
-              ? "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 hover:border-[var(--border-brass)]"
-              : "border-dashed border-[var(--border-subtle)]/60 bg-[var(--bg-canvas)]/35 opacity-60"
-          }`}
-        >
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border bg-[var(--bg-elevated)]"
-            style={{
-              borderColor: details ? details.qualityMeta.color : "var(--border-subtle)",
-            }}
+        {details ? (
+          <a
+            href={getWowheadItemUrl(details.itemId)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onMouseEnter={() => setHoveredSlot(slotId)}
+            onMouseLeave={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
+            onFocus={() => setHoveredSlot(slotId)}
+            onBlur={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-2.5 py-2 text-left transition hover:border-[var(--border-brass)]"
           >
-            {details?.iconUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={details.iconUrl} alt={details.name} className="h-full w-full object-cover" />
-            ) : (
-              <Shield className="h-4 w-4 text-[var(--text-secondary)]/50" />
-            )}
+            {slotContent}
+          </a>
+        ) : (
+          <div className="flex w-full items-center gap-2.5 rounded-lg border border-dashed border-[var(--border-subtle)]/60 bg-[var(--bg-canvas)]/35 px-2.5 py-2 text-left opacity-60">
+            {slotContent}
           </div>
-
-          <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-medium tracking-wider text-[var(--text-secondary)] uppercase">
-              {slotLabel}
-            </div>
-            <div
-              className="truncate text-xs font-semibold"
-              style={{ color: details ? details.qualityMeta.color : "var(--text-secondary)" }}
-            >
-              {details ? details.name : "Empty"}
-            </div>
-            {details?.diffLabel && (
-              <div
-                className={`truncate font-mono-tabular text-[10px] ${
-                  details.diffPositive ? "text-emerald-400" : "text-red-300"
-                }`}
-              >
-                {details.diffLabel}
-              </div>
-            )}
-          </div>
-        </button>
+        )}
 
         {/* Authentic Dark-Slate WoW Item Tooltip */}
         {isFocused && details && (
           <div
             role="tooltip"
-            className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-[var(--border-brass)] bg-[#111622] p-3 text-xs shadow-2xl"
+            className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 w-64 rounded-xl border border-[var(--border-brass)] bg-[#111622] p-3 text-xs shadow-2xl"
           >
             <div className="font-semibold" style={{ color: details.qualityMeta.color }}>
               {details.name}
@@ -182,8 +194,11 @@ export function PaperDoll({
                 {details.diffLabel}
               </div>
             )}
-            <div className="mt-1 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
-              Item ID #{details.itemId}
+            <div className="mt-1.5 flex items-center justify-between font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+              <span>Item ID #{details.itemId}</span>
+              <span className="inline-flex items-center gap-1 text-[var(--accent-gold)]">
+                Wowhead <ExternalLink className="h-2.5 w-2.5" />
+              </span>
             </div>
           </div>
         )}

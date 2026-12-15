@@ -15,6 +15,8 @@ import {
   getClassColor,
   getItemQualityMeta,
   getRulesetBadge,
+  getWowheadAchievementUrl,
+  getWowheadItemUrl,
   splitCopper,
 } from "./wow";
 
@@ -104,5 +106,12 @@ describe("class, race, ruleset, quality, and paper-doll helpers", () => {
         bnetVerifiedOwner: true,
       }),
     ).toBe("/c/s/share-uuid-1");
+  });
+
+  it("builds Wowhead Classic item and achievement URLs", () => {
+    expect(getWowheadItemUrl(19019)).toBe("https://www.wowhead.com/classic/item=19019");
+    expect(getWowheadAchievementUrl(773)).toBe(
+      "https://www.wowhead.com/classic/achievement=773",
+    );
   });
 });

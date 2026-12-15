@@ -242,3 +242,17 @@ export function getChronicleSharePath(char: {
   }
   return `/c/s/${char.shareId}`;
 }
+
+/**
+ * Returns the Wowhead Classic URL for a WoW item ID.
+ */
+export function getWowheadItemUrl(itemId: number): string {
+  return `https://www.wowhead.com/classic/item=${itemId}`;
+}
+
+/**
+ * Returns the Wowhead Classic URL for a WoW achievement ID.
+ */
+export function getWowheadAchievementUrl(achievementId: number): string {
+  return `https://www.wowhead.com/classic/achievement=${achievementId}`;
+}

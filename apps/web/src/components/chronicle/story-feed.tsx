@@ -10,12 +10,17 @@ import {
   Coins,
   Compass,
   Edit3,
+  ExternalLink,
   ScrollText,
   Skull,
   Sparkles,
   Star,
   Swords,
 } from "lucide-react";
+import {
+  filterStoryFeedEvents,
+  type StoryFeedFilterKey,
+} from "@/lib/chronicle/story-feed-filters";
 import type {
   ChronicleEventDto,
   ChronicleScreenshotDto,
@@ -25,18 +30,10 @@ import {
   formatCopperText,
   formatPlayed,
   getItemQualityMeta,
+  getWowheadItemUrl,
 } from "@/lib/format/wow";
 
-type StoryFilter =
-  | "all"
-  | "LEVEL_UP"
-  | "SCREENSHOTS"
-  | "DEATH"
-  | "LOOT"
-  | "DUNGEONS"
-  | "QUEST_TURN_IN";
-
-const FILTER_CHIPS: Array<{ key: StoryFilter; label: string }> = [
+const FILTER_CHIPS: Array<{ key: StoryFeedFilterKey; label: string }> = [
   { key: "all", label: "All" },
   { key: "LEVEL_UP", label: "Level Ups" },
   { key: "SCREENSHOTS", label: "Screenshots" },
@@ -77,7 +74,8 @@ export function StoryFeed({
   onOpenScreenshot,
   onEventNoteSaved,
 }: StoryFeedProps) {
-  const [filter, setFilter] = useState<StoryFilter>("all");
+  const [filter, setFilter] = useState<StoryFeedFilterKey>("all");
+  const [showSmallMoneyDeltas, setShowSmallMoneyDeltas] = useState(false);
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -93,14 +91,15 @@ export function StoryFeed({
     return map;
   }, [screenshots]);
 
-  const filteredEvents = useMemo(() => {
-    return events.filter((ev) => {
-      if (filter === "all") return true;
-      if (filter === "SCREENSHOTS") return screenshotByEventId.has(ev.id);
-      if (filter === "DUNGEONS") return ev.instanceId !== null || Boolean(ev.instanceName);
-      return ev.eventType === filter;
-    });
-  }, [events, filter, screenshotByEventId]);
+  const { filteredEvents, smallMoneyTotalCount, hiddenSmallMoneyCount } = useMemo(
+    () =>
+      filterStoryFeedEvents(events, {
+        filter,
+        showSmallMoneyDeltas,
+        screenshotEventIds: new Set(screenshotByEventId.keys()),
+      }),
+    [events, filter, showSmallMoneyDeltas, screenshotByEventId],
+  );
 
   const chapters = useMemo(() => {
     const groups = new Map<
@@ -184,39 +183,66 @@ export function StoryFeed({
         );
       }
       case "LOOT": {
-        const itemId = typeof ev.payload?.itemId === "number" ? ev.payload.itemId : null;
+        const rawItemId = ev.payload?.itemId;
+        const itemId =
+          typeof rawItemId === "number" && Number.isInteger(rawItemId) && rawItemId > 0
+            ? rawItemId
+            : null;
         const cached = itemId ? staticItems[itemId] : undefined;
         const itemName =
           cached?.name ??
-          (typeof ev.payload?.itemName === "string" ? ev.payload.itemName : `Item #${itemId ?? "?"}`);
+          (typeof ev.payload?.itemName === "string" && ev.payload.itemName.trim()
+            ? ev.payload.itemName.trim()
+            : `Item #${itemId ?? "?"}`);
         const qualityMeta = getItemQualityMeta(
           cached?.quality ?? (ev.payload?.quality as string | number | undefined),
+        );
+        const itemPillContent = (
+          <>
+            {cached?.iconUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={cached.iconUrl} alt="" className="h-3.5 w-3.5 rounded-sm" />
+            )}
+            <span>[{itemName}]</span>
+            <span className="text-[10px] font-normal text-[var(--text-secondary)]">
+              ({qualityMeta.label}
+              {cached?.itemLevel ? ` • iLvl ${cached.itemLevel}` : ""})
+            </span>
+            {itemId && <ExternalLink className="h-2.5 w-2.5 opacity-60" />}
+          </>
         );
         return (
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="text-[var(--text-secondary)]">Notable Loot:</span>
-            <span
-              className="group/item relative inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold"
-              style={{ color: qualityMeta.color }}
-            >
-              {cached?.iconUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={cached.iconUrl} alt="" className="h-3.5 w-3.5 rounded-sm" />
-              )}
-              <span>[{itemName}]</span>
-              <span className="text-[10px] font-normal text-[var(--text-secondary)]">
-                ({qualityMeta.label}
-                {cached?.itemLevel ? ` • iLvl ${cached.itemLevel}` : ""})
+            {itemId ? (
+              <a
+                href={getWowheadItemUrl(itemId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                title={`View ${itemName} on Wowhead Classic`}
+                className="group/item relative inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold transition hover:border-[var(--border-brass)]"
+                style={{ color: qualityMeta.color }}
+              >
+                {itemPillContent}
+              </a>
+            ) : (
+              <span
+                className="group/item relative inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold"
+                style={{ color: qualityMeta.color }}
+              >
+                {itemPillContent}
               </span>
-            </span>
+            )}
           </span>
         );
       }
       case "QUEST_TURN_IN": {
-        const questTitle =
-          typeof ev.payload?.questTitle === "string"
-            ? ev.payload.questTitle
-            : `Quest #${String(ev.payload?.questId ?? "?")}`;
+        const rawTitle =
+          typeof ev.payload?.questTitle === "string" ? ev.payload.questTitle.trim() : "";
+        const questTitle = rawTitle
+          ? `“${rawTitle}”`
+          : `Quest #${String(ev.payload?.questId ?? "?")}`;
         return (
           <span className="font-medium text-amber-200">
             Completed {questTitle}
@@ -276,12 +302,19 @@ export function StoryFeed({
           <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
             Milestone Story Feed
           </h2>
-          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+          <span
+            className="font-mono-tabular text-xs text-[var(--text-secondary)]"
+            title={
+              hiddenSmallMoneyCount > 0
+                ? `${hiddenSmallMoneyCount} micro coin delta(s) under 1g hidden from Story Feed (preserved in Gold Chart)`
+                : undefined
+            }
+          >
             {filteredEvents.length} of {events.length} events
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {FILTER_CHIPS.map((chip) => (
             <button
               key={chip.key}
@@ -296,6 +329,23 @@ export function StoryFeed({
               {chip.label}
             </button>
           ))}
+
+          {filter === "all" && smallMoneyTotalCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSmallMoneyDeltas((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                showSmallMoneyDeltas
+                  ? "border-amber-600/60 bg-amber-950/40 text-amber-200"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)] hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Coins className="h-3 w-3 text-amber-400" />
+              {showSmallMoneyDeltas
+                ? `Showing < 1g coin deltas (${smallMoneyTotalCount})`
+                : `Show < 1g coin deltas (+${smallMoneyTotalCount})`}
+            </button>
+          )}
         </div>
       </div>
 
