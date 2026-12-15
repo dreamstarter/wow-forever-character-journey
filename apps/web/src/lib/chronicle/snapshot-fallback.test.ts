@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   findDefaultSnapshotIndex,
   findNearestPopulatedEquipmentSnapshot,
+  findPreviousPopulatedEquipmentSnapshot,
   hasEquippedGear,
   resolveSnapshotMoneyCopper,
 } from "./snapshot-fallback";
@@ -75,5 +76,23 @@ describe("snapshot-fallback helpers", () => {
     expect(direct.isFallback).toBe(false);
     expect(direct.snapshot?.id).toBe("s2");
     expect(resolveSnapshotMoneyCopper(snapshots[1], null, 99999)).toBe(50000);
+  });
+
+  it("skips empty teardown snapshots when finding previous populated equipment snapshot", () => {
+    const snapshots = [
+      makeSnap("s1", { equipment: { "1": { itemId: 100 } } }),
+      makeSnap("s2", { reason: "LOGOUT", equipment: {} }),
+      makeSnap("s3", { equipment: { "1": { itemId: 200 } } }),
+    ];
+
+    expect(findPreviousPopulatedEquipmentSnapshot(snapshots, "s3")?.id).toBe("s1");
+    expect(findPreviousPopulatedEquipmentSnapshot(snapshots, "s1")).toBeNull();
+    expect(findPreviousPopulatedEquipmentSnapshot(snapshots, null)).toBeNull();
+
+    const emptyPrefix = [
+      makeSnap("e1", { reason: "LOGOUT", equipment: {} }),
+      makeSnap("p1", { equipment: { "1": { itemId: 300 } } }),
+    ];
+    expect(findPreviousPopulatedEquipmentSnapshot(emptyPrefix, "p1")).toBeNull();
   });
 });

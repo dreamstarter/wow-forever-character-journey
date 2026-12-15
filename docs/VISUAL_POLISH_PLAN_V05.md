@@ -108,11 +108,13 @@ Preserve **Hearth and Trail's** warm obsidian-slate identity (`#0B0E14` / `#1318
 ## 4. Rollout Order & Verification Gate
 
 ### Suggested Implementation Order
+
 1. **Batch A (Foundation & Global Chrome):** Workstream 1 (`globals.css`, `ornaments.tsx`) + Workstream 5 (`top-nav-links.tsx`, `top-nav.tsx`, `site-footer.tsx`, `layout.tsx`).
 2. **Batch B (Landing Hub & Cards):** Workstream 2 (2-column hero, featured Chronicle preview, Roman numeral strip, 4-card feature bento) + Workstream 3 (class-tinted card accents & Chronicle header glow).
 3. **Batch C (Chronicle Map, Time Machine & Paper-Doll):** Workstream 4 (floating map HUD, eliminated pillarboxes, slimmer dock, Paper-Doll pedestal lighting & smart diff guard).
 
 ### Verification After Implementation
+
 1. `pnpm -r typecheck`
 2. `pnpm -r test`
 3. `pnpm --filter @hearth-and-trail/web lint` (`0` errors, `0` warnings)

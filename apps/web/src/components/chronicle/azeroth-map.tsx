@@ -72,6 +72,14 @@ const CANVAS_BOUNDS: L.LatLngBoundsExpression = [
   [MAP_CANVAS_HEIGHT, MAP_CANVAS_WIDTH],
 ];
 
+function fitMapToCanvas(map: L.Map) {
+  map.fitBounds(CANVAS_BOUNDS, { padding: [0, 0], animate: false });
+  const fitZoom = map.getBoundsZoom(CANVAS_BOUNDS, false);
+  if (Number.isFinite(fitZoom)) {
+    map.setMinZoom(fitZoom);
+  }
+}
+
 export function AzerothMap({
   events,
   screenshots,
@@ -206,14 +214,13 @@ export function AzerothMap({
 
     const map = L.map(containerRef.current, {
       crs: L.CRS.Simple,
-      minZoom: -0.75,
+      minZoom: -2,
       maxZoom: 3,
-      zoomSnap: 0.25,
+      zoomSnap: 0,
       zoomDelta: 0.5,
-      maxBounds: [
-        [-40, -60],
-        [MAP_CANVAS_HEIGHT + 40, MAP_CANVAS_WIDTH + 60],
-      ],
+      maxBounds: CANVAS_BOUNDS,
+      maxBoundsViscosity: 1.0,
+      bounceAtZoomLimits: false,
       attributionControl: false,
     });
 
@@ -227,7 +234,7 @@ export function AzerothMap({
     const vectorLayer = L.layerGroup().addTo(map);
     const beaconLayer = L.layerGroup().addTo(map);
 
-    map.fitBounds(CANVAS_BOUNDS, { padding: [4, 4] });
+    fitMapToCanvas(map);
 
     map.on("contextmenu", () => {
       const current = viewStateRef.current;
@@ -241,6 +248,13 @@ export function AzerothMap({
 
     const ro = new ResizeObserver(() => {
       map.invalidateSize({ animate: false });
+      const fitZoom = map.getBoundsZoom(CANVAS_BOUNDS, false);
+      if (Number.isFinite(fitZoom)) {
+        map.setMinZoom(fitZoom);
+        if (map.getZoom() < fitZoom) {
+          map.fitBounds(CANVAS_BOUNDS, { padding: [0, 0], animate: false });
+        }
+      }
     });
     ro.observe(containerRef.current);
 
@@ -286,7 +300,7 @@ export function AzerothMap({
 
     (overlay.options as L.ImageOverlayOptions).errorOverlayUrl = fallbackUrl;
     overlay.setUrl(getClassicMapImageUrl(areaId));
-    map.fitBounds(CANVAS_BOUNDS, { padding: [4, 4] });
+    fitMapToCanvas(map);
   }, [viewLevel, continent, activeZoneDef]);
 
   // Focus on Hardcore death marker when "Jump to Final Moments" clicked
@@ -671,12 +685,19 @@ export function AzerothMap({
     isHardcoreFallen,
   ]);
 
+  const visibleQuickZones =
+    visitedZones.length <= 3 ? visitedZones : visitedZones.slice(0, 2);
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      {/* Map Breadcrumb & Layer Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/65 px-4 py-2.5">
+    <div
+      className={`overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hat-card-sheen ${
+        tall ? "mx-auto max-w-[1050px]" : ""
+      }`}
+    >
+      {/* Slim Single Top Bar: Breadcrumb, Continent Switch & Visited Zones */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3.5 py-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -723,6 +744,27 @@ export function AzerothMap({
             )}
           </div>
 
+          {viewLevel !== "world" && (
+            <button
+              type="button"
+              onClick={() => {
+                if (viewLevel === "zone") {
+                  setViewLevel("continent");
+                  setActiveZoneMapId(null);
+                } else {
+                  setViewLevel("world");
+                }
+              }}
+              title="Zoom out one map level (or right-click map)"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+            >
+              <ZoomOut className="h-3 w-3" />
+              <span className="hidden sm:inline">Zoom Out</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
             <button
               type="button"
@@ -731,7 +773,7 @@ export function AzerothMap({
                 setViewLevel("continent");
                 setActiveZoneMapId(null);
               }}
-              className={`rounded-md px-2 py-1 font-medium transition ${
+              className={`rounded-md px-2 py-0.5 font-medium transition ${
                 continent === "eastern_kingdoms" && viewLevel !== "world"
                   ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -746,7 +788,7 @@ export function AzerothMap({
                 setViewLevel("continent");
                 setActiveZoneMapId(null);
               }}
-              className={`rounded-md px-2 py-1 font-medium transition ${
+              className={`rounded-md px-2 py-0.5 font-medium transition ${
                 continent === "kalimdor" && viewLevel !== "world"
                   ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -756,94 +798,65 @@ export function AzerothMap({
             </button>
           </div>
 
-          {viewLevel !== "world" && (
-            <button
-              type="button"
-              onClick={() => {
-                if (viewLevel === "zone") {
-                  setViewLevel("continent");
-                  setActiveZoneMapId(null);
-                } else {
-                  setViewLevel("world");
-                }
-              }}
-              title="Zoom out one map level (or right-click map)"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
-            >
-              <ZoomOut className="h-3 w-3" />
-              <span className="hidden sm:inline">Zoom Out</span>
-            </button>
-          )}
-        </div>
+          {visitedZones.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+              <Compass className="mr-0.5 h-3 w-3 shrink-0 text-[var(--accent-gold)]" />
+              {visibleQuickZones.map((z) => {
+                const isActiveZone = viewLevel === "zone" && activeZoneMapId === z.mapId;
+                return (
+                  <button
+                    key={z.mapId}
+                    type="button"
+                    onClick={() => {
+                      setContinent(z.continent);
+                      setViewLevel("zone");
+                      setActiveZoneMapId(z.mapId);
+                    }}
+                    className={`rounded-md border px-2 py-0.5 transition ${
+                      isActiveZone
+                        ? "border-[var(--border-brass)] bg-[var(--bg-canvas)] font-semibold text-[var(--accent-gold)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)] hover:border-[var(--border-brass)]/60 hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {z.name} ({z.count})
+                  </button>
+                );
+              })}
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Layers className="mr-1 h-3.5 w-3.5 text-[var(--text-secondary)]" />
-          {LAYER_LABELS.map((layer) => {
-            const active = layers[layer.key];
-            return (
-              <button
-                key={layer.key}
-                type="button"
-                onClick={() =>
-                  setLayers((prev) => ({ ...prev, [layer.key]: !prev[layer.key] }))
-                }
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
-                  active
-                    ? "border-[var(--border-brass)]/70 bg-[var(--bg-canvas)] text-[var(--text-primary)]"
-                    : "border-[var(--border-subtle)] bg-transparent text-[var(--text-secondary)] opacity-55"
-                }`}
-              >
-                <span
-                  className="inline-block h-2 w-2 rounded-full"
-                  style={{ backgroundColor: layer.dotColor }}
-                />
-                {layer.label}
-              </button>
-            );
-          })}
+              {visitedZones.length > 3 && (
+                <select
+                  aria-label="Jump to visited zone"
+                  value={viewLevel === "zone" && activeZoneMapId ? String(activeZoneMapId) : ""}
+                  onChange={(e) => {
+                    const selected = visitedZones.find(
+                      (z) => String(z.mapId) === e.target.value,
+                    );
+                    if (selected) {
+                      setContinent(selected.continent);
+                      setViewLevel("zone");
+                      setActiveZoneMapId(selected.mapId);
+                    }
+                  }}
+                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] text-[var(--text-primary)] transition outline-none hover:border-[var(--border-brass)] focus:border-[var(--accent-gold)]"
+                >
+                  <option value="" disabled>
+                    All zones ({visitedZones.length})
+                  </option>
+                  {visitedZones.map((z) => (
+                    <option key={z.mapId} value={String(z.mapId)}>
+                      {z.name} ({z.count})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Visited Zones Quick Strip */}
-      {visitedZones.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 px-4 py-2 text-[11px]">
-          <span className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
-            <Compass className="h-3 w-3 text-[var(--accent-gold)]" />
-            Visited Zones:
-          </span>
-          {visitedZones.map((z) => {
-            const isActiveZone = viewLevel === "zone" && activeZoneMapId === z.mapId;
-            return (
-              <button
-                key={z.mapId}
-                type="button"
-                onClick={() => {
-                  setContinent(z.continent);
-                  setViewLevel("zone");
-                  setActiveZoneMapId(z.mapId);
-                }}
-                className={`rounded-md border px-2 py-0.5 transition ${
-                  isActiveZone
-                    ? "border-[var(--border-brass)] bg-[var(--bg-elevated)] font-semibold text-[var(--accent-gold)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-brass)]/60 hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {z.name} ({z.count})
-              </button>
-            );
-          })}
-          <span className="ml-auto hidden font-mono-tabular text-[10px] text-[var(--text-secondary)] xl:inline">
-            Click zone to inspect • Right-click to zoom out
-          </span>
-        </div>
-      )}
-
       {/* Isolated 3:2 Leaflet Viewport (traps Leaflet panes beneath sticky chrome) */}
-      <div className="relative z-0 isolate overflow-hidden bg-[#090c12]">
-        <div
-          ref={containerRef}
-          className={`aspect-[3/2] w-full ${tall ? "max-h-[680px]" : ""}`}
-        />
+      <div className="relative z-0 isolate overflow-hidden bg-[#13100c]">
+        <div ref={containerRef} className="aspect-[3/2] w-full" />
 
         {projectedEvents.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 p-6 text-center">
@@ -852,6 +865,40 @@ export function AzerothMap({
             </div>
           </div>
         )}
+
+        {/* Floating Translucent Frosted-Glass Layer HUD */}
+        <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-[450] flex flex-wrap items-end justify-between gap-2">
+          <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[var(--border-brass)]/45 bg-[#0b0e14]/82 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md">
+            <Layers className="mx-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]/85" />
+            {LAYER_LABELS.map((layer) => {
+              const active = layers[layer.key];
+              return (
+                <button
+                  key={layer.key}
+                  type="button"
+                  onClick={() =>
+                    setLayers((prev) => ({ ...prev, [layer.key]: !prev[layer.key] }))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
+                    active
+                      ? "border-[var(--border-brass)]/70 bg-[var(--bg-elevated)]/90 text-[var(--text-primary)]"
+                      : "border-white/10 bg-transparent text-[var(--text-secondary)] opacity-60 hover:opacity-85"
+                  }`}
+                >
+                  <span
+                    className="inline-block h-2 w-2 rounded-full"
+                    style={{ backgroundColor: layer.dotColor }}
+                  />
+                  {layer.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="pointer-events-none hidden rounded-lg border border-[var(--border-subtle)]/70 bg-[#0b0e14]/75 px-2.5 py-1 font-mono-tabular text-[10px] text-[var(--text-secondary)] backdrop-blur-md xl:inline-flex">
+            Click zone • Right-click back
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -63,6 +63,33 @@ export function findNearestPopulatedEquipmentSnapshot(
 }
 
 /**
+ * Resolves the nearest preceding snapshot with populated equipment relative to
+ * a given equipment snapshot ID, skipping empty teardown snapshots so diff
+ * labels don't spuriously mark every slot as "Newly Equipped".
+ */
+export function findPreviousPopulatedEquipmentSnapshot(
+  snapshots: ChronicleSnapshotDto[],
+  equipmentSnapshotId: string | null,
+): ChronicleSnapshotDto | null {
+  if (!equipmentSnapshotId || snapshots.length === 0) {
+    return null;
+  }
+
+  const idx = snapshots.findIndex((s) => s.id === equipmentSnapshotId);
+  if (idx <= 0) {
+    return null;
+  }
+
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    if (hasEquippedGear(snapshots[i])) {
+      return snapshots[i]!;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Resolves display treasury copper for a snapshot, ignoring WoW `PLAYER_LOGOUT`
  * teardown `0c` glitches when a prior snapshot or character balance is available.
  */

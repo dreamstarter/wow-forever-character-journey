@@ -6,7 +6,9 @@ import { BarChart3, Columns2, Map as MapIcon, Shield } from "lucide-react";
 import {
   findDefaultSnapshotIndex,
   findNearestPopulatedEquipmentSnapshot,
+  findPreviousPopulatedEquipmentSnapshot,
 } from "@/lib/chronicle/snapshot-fallback";
+import { SectionDivider } from "@/components/ui/ornaments";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
@@ -69,12 +71,18 @@ export function ChronicleWorkspaceClient({
       ? snapshots[Math.min(Math.max(activeSnapshotIndex, 0), snapshots.length - 1)] ?? null
       : null;
 
-  const previousSnapshot =
-    activeSnapshotIndex > 0 ? snapshots[activeSnapshotIndex - 1] ?? null : null;
-
   const equipmentResolution = useMemo(
     () => findNearestPopulatedEquipmentSnapshot(snapshots, activeSnapshotIndex),
     [snapshots, activeSnapshotIndex],
+  );
+
+  const previousEquipmentSnapshot = useMemo(
+    () =>
+      findPreviousPopulatedEquipmentSnapshot(
+        snapshots,
+        (equipmentResolution.snapshot ?? activeSnapshot)?.id ?? null,
+      ),
+    [snapshots, equipmentResolution.snapshot, activeSnapshot],
   );
 
   const activeTimestampMs = useMemo(() => {
@@ -279,6 +287,8 @@ export function ChronicleWorkspaceClient({
           }
         />
 
+        <SectionDivider className="my-1" />
+
         {/* Workspace Navigation Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chronicle Views">
@@ -384,7 +394,7 @@ export function ChronicleWorkspaceClient({
             <PaperDoll
               character={character}
               snapshot={activeSnapshot}
-              previousSnapshot={previousSnapshot}
+              previousSnapshot={previousEquipmentSnapshot}
               fallbackEquipmentSnapshot={
                 equipmentResolution.isFallback ? equipmentResolution.snapshot : null
               }

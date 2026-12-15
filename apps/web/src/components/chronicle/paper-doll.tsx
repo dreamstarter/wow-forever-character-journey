@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExternalLink, Info, Shield, Sparkles, Swords } from "lucide-react";
+import { CornerBrackets } from "@/components/ui/ornaments";
 import {
   hasEquippedGear,
   resolveSnapshotMoneyCopper,
@@ -49,6 +50,11 @@ export function PaperDoll({
 
   const equipment = equipmentSnapshot?.equipment ?? {};
   const prevEquipment = previousSnapshot?.equipment ?? {};
+  const hasComparablePrevious = Boolean(
+    previousSnapshot &&
+      hasEquippedGear(previousSnapshot) &&
+      previousSnapshot.id !== equipmentSnapshot?.id,
+  );
   const treasuryCopper = resolveSnapshotMoneyCopper(
     snapshot,
     fallbackEquipmentSnapshot,
@@ -64,20 +70,20 @@ export function PaperDoll({
     const qualityMeta = getItemQualityMeta(itemMeta?.quality ?? equipped.quality);
     const prev = prevEquipment[String(slotId)];
     const prevMeta = prev ? staticItems[prev.itemId] : undefined;
+    const currentIlvl = itemMeta?.itemLevel ?? equipped.itemLevel ?? null;
+    const prevIlvl = prevMeta?.itemLevel ?? prev?.itemLevel ?? null;
 
     let diffLabel: string | null = null;
     let diffPositive: boolean | null = null;
-    if (previousSnapshot && (!prev || prev.itemId !== equipped.itemId)) {
+    if (hasComparablePrevious && (!prev || prev.itemId !== equipped.itemId)) {
       if (!prev) {
         diffLabel = "Newly Equipped";
         diffPositive = true;
-      } else if (
-        itemMeta?.itemLevel &&
-        prevMeta?.itemLevel &&
-        itemMeta.itemLevel !== prevMeta.itemLevel
-      ) {
-        const delta = itemMeta.itemLevel - prevMeta.itemLevel;
-        diffLabel = `${delta > 0 ? "+" : ""}${delta} iLvl (was ${prevMeta.name})`;
+      } else if (currentIlvl !== null && prevIlvl !== null && currentIlvl !== prevIlvl) {
+        const delta = currentIlvl - prevIlvl;
+        diffLabel = `${delta > 0 ? "+" : ""}${delta} iLvl (was ${
+          prevMeta?.name ?? prev.name ?? `Item #${prev.itemId}`
+        })`;
         diffPositive = delta > 0;
       } else {
         diffLabel = `Replaced ${prevMeta?.name ?? prev.name ?? `Item #${prev.itemId}`}`;
@@ -92,7 +98,7 @@ export function PaperDoll({
       enchantId: equipped.enchantId,
       name,
       qualityMeta,
-      itemLevel: itemMeta?.itemLevel ?? equipped.itemLevel ?? null,
+      itemLevel: currentIlvl,
       inventoryType: itemMeta?.inventoryType ?? null,
       iconUrl: itemMeta?.iconUrl ?? null,
       diffLabel,
@@ -108,9 +114,13 @@ export function PaperDoll({
     const slotContent = (
       <>
         <div
-          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border bg-[var(--bg-elevated)]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded border bg-[var(--bg-elevated)] transition-shadow"
           style={{
             borderColor: details ? details.qualityMeta.color : "var(--border-subtle)",
+            boxShadow:
+              details && isFocused
+                ? `0 0 14px ${details.qualityMeta.color}66`
+                : undefined,
           }}
         >
           {details?.iconUrl ? (
@@ -156,7 +166,7 @@ export function PaperDoll({
             onMouseLeave={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
             onFocus={() => setHoveredSlot(slotId)}
             onBlur={() => setHoveredSlot((cur) => (cur === slotId ? null : cur))}
-            className="flex w-full items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-2.5 py-2 text-left transition hover:border-[var(--border-brass)]"
+            className="flex w-full items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 px-2.5 py-2 text-left transition hover:border-[var(--border-brass)] hover:bg-[var(--bg-elevated)]/70"
           >
             {slotContent}
           </a>
@@ -206,8 +216,10 @@ export function PaperDoll({
     );
   }
 
+  const auraColor = character.isHardcore ? "#DC2626" : classColor;
+
   return (
-    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 hat-card-sheen sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div>
           <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">
@@ -249,7 +261,12 @@ export function PaperDoll({
           {PAPER_DOLL_LEFT_SLOTS.map((slotId) => renderSlotTile(slotId))}
         </div>
 
-        <div className="flex flex-col items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-gradient-to-b from-[#0e131d] to-[#131926] p-5 text-center lg:col-span-4">
+        <div className="relative flex flex-col items-center justify-between overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-gradient-to-b from-[#0e131d] via-[#121825] to-[#131926] p-5 text-center hat-card-sheen lg:col-span-4">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 left-0 h-[2px] opacity-85"
+            style={{ backgroundColor: auraColor }}
+          />
           <div className="w-full">
             <div className="font-display text-base font-bold text-[var(--text-primary)]">
               {character.firstName} {character.surname}
@@ -262,16 +279,27 @@ export function PaperDoll({
             </div>
           </div>
 
-          <div className="my-5 flex h-64 w-full items-center justify-center overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70">
+          <div className="relative my-4 flex h-72 w-full items-center justify-center overflow-hidden rounded-xl border border-[var(--border-brass)]/35 bg-[#090d14]">
+            <CornerBrackets
+              tone={character.isHardcore ? "crimson" : "gold"}
+              size="sm"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `radial-gradient(circle at 50% 42%, ${auraColor}2c 0%, transparent 62%), radial-gradient(ellipse 72% 28% at 50% 94%, rgba(229, 184, 92, 0.16), transparent 72%)`,
+              }}
+            />
             {character.renderUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={character.renderUrl}
                 alt={`${character.firstName} ${character.surname} Armory Render`}
-                className="h-full w-full object-contain"
+                className="relative z-10 h-full w-full scale-110 object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.78)]"
               />
             ) : (
-              <div className="flex flex-col items-center px-4">
+              <div className="relative z-10 flex flex-col items-center px-4">
                 <div
                   className="flex h-24 w-24 items-center justify-center rounded-full border-2 bg-[var(--bg-elevated)]"
                   style={{ borderColor: classColor }}

@@ -57,16 +57,16 @@ export function TimeMachineDock({
   }
 
   return (
-    <div className="sticky bottom-0 z-40 border-t border-[var(--border-brass)]/75 bg-[var(--bg-elevated)]/95 px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.6)] backdrop-blur sm:px-6">
-      <div className="mx-auto flex max-w-7xl flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="sticky bottom-0 z-40 border-t border-[var(--border-brass)]/65 bg-[#101520]/94 px-4 py-2 shadow-[0_-10px_28px_rgba(0,0,0,0.62)] backdrop-blur-md sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-col gap-1.5 lg:flex-row lg:items-center lg:gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:contents">
           {/* Play/Pause + Speed + Mode */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 lg:order-1 lg:shrink-0">
             <button
               type="button"
               onClick={onTogglePlay}
               aria-label={isPlaying ? "Pause Time Machine" : "Play Time Machine"}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
             >
               {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               <span className="hidden sm:inline">{isPlaying ? "Pause" : "Replay"}</span>
@@ -78,7 +78,7 @@ export function TimeMachineDock({
                   key={speed}
                   type="button"
                   onClick={() => onChangeSpeed(speed)}
-                  className={`rounded px-2 py-0.5 font-mono-tabular transition ${
+                  className={`rounded px-1.5 py-0.5 font-mono-tabular transition ${
                     playbackSpeed === speed
                       ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -101,7 +101,7 @@ export function TimeMachineDock({
                   key={mode.key}
                   type="button"
                   onClick={() => onChangeMode(mode.key)}
-                  className={`rounded px-2.5 py-0.5 font-medium transition ${
+                  className={`rounded px-2 py-0.5 font-medium transition ${
                     scrubMode === mode.key
                       ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -114,15 +114,15 @@ export function TimeMachineDock({
           </div>
 
           {/* Snapshot Readout & Paper-Doll Button */}
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[var(--text-primary)]">
-              <History className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
-              <strong>{formatScrubberBadge()}</strong>
-              <span className="text-[var(--text-secondary)]">
+          <div className="flex items-center gap-2.5 text-xs lg:order-3 lg:shrink-0">
+            <span className="inline-flex max-w-[230px] items-center gap-1.5 truncate font-mono-tabular text-[var(--text-primary)]">
+              <History className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]" />
+              <strong className="shrink-0">{formatScrubberBadge()}</strong>
+              <span className="truncate text-[var(--text-secondary)]">
                 • {current.zoneName ?? current.instanceName ?? "Azeroth"}
               </span>
               {current.moneyCopper !== null && (
-                <span className="hidden text-amber-200 md:inline">
+                <span className="hidden shrink-0 text-amber-200 xl:inline">
                   •{" "}
                   {formatCopperText(
                     resolveSnapshotMoneyCopper(current, null, characterMoneyCopper),
@@ -134,16 +134,16 @@ export function TimeMachineDock({
             <button
               type="button"
               onClick={onOpenPaperDoll}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-brass)] hover:text-[var(--accent-gold)]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-brass)] hover:text-[var(--accent-gold)]"
             >
               <Shield className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
-              Open Paper-Doll
+              <span className="hidden sm:inline">Paper-Doll</span>
             </button>
           </div>
         </div>
 
-        {/* Scrubber Slider Row */}
-        <div className="flex items-center gap-2.5">
+        {/* Scrubber Slider */}
+        <div className="flex items-center gap-2 lg:order-2 lg:flex-1">
           <button
             type="button"
             disabled={safeIndex <= 0}
@@ -151,7 +151,7 @@ export function TimeMachineDock({
             aria-label="Previous snapshot"
             className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
           <input
@@ -171,10 +171,10 @@ export function TimeMachineDock({
             aria-label="Next snapshot"
             className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
 
-          <span className="hidden w-16 text-right font-mono-tabular text-[11px] text-[var(--text-secondary)] sm:inline">
+          <span className="hidden w-11 text-right font-mono-tabular text-[11px] text-[var(--text-secondary)] sm:inline">
             {safeIndex + 1}/{snapshots.length}
           </span>
         </div>

@@ -2,7 +2,7 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, and **v0.4.0 Pre-Guild-Share Polish** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
+> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, **v0.4.0 Pre-Guild-Share Polish**, and **v0.5.0 Visual Redesign & Beautification** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
 
 ---
 
@@ -154,9 +154,13 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * **Character Sheet Panel & Wowhead Links:** Surfaced stored Battle.net `bnet_extras` and `stats` (**Specializations & Talents**, **Primary/Secondary Professions**, **Faction Reputations**, **Recent Forever Achievements**, **Average / Estimated Equipped Item Level**) in `CharacterSheetPanel` inside the `Paper-Doll & Sheet` tab, plus clickable Wowhead Classic links on equipped Paper-Doll tiles, Story Feed loot pills, and achievement links.
   * **Story Feed Cleanup & Friend/Guild Sharing CTA:** Suppressed `< 1g` `MONEY_DELTA` micro-deltas from `StoryFeed` by default (with a one-click `Show < 1g coin deltas` toggle while preserving every coin row in `VelocityCharts`), polished `questTitle` display, and added a subtle `PublicChronicleCta` card on public spectator views (`!isOwner`) linking directly to the standalone Windows Sync Watcher + Addon download.
 
-### Planned Next (`v0.5.0`: Visual Redesign & Beautification)
+#### v0.5.0: Visual Redesign & Beautification — ✅ Complete
 
-* See [VISUAL_POLISH_PLAN_V05.md](./VISUAL_POLISH_PLAN_V05.md) for the complete 5-workstream UI plan informed by live Chrome visual inspection (atmospheric cartographic canvas, 2-column hero with live Featured Chronicle preview & gold CTA hierarchy, signed-out quick-start & feature bento, class-tinted card accents, floating map HUD without black pillarboxes, slimmer Time Machine dock, Paper-Doll pedestal framing, active navbar indicator, and grounded site footer).
+* **Goal:** Elevate **Hearth and Trail** into an atmospheric *"Illuminated Azerothian Cartographer's Tome"* web experience based on our live Chrome visual audit ([VISUAL_POLISH_PLAN_V05.md](./VISUAL_POLISH_PLAN_V05.md)).
+* **Tasks:**
+  * **Batch A (Foundation & Global Chrome):** Added layered hearth/slate radial glows and coordinate dot grid (`globals.css`), `.hat-btn-gold` primary CTA tokens, `<CornerBrackets />` and `<SectionDivider />` ornamental primitives (`ornaments.tsx`), active route underline indicator (`TopNavLinks`), and a 3-column `SiteFooter` with compass watermark and Blizzard disclaimer.
+  * **Batch B (Landing Hub, Cards & Chronicle Header):** Built the 2-column atmospheric `/` hero with a `<CornerBrackets />`-framed live Featured Chronicle card, single-row gold CTA hierarchy, signed-out Roman numeral `I — II — III` quick-start strip & 4-card feature bento, single-line `truncate` roster names with `2px` class/Hardcore top accent bars and telemetry pills, and ambient radial portrait lighting in `ChronicleHeader`.
+  * **Batch C (Map HUD, Time Machine & Paper-Doll):** Consolidated `AzerothMap` into a single slim top bar with a floating frosted-glass layer HUD overlay, warm archival zoom framing eliminating side pillarboxes, condensed `TimeMachineDock` onto a single slim desktop strip, added `<CornerBrackets />` + pedestal backlight + quality hover glow to `PaperDoll`, and added `findPreviousPopulatedEquipmentSnapshot()` to skip empty teardown snapshots during diff computation.
 
 ---
 
