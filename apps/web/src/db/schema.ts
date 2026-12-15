@@ -61,6 +61,7 @@ export const characters = pgTable(
     fallenLevel: integer("fallen_level"),
     fallenZone: text("fallen_zone"),
     fallenKiller: text("fallen_killer"),
+    fallenEpitaph: text("fallen_epitaph"),
     classFile: text("class_file").notNull(),
     raceFile: text("race_file").notNull(),
     faction: text("faction").notNull(),

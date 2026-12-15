@@ -880,14 +880,22 @@ export function SyncCenterClient({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleHydrateCharacter(char)}
-                    disabled={hydratingId === char.id}
-                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--accent-gold)] transition hover:border-[var(--border-brass)] disabled:opacity-50"
-                  >
-                    {hydratingId === char.id ? "Hydrating..." : "Hydrate Armory"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/c/${char.region.toLowerCase()}/${char.slug}`}
+                      className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+                    >
+                      Open Chronicle →
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleHydrateCharacter(char)}
+                      disabled={hydratingId === char.id}
+                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-brass)] disabled:opacity-50"
+                    >
+                      {hydratingId === char.id ? "Hydrating..." : "Hydrate Armory"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-3 font-mono text-xs text-[var(--text-secondary)]">

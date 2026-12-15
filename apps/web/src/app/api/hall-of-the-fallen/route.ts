@@ -8,6 +8,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const scope = url.searchParams.get("scope") ?? "all";
+    const sort = url.searchParams.get("sort") ?? "date";
     const rawLimit = Number.parseInt(url.searchParams.get("limit") ?? "24", 10);
     const rawOffset = Number.parseInt(url.searchParams.get("offset") ?? "0", 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 50) : 24;
@@ -35,6 +36,23 @@ export async function GET(request: Request) {
       visibilityPredicate,
     );
 
+    const orderClauses =
+      sort === "level"
+        ? [
+            sql`${schema.characters.fallenLevel} DESC NULLS LAST`,
+            desc(schema.characters.currentLevel),
+            sql`${schema.characters.fallenAt} DESC NULLS LAST`,
+          ]
+        : sort === "played"
+          ? [
+              desc(schema.characters.totalPlayedSeconds),
+              sql`${schema.characters.fallenAt} DESC NULLS LAST`,
+            ]
+          : [
+              sql`${schema.characters.fallenAt} DESC NULLS LAST`,
+              desc(schema.characters.createdAt),
+            ];
+
     const fallenRows = await db
       .select({
         id: schema.characters.id,
@@ -51,6 +69,7 @@ export async function GET(request: Request) {
         fallenLevel: schema.characters.fallenLevel,
         fallenZone: schema.characters.fallenZone,
         fallenKiller: schema.characters.fallenKiller,
+        fallenEpitaph: schema.characters.fallenEpitaph,
         currentLevel: schema.characters.currentLevel,
         totalPlayedSeconds: schema.characters.totalPlayedSeconds,
         isPublic: schema.characters.isPublic,
@@ -59,7 +78,7 @@ export async function GET(request: Request) {
       })
       .from(schema.characters)
       .where(baseCondition)
-      .orderBy(sql`${schema.characters.fallenAt} DESC NULLS LAST`, desc(schema.characters.createdAt))
+      .orderBy(...orderClauses)
       .limit(limit)
       .offset(offset);
 

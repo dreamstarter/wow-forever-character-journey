@@ -1,0 +1,491 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { getLevelBracket } from "@hearth-and-trail/shared/coords";
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Coins,
+  Compass,
+  Edit3,
+  ScrollText,
+  Skull,
+  Sparkles,
+  Star,
+  Swords,
+} from "lucide-react";
+import type {
+  ChronicleEventDto,
+  ChronicleScreenshotDto,
+  StaticItemDto,
+} from "@/lib/chronicle/types";
+import {
+  formatCopperText,
+  formatPlayed,
+  getItemQualityMeta,
+} from "@/lib/format/wow";
+
+type StoryFilter =
+  | "all"
+  | "LEVEL_UP"
+  | "SCREENSHOTS"
+  | "DEATH"
+  | "LOOT"
+  | "DUNGEONS"
+  | "QUEST_TURN_IN";
+
+const FILTER_CHIPS: Array<{ key: StoryFilter; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "LEVEL_UP", label: "Level Ups" },
+  { key: "SCREENSHOTS", label: "Screenshots" },
+  { key: "DEATH", label: "Deaths" },
+  { key: "LOOT", label: "Notable Loot" },
+  { key: "DUNGEONS", label: "Dungeons" },
+  { key: "QUEST_TURN_IN", label: "Quests" },
+];
+
+interface StoryFeedProps {
+  events: ChronicleEventDto[];
+  screenshots: ChronicleScreenshotDto[];
+  staticItems: Record<number, StaticItemDto>;
+  isOwner: boolean;
+  activeTimestampMs: number | null;
+  selectedEventId: string | null;
+  onSelectEvent: (eventId: string) => void;
+  onOpenScreenshot: (screenshotId: string) => void;
+  onEventNoteSaved: (eventId: string, note: string | null) => void;
+}
+
+export function StoryFeed({
+  events,
+  screenshots,
+  staticItems,
+  isOwner,
+  activeTimestampMs,
+  selectedEventId,
+  onSelectEvent,
+  onOpenScreenshot,
+  onEventNoteSaved,
+}: StoryFeedProps) {
+  const [filter, setFilter] = useState<StoryFilter>("all");
+  const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+
+  const screenshotByEventId = useMemo(() => {
+    const map = new Map<string, ChronicleScreenshotDto>();
+    for (const s of screenshots) {
+      if (s.eventId && !map.has(s.eventId)) {
+        map.set(s.eventId, s);
+      }
+    }
+    return map;
+  }, [screenshots]);
+
+  const filteredEvents = useMemo(() => {
+    return events.filter((ev) => {
+      if (filter === "all") return true;
+      if (filter === "SCREENSHOTS") return screenshotByEventId.has(ev.id);
+      if (filter === "DUNGEONS") return ev.instanceId !== null || Boolean(ev.instanceName);
+      return ev.eventType === filter;
+    });
+  }, [events, filter, screenshotByEventId]);
+
+  const chapters = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        label: string;
+        color: string;
+        zones: Map<string, number>;
+        items: ChronicleEventDto[];
+      }
+    >();
+
+    for (const ev of filteredEvents) {
+      const bracket = getLevelBracket(ev.level);
+      let group = groups.get(bracket.key);
+      if (!group) {
+        group = {
+          key: bracket.key,
+          label: bracket.label,
+          color: bracket.color,
+          zones: new Map(),
+          items: [],
+        };
+        groups.set(bracket.key, group);
+      }
+      group.items.push(ev);
+      const zone = ev.zoneName ?? ev.instanceName;
+      if (zone) {
+        group.zones.set(zone, (group.zones.get(zone) ?? 0) + 1);
+      }
+    }
+
+    return Array.from(groups.values()).map((g) => {
+      const topZones = Array.from(g.zones.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([name]) => name);
+      return {
+        ...g,
+        subtitle: topZones.length > 0 ? topZones.join(" & ") : "Azeroth",
+      };
+    });
+  }, [filteredEvents]);
+
+  async function saveNote(eventId: string) {
+    setSavingNote(true);
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/note`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: noteDraft.trim() || null }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { event?: { note: string | null } };
+        onEventNoteSaved(eventId, data.event?.note ?? null);
+        setEditingEventId(null);
+      }
+    } finally {
+      setSavingNote(false);
+    }
+  }
+
+  function renderEventHeadline(ev: ChronicleEventDto) {
+    switch (ev.eventType) {
+      case "LEVEL_UP":
+        return (
+          <span className="font-semibold text-[var(--accent-gold)]">
+            Ding! Reached Level {ev.level}
+          </span>
+        );
+      case "DEATH": {
+        const killer =
+          typeof ev.payload?.killerName === "string" && ev.payload.killerName
+            ? ev.payload.killerName
+            : "Unknown";
+        return (
+          <span className="font-semibold text-red-300">
+            Slain by {killer} at Level {ev.level}
+          </span>
+        );
+      }
+      case "LOOT": {
+        const itemId = typeof ev.payload?.itemId === "number" ? ev.payload.itemId : null;
+        const cached = itemId ? staticItems[itemId] : undefined;
+        const itemName =
+          cached?.name ??
+          (typeof ev.payload?.itemName === "string" ? ev.payload.itemName : `Item #${itemId ?? "?"}`);
+        const qualityMeta = getItemQualityMeta(
+          cached?.quality ?? (ev.payload?.quality as string | number | undefined),
+        );
+        return (
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[var(--text-secondary)]">Notable Loot:</span>
+            <span
+              className="group/item relative inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold"
+              style={{ color: qualityMeta.color }}
+            >
+              {cached?.iconUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={cached.iconUrl} alt="" className="h-3.5 w-3.5 rounded-sm" />
+              )}
+              <span>[{itemName}]</span>
+              <span className="text-[10px] font-normal text-[var(--text-secondary)]">
+                ({qualityMeta.label}
+                {cached?.itemLevel ? ` • iLvl ${cached.itemLevel}` : ""})
+              </span>
+            </span>
+          </span>
+        );
+      }
+      case "QUEST_TURN_IN": {
+        const questTitle =
+          typeof ev.payload?.questTitle === "string"
+            ? ev.payload.questTitle
+            : `Quest #${String(ev.payload?.questId ?? "?")}`;
+        return (
+          <span className="font-medium text-amber-200">
+            Completed {questTitle}
+          </span>
+        );
+      }
+      case "ZONE_CHANGE":
+        return (
+          <span className="font-medium text-[var(--text-primary)]">
+            Entered {ev.zoneName ?? ev.instanceName ?? "New Territory"}
+          </span>
+        );
+      case "MONEY_DELTA": {
+        const delta =
+          typeof ev.payload?.deltaCopper === "number" ? ev.payload.deltaCopper : 0;
+        return (
+          <span className="text-[var(--text-primary)]">
+            Treasury {delta >= 0 ? "+" : "-"}
+            {formatCopperText(Math.abs(delta))}
+          </span>
+        );
+      }
+      case "LOGIN":
+        return <span className="text-[var(--text-secondary)]">Entered Azeroth</span>;
+      case "LOGOUT":
+        return <span className="text-[var(--text-secondary)]">Logged out at rest</span>;
+      default:
+        return <span className="text-[var(--text-primary)]">{ev.eventType}</span>;
+    }
+  }
+
+  function renderEventIcon(ev: ChronicleEventDto) {
+    switch (ev.eventType) {
+      case "LEVEL_UP":
+        return <Star className="h-4 w-4 text-[var(--accent-gold)]" />;
+      case "DEATH":
+        return <Skull className="h-4 w-4 text-red-400" />;
+      case "LOOT":
+        return <Sparkles className="h-4 w-4 text-purple-400" />;
+      case "QUEST_TURN_IN":
+        return <ScrollText className="h-4 w-4 text-amber-400" />;
+      case "MONEY_DELTA":
+        return <Coins className="h-4 w-4 text-amber-300" />;
+      default:
+        return ev.instanceId ? (
+          <Swords className="h-4 w-4 text-sky-400" />
+        ) : (
+          <Compass className="h-4 w-4 text-[var(--text-secondary)]" />
+        );
+    }
+  }
+
+  return (
+    <section className="flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="border-b border-[var(--border-subtle)] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+            Milestone Story Feed
+          </h2>
+          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+            {filteredEvents.length} of {events.length} events
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {FILTER_CHIPS.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setFilter(chip.key)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                filter === chip.key
+                  ? "border-[var(--border-brass)] bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="max-h-[540px] space-y-4 overflow-y-auto p-4">
+        {chapters.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-secondary)]">
+            No chronicle entries match the selected filter.
+          </p>
+        ) : (
+          chapters.map((chapter) => {
+            const isCollapsed = Boolean(collapsedChapters[chapter.key]);
+            return (
+              <div
+                key={chapter.key}
+                className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedChapters((prev) => ({
+                      ...prev,
+                      [chapter.key]: !prev[chapter.key],
+                    }))
+                  }
+                  className="flex w-full items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-3.5 py-2.5 text-left"
+                >
+                  <div className="flex items-center gap-2">
+                    {isCollapsed ? (
+                      <ChevronRight className="h-4 w-4 text-[var(--text-secondary)]" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-[var(--text-secondary)]" />
+                    )}
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: chapter.color }}
+                    />
+                    <span className="font-display text-sm font-semibold text-[var(--text-primary)]">
+                      {chapter.label}: {chapter.subtitle}
+                    </span>
+                  </div>
+                  <span className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                    {chapter.items.length} entries
+                  </span>
+                </button>
+
+                {!isCollapsed && (
+                  <ul className="divide-y divide-[var(--border-subtle)]/70">
+                    {chapter.items.map((ev) => {
+                      const shot = screenshotByEventId.get(ev.id);
+                      const evMs = Date.parse(ev.occurredAt) || 0;
+                      const isFuture =
+                        activeTimestampMs !== null && evMs > activeTimestampMs + 1000;
+                      const isSelected = selectedEventId === ev.id;
+                      const isEditing = editingEventId === ev.id;
+
+                      return (
+                        <li
+                          key={ev.id}
+                          onClick={() => onSelectEvent(ev.id)}
+                          className={`cursor-pointer p-3.5 text-xs transition ${
+                            isSelected
+                              ? "bg-[var(--bg-elevated)]/85 ring-1 ring-inset ring-[var(--border-brass)]"
+                              : "hover:bg-[var(--bg-surface)]/80"
+                          } ${isFuture ? "opacity-55" : ""}`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-2.5">
+                              <div className="mt-0.5 shrink-0">{renderEventIcon(ev)}</div>
+                              <div>
+                                <div className="leading-snug">{renderEventHeadline(ev)}</div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                                  <span>
+                                    {ev.zoneName ?? ev.instanceName ?? "Azeroth"}
+                                    {ev.subzoneName ? ` • ${ev.subzoneName}` : ""}
+                                  </span>
+                                  {ev.coordX !== null && ev.coordY !== null && (
+                                    <span className="font-mono-tabular">
+                                      ({ev.coordX.toFixed(1)}, {ev.coordY.toFixed(1)})
+                                    </span>
+                                  )}
+                                  {ev.playedSeconds !== null && (
+                                    <span className="font-mono-tabular">
+                                      {formatPlayed(ev.playedSeconds)} /played
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <span className="shrink-0 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+                              {new Date(ev.occurredAt).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </span>
+                          </div>
+
+                          {/* Screenshot Thumbnail */}
+                          {shot?.signedUrl && (
+                            <div className="mt-2.5 pl-6">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenScreenshot(shot.id);
+                                }}
+                                className="group inline-flex items-center gap-2.5 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 transition hover:border-[var(--border-brass)]"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={shot.signedUrl}
+                                  alt={shot.caption ?? shot.originalFilename}
+                                  className="h-14 w-24 rounded object-cover"
+                                />
+                                <div className="pr-2 text-left">
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-gold)]">
+                                    <Camera className="h-3 w-3" />
+                                    View Screenshot
+                                  </span>
+                                  <div className="font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+                                    {shot.originalFilename}
+                                  </div>
+                                </div>
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Journal Note Display / Owner Editor */}
+                          {(ev.note || (isOwner && isEditing)) && (
+                            <div
+                              className="mt-2.5 pl-6"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {isEditing ? (
+                                <div className="flex flex-col gap-2 sm:flex-row">
+                                  <input
+                                    type="text"
+                                    maxLength={500}
+                                    value={noteDraft}
+                                    onChange={(e) => setNoteDraft(e.target.value)}
+                                    placeholder="Write a memory from this moment..."
+                                    className="flex-1 rounded-md border border-[var(--border-brass)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
+                                  />
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={savingNote}
+                                      onClick={() => saveNote(ev.id)}
+                                      className="inline-flex items-center gap-1 rounded bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-gold)]"
+                                    >
+                                      <Check className="h-3 w-3" />
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingEventId(null)}
+                                      className="rounded px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="rounded-md border-l-2 border-[var(--border-brass)] bg-[var(--bg-surface)]/80 px-3 py-1.5 text-xs italic text-[var(--text-primary)]/90">
+                                  “{ev.note}”
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {isOwner && !isEditing && (
+                            <div
+                              className="mt-1.5 pl-6"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingEventId(ev.id);
+                                  setNoteDraft(ev.note ?? "");
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] transition hover:text-[var(--accent-gold)]"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                                {ev.note ? "Edit Note" : "Add Note"}
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}

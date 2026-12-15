@@ -4,7 +4,7 @@ export async function GET() {
   return NextResponse.json({
     status: "ok",
     app: "hearth-and-trail",
-    phase: 2,
+    phase: 3,
     timestamp: new Date().toISOString(),
   });
 }

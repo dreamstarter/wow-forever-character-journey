@@ -21,6 +21,10 @@
     "./screenshots": {
       "types": "./src/screenshots/correlate.ts",
       "default": "./src/screenshots/correlate.ts"
+    },
+    "./coords": {
+      "types": "./src/coords/index.ts",
+      "default": "./src/coords/index.ts"
     }
   },
   "scripts": {

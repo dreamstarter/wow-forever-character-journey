@@ -140,7 +140,7 @@ export default async function SyncPage({
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <header className="mb-8 border-b border-[var(--border-subtle)] pb-6">
         <span className="font-mono text-xs tracking-widest text-[var(--accent-gold)] uppercase">
-          Phase 2 Sync Center
+          Chronicle Sync Bridge
         </span>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
           Sync Your WoW: Forever Journey

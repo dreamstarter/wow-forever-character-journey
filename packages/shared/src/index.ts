@@ -4,3 +4,4 @@ export * from "./hash/event-hash";
 export * from "./lua-parser";
 export * from "./sync/build-hashed-batches";
 export * from "./screenshots/correlate";
+export * from "./coords";

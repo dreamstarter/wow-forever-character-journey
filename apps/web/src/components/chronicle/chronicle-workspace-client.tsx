@@ -1,0 +1,337 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarChart3, Columns2, Map as MapIcon, Shield } from "lucide-react";
+import type {
+  ChronicleCharacterDto,
+  ChronicleEventDto,
+  ChronicleWorkspacePayload,
+} from "@/lib/chronicle/types";
+import { AzerothMapWrapper } from "./azeroth-map-wrapper";
+import { ChronicleHeader } from "./chronicle-header";
+import { HardcoreMemorialCard } from "./hardcore-memorial-card";
+import { PaperDoll } from "./paper-doll";
+import { ScreenshotLightbox } from "./screenshot-lightbox";
+import { StoryFeed } from "./story-feed";
+import { TimeMachineDock, type ScrubMode } from "./time-machine-dock";
+import { VelocityCharts } from "./velocity-charts";
+
+type WorkspaceTab = "split" | "map" | "analytics" | "gear";
+
+interface ChronicleWorkspaceClientProps {
+  initialData: ChronicleWorkspacePayload;
+}
+
+export function ChronicleWorkspaceClient({
+  initialData,
+}: ChronicleWorkspaceClientProps) {
+  const [character, setCharacter] = useState<ChronicleCharacterDto>(initialData.character);
+  const [events, setEvents] = useState<ChronicleEventDto[]>(initialData.events);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("split");
+
+  const snapshots = initialData.snapshots;
+  const [activeSnapshotIndex, setActiveSnapshotIndex] = useState<number>(
+    Math.max(0, snapshots.length - 1),
+  );
+  const [scrubMode, setScrubMode] = useState<ScrubMode>("level");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2 | 5>(1);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [lightboxScreenshotId, setLightboxScreenshotId] = useState<string | null>(null);
+  const [focusDeathCounter, setFocusDeathCounter] = useState(0);
+
+  const activeSnapshot =
+    snapshots.length > 0
+      ? snapshots[Math.min(Math.max(activeSnapshotIndex, 0), snapshots.length - 1)] ?? null
+      : null;
+
+  const previousSnapshot =
+    activeSnapshotIndex > 0 ? snapshots[activeSnapshotIndex - 1] ?? null : null;
+
+  const activeTimestampMs = useMemo(() => {
+    if (!activeSnapshot) return null;
+    const ms = Date.parse(activeSnapshot.capturedAt);
+    return Number.isFinite(ms) ? ms : null;
+  }, [activeSnapshot]);
+
+  const deathEvent = useMemo(() => {
+    if (character.fallenEventId) {
+      const exact = events.find((e) => e.id === character.fallenEventId);
+      if (exact) return exact;
+    }
+    return events.find((e) => e.eventType === "DEATH") ?? null;
+  }, [character.fallenEventId, events]);
+
+  const deathScreenshot = useMemo(() => {
+    if (!deathEvent) return null;
+    return initialData.screenshots.find((s) => s.eventId === deathEvent.id) ?? null;
+  }, [deathEvent, initialData.screenshots]);
+
+  // Playback timer
+  useEffect(() => {
+    if (!isPlaying || snapshots.length <= 1) return;
+
+    const intervalMs = Math.round(1200 / playbackSpeed);
+    const timer = window.setInterval(() => {
+      setActiveSnapshotIndex((prev) => {
+        if (prev >= snapshots.length - 1) {
+          setIsPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [isPlaying, playbackSpeed, snapshots.length]);
+
+  // Keyboard shortcuts (Left/Right arrow to scrub, Space to Play/Pause)
+  useEffect(() => {
+    if (snapshots.length <= 1 || lightboxScreenshotId) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setIsPlaying(false);
+        setActiveSnapshotIndex((prev) => Math.max(0, prev - 1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setIsPlaying(false);
+        setActiveSnapshotIndex((prev) => Math.min(snapshots.length - 1, prev + 1));
+      } else if (e.key === " ") {
+        e.preventDefault();
+        setIsPlaying((prev) => {
+          if (!prev && activeSnapshotIndex >= snapshots.length - 1) {
+            setActiveSnapshotIndex(0);
+          }
+          return !prev;
+        });
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [snapshots.length, lightboxScreenshotId, activeSnapshotIndex]);
+
+  const handleSelectEvent = useCallback(
+    (eventId: string) => {
+      setSelectedEventId(eventId);
+      const ev = events.find((e) => e.id === eventId);
+      if (!ev || snapshots.length === 0) return;
+
+      const evMs = Date.parse(ev.occurredAt);
+      if (!Number.isFinite(evMs)) return;
+
+      // Sync Time Machine scrubber to nearest snapshot at or before the selected event
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < snapshots.length; i += 1) {
+        const snapMs = Date.parse(snapshots[i]!.capturedAt);
+        const dist = Math.abs(snapMs - evMs);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      setIsPlaying(false);
+      setActiveSnapshotIndex(bestIdx);
+    },
+    [events, snapshots],
+  );
+
+  const handleJumpToFinalMoments = useCallback(() => {
+    setIsPlaying(false);
+    if (snapshots.length > 0) {
+      const deathSnapIdx = snapshots.findIndex((s) => s.reason === "DEATH");
+      setActiveSnapshotIndex(deathSnapIdx >= 0 ? deathSnapIdx : snapshots.length - 1);
+    }
+    if (deathEvent) {
+      setSelectedEventId(deathEvent.id);
+    }
+    if (activeTab === "analytics" || activeTab === "gear") {
+      setActiveTab("split");
+    }
+    setFocusDeathCounter((n) => n + 1);
+  }, [snapshots, deathEvent, activeTab]);
+
+  const handleTogglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      if (!prev && activeSnapshotIndex >= snapshots.length - 1) {
+        setActiveSnapshotIndex(0);
+      }
+      return !prev;
+    });
+  }, [activeSnapshotIndex, snapshots.length]);
+
+  const isHardcoreFallen = character.isHardcore && character.hcStatus === "fallen";
+
+  return (
+    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col justify-between">
+      <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        <ChronicleHeader
+          character={character}
+          isOwner={initialData.isOwner}
+          onCharacterUpdated={(patch) =>
+            setCharacter((prev) => ({ ...prev, ...patch }))
+          }
+        />
+
+        <HardcoreMemorialCard
+          character={character}
+          isOwner={initialData.isOwner}
+          deathEvent={deathEvent}
+          deathScreenshot={deathScreenshot}
+          onJumpToFinalMoments={handleJumpToFinalMoments}
+          onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
+          onEpitaphSaved={(epitaph) =>
+            setCharacter((prev) => ({ ...prev, fallenEpitaph: epitaph }))
+          }
+        />
+
+        {/* Workspace Navigation Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chronicle Views">
+            {(
+              [
+                { key: "split", label: "Chronicle Split", icon: Columns2 },
+                { key: "map", label: "Azeroth Atlas", icon: MapIcon },
+                { key: "analytics", label: "Velocity & Gold Charts", icon: BarChart3 },
+                { key: "gear", label: "19-Slot Paper-Doll", icon: Shield },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
+                    active
+                      ? "border-[var(--border-brass)] bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="hidden font-mono-tabular text-[11px] text-[var(--text-secondary)] md:inline">
+            Shortcuts: ← / → scrub snapshots • Space play/pause • Esc close lightbox
+          </span>
+        </div>
+
+        {/* Active View Panes */}
+        {activeTab === "split" && (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <AzerothMapWrapper
+                events={events}
+                screenshots={initialData.screenshots}
+                snapshots={snapshots}
+                staticItems={initialData.staticItems}
+                activeSnapshot={activeSnapshot}
+                activeTimestampMs={activeTimestampMs}
+                isHardcoreFallen={isHardcoreFallen}
+                focusDeathCounter={focusDeathCounter}
+                selectedEventId={selectedEventId}
+                onSelectEvent={handleSelectEvent}
+                onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
+              />
+            </div>
+
+            <div className="lg:col-span-5">
+              <StoryFeed
+                events={events}
+                screenshots={initialData.screenshots}
+                staticItems={initialData.staticItems}
+                isOwner={initialData.isOwner}
+                activeTimestampMs={activeTimestampMs}
+                selectedEventId={selectedEventId}
+                onSelectEvent={handleSelectEvent}
+                onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
+                onEventNoteSaved={(eventId, note) =>
+                  setEvents((prev) =>
+                    prev.map((ev) => (ev.id === eventId ? { ...ev, note } : ev)),
+                  )
+                }
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === "map" && (
+          <AzerothMapWrapper
+            events={events}
+            screenshots={initialData.screenshots}
+            snapshots={snapshots}
+            staticItems={initialData.staticItems}
+            activeSnapshot={activeSnapshot}
+            activeTimestampMs={activeTimestampMs}
+            isHardcoreFallen={isHardcoreFallen}
+            focusDeathCounter={focusDeathCounter}
+            selectedEventId={selectedEventId}
+            onSelectEvent={handleSelectEvent}
+            onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
+            tall
+          />
+        )}
+
+        {activeTab === "analytics" && <VelocityCharts analytics={initialData.analytics} />}
+
+        {activeTab === "gear" && (
+          <PaperDoll
+            character={character}
+            snapshot={activeSnapshot}
+            previousSnapshot={previousSnapshot}
+            staticItems={initialData.staticItems}
+          />
+        )}
+      </main>
+
+      <TimeMachineDock
+        snapshots={snapshots}
+        activeIndex={activeSnapshotIndex}
+        onChangeIndex={(idx) => {
+          setIsPlaying(false);
+          setActiveSnapshotIndex(idx);
+        }}
+        scrubMode={scrubMode}
+        onChangeMode={setScrubMode}
+        isPlaying={isPlaying}
+        onTogglePlay={handleTogglePlay}
+        playbackSpeed={playbackSpeed}
+        onChangeSpeed={setPlaybackSpeed}
+        onOpenPaperDoll={() => setActiveTab("gear")}
+      />
+
+      <ScreenshotLightbox
+        characterName={`${character.firstName} ${character.surname}`}
+        characterFallbackLevel={character.currentLevel}
+        screenshots={initialData.screenshots}
+        events={events}
+        snapshots={snapshots}
+        staticItems={initialData.staticItems}
+        activeScreenshotId={lightboxScreenshotId}
+        onSelectScreenshot={(id) => setLightboxScreenshotId(id)}
+        onClose={() => setLightboxScreenshotId(null)}
+      />
+    </div>
+  );
+}
