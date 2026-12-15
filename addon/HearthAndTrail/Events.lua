@@ -336,6 +336,13 @@ local function OnPlayerLogout()
   gearTimer = CancelTimer(gearTimer)
   HT.FlushPendingMoney()
 
+  local entry = HT.GetCharacterEntry()
+  local now = HT.GetTimestamp()
+  if type(HearthAndTrailDB) == "table" and now and now > 0 then
+    HearthAndTrailDB.lastSavedAt = now
+    entry.meta.lastSavedAt = now
+  end
+
   local moneyOk, rawMoney = HT.SafeCall(GetMoney)
   local logoutMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
   if logoutMoney == 0 and HT.lastKnownNonZeroMoney and HT.lastKnownNonZeroMoney > 0 then

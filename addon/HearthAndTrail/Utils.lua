@@ -1,7 +1,7 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.3.0"
+HT.ADDON_VERSION = "0.3.1"
 HT.SCHEMA_VERSION = 1
 
 local HUGE = math.huge
@@ -477,6 +477,23 @@ function HT.FormatDuration(seconds)
     return string.format("%dh %dm", hours, minutes)
   end
   return string.format("%dm %ds", minutes, secs)
+end
+
+--- Formats a UTC epoch timestamp into `"YYYY-MM-DD HH:MM"` safely.
+function HT.FormatTimestamp(ts)
+  local epoch = HT.SafeNumber(ts, nil)
+  if not epoch or epoch <= 0 then
+    return nil
+  end
+  epoch = math.floor(epoch)
+  if type(date) == "function" then
+    local ok, formatted = HT.SafeCall(date, "%Y-%m-%d %H:%M", epoch)
+    local safe = ok and HT.SafeString(formatted, nil) or nil
+    if safe then
+      return safe
+    end
+  end
+  return tostring(epoch)
 end
 
 --- Prints a prefixed message to the default chat frame.

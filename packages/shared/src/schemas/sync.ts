@@ -108,6 +108,8 @@ export const CharacterMetaSchema = z.object({
   rulesetOverride: z.boolean().optional(),
   lastKnownPlayedSeconds: z.number().int().nonnegative().optional(),
   lastPlayedSync: LastPlayedSyncSchema.optional(),
+  lastSavedAt: z.number().int().nonnegative().optional(),
+  lastPrunedAt: z.number().int().nonnegative().optional(),
 });
 
 export const CharacterEntrySchema = z.object({
@@ -121,6 +123,7 @@ export const CharacterEntrySchema = z.object({
 export const HearthAndTrailDbSchema = z.object({
   schemaVersion: z.literal(1),
   settings: AddonSettingsSchema.optional(),
+  lastSavedAt: z.number().int().nonnegative().optional(),
   characters: z.record(z.string(), CharacterEntrySchema),
 });
 

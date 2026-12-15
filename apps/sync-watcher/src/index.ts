@@ -1,3 +1,4 @@
+import { restoreLatestBackup } from "./backup";
 import { getCliHelpText, loadWatcherConfig } from "./config";
 import {
   installBundledAddon,
@@ -47,6 +48,27 @@ async function main(): Promise<void> {
     console.log(
       `[sync-watcher] Installed HearthAndTrail addon (${addonRes.fileCount} files) to: ${addonRes.destDir}`,
     );
+    return;
+  }
+
+  if (config.restoreLatest) {
+    if (!config.wowDir) {
+      throw new Error(
+        "World of Warcraft\\_forever_ folder is not configured. Pass --wow-dir <path> or run --setup first.",
+      );
+    }
+    const restored = await restoreLatestBackup({
+      wowDir: config.wowDir,
+      backupRootDir: config.backupDir,
+      force: config.force,
+    });
+    for (const entry of restored) {
+      console.log(
+        `[sync-watcher] Restored [${entry.accountName}] (${entry.characterCount} character(s)) from ${entry.backupPath} -> ${entry.targetLuaPath}`,
+      );
+    }
+    console.log("[sync-watcher] Launch WoW: Forever or run Sync Center to verify your chronicle.");
+    await pauseIfInteractiveConsole();
     return;
   }
 

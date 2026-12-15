@@ -65,7 +65,7 @@ Every time you level up, cross a zone border, enter a dungeon, turn in a quest, 
 
 | Command | Action |
 | :--- | :--- |
-| `/hat` or `/hat status` | Display addon version, realmless `{REGION}:{FirstName}-{Surname}` ID, ruleset, level, gold, `/played`, and recorded counts. |
+| `/hat` or `/hat status` | Display addon version, realmless `{REGION}:{FirstName}-{Surname}` ID, ruleset, level, gold, `/played`, pending screenshots, last `SavedVariables` write, cloud/prune hint, and any cold-start/buffer warnings. |
 | `/hat screenshot [note]` | Trigger `Screenshot()` and record a timestamped anchor event. |
 | `/hat autoshot [on\|off]` | Toggle automatic `Screenshot()` on level-up (default: `ON`). |
 | `/hat loot [2\|3\|4\|uncommon\|rare\|epic]` | Set minimum loot quality threshold (default: `Uncommon+`). |
@@ -97,7 +97,7 @@ Visit **[hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app)** to 
 
 ## 4. Recommended Screenshot Gallery (Upload 3–4 Shots)
 
-1. **In-Game `/hat status` Chat Output:** Clean screenshot showing `[Hearth & Trail] v0.3.0 | US:Character-Surname [Ruleset] (Lv ...)` in WoW: Forever.
+1. **In-Game `/hat status` Chat Output:** Clean screenshot showing `[Hearth & Trail] v0.3.1 | US:Character-Surname [Ruleset] (Lv ...)` and sync telemetry in WoW: Forever.
 2. **Chronicle Split View (Azeroth Map + Story Feed):** Show your traveled route pins alongside milestone cards and screenshot thumbnails.
 3. **19-Slot Paper-Doll & Character Sheet Tab:** Showcase equipped Forever items, Armory talents, professions, and reputations.
 4. **Hardcore Memorial Card / Hall of the Fallen** *(optional if showcasing Hardcore support)*.
@@ -112,7 +112,7 @@ Visit **[hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app)** to 
 2. Paste the fields and description above, upload [`icon-512.png`](./icon-512.png), and set License to **MIT License**.
 3. Upload **`dist/HearthAndTrail.zip`** (built by `pnpm addon:package`, containing **only** `.toc`, `.lua`, and `LICENSE`).
 4. Under **Game Versions**, select **WoW: Forever (`1.60.1`)**.
-5. Paste the `v0.3.0` section from [`CHANGELOG.md`](../../CHANGELOG.md) as the file changelog and submit for moderation review.
+5. Paste the `v0.3.1` section from [`CHANGELOG.md`](../../CHANGELOG.md) as the file changelog and submit for moderation review.
 
 ### Enable One-Click Auto-Publishing (Approved Project ID: `1877080`)
 The project has been approved on CurseForge with numeric **Project ID `1877080`**:

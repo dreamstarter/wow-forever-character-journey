@@ -86,6 +86,8 @@ function makeConfig(wowDir: string, overrides?: Partial<WatcherConfig>): Watcher
     installAutostart: false,
     uninstallAutostart: false,
     installAddon: false,
+    restoreLatest: false,
+    force: false,
     needsSetup: false,
     ...overrides,
   };

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import {
   extractAccountNameFromLuaPath,
   isEmptyOrColdStartLua,
   listAccountBackups,
+  restoreLatestBackup,
 } from "./backup";
 
 const tempDirs: string[] = [];
@@ -114,5 +115,66 @@ describe("sync-watcher backup", () => {
     expect(created.backupPath?.startsWith(customBackupRoot)).toBe(true);
     expect(await listAccountBackups(wowDir, "DREAMSTARTER", customBackupRoot)).toHaveLength(1);
     expect(await listAccountBackups(wowDir, "DREAMSTARTER")).toHaveLength(0);
+  });
+
+  it("restores newest valid non-empty backup, skips corrupt copies, and guards against running WoW client", async () => {
+    const wowDir = await makeTempDir();
+    const validLua = `HearthAndTrailDB = {
+  ["schemaVersion"] = 1,
+  ["characters"] = {
+    ["US:Aldric-Stormwind"] = {
+      ["meta"] = {
+        ["region"] = "us",
+        ["firstName"] = "Aldric",
+        ["surname"] = "Stormwind",
+        ["slug"] = "aldric-stormwind",
+        ["classFile"] = "PALADIN",
+        ["raceFile"] = "Human",
+        ["faction"] = "Alliance",
+        ["ruleset"] = "Normal",
+        ["isHardcore"] = false
+      },
+      ["events"] = {},
+      ["snapshots"] = {}
+    }
+  }
+}`;
+
+    const older = await createRollingBackup({
+      wowDir,
+      accountName: "DREAMSTARTER",
+      content: validLua,
+      now: new Date("2026-12-15T10:00:00.000Z"),
+    });
+    expect(older.created).toBe(true);
+
+    const corrupt = await createRollingBackup({
+      wowDir,
+      accountName: "DREAMSTARTER",
+      content: "HearthAndTrailDB = { corrupted syntax !!!",
+      now: new Date("2026-12-15T10:05:00.000Z"),
+    });
+    expect(corrupt.created).toBe(true);
+
+    // Refuses while WoW client appears running
+    await expect(
+      restoreLatestBackup({
+        wowDir,
+        checkWowRunning: () => true,
+      }),
+    ).rejects.toThrow(/World of Warcraft appears to be running/i);
+
+    const restored = await restoreLatestBackup({
+      wowDir,
+      checkWowRunning: () => false,
+    });
+
+    expect(restored).toHaveLength(1);
+    expect(restored[0]!.accountName).toBe("DREAMSTARTER");
+    expect(restored[0]!.backupPath).toBe(older.backupPath);
+    expect(restored[0]!.characterCount).toBe(1);
+
+    const targetContent = await readFile(restored[0]!.targetLuaPath, "utf8");
+    expect(targetContent).toBe(validLua);
   });
 });

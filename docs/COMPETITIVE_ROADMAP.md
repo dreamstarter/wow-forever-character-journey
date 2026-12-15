@@ -124,19 +124,19 @@ Four high-leverage operational and correctness guardrails from Priorities 5 and 
 
 Following the delivery sequence in [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md), each release below builds cleanly on the preceding milestone.
 
-### Milestone `v0.6.0`: Adoption & Sync Trust
+### Milestone `v0.6.0`: Adoption & Sync Trust — ✅ Complete
 
 * **Goal:** Turn addon/watcher installation and first login into an unmistakable, 5-minute guided success state with zero ambiguous sync outcomes.
-* **Dependencies:** Completed `v0.5.0` foundation; Milestone 0.5 PR CI recommended.
-* **Target Packages / Migrations / Addon:** `addon/HearthAndTrail` (`v0.3.1`), `packages/shared`, `apps/sync-watcher` (`v0.2.0`), `apps/web` (Migration `0005_sync_trust_diagnostics.sql` if persisting watcher heartbeat/setup state).
-* **Concrete Tasks:**
-  * **Addon (`v0.3.1`):** Persist `lastSavedAt` UTC epoch inside character `meta`; compute unpruned `pendingScreenshots` count (`screenshotRequestedAt > lastSyncedHint` or local session count); detect oversized buffers (`>= 2500` events/snapshots) or cold-start empty recovery state and print actionable hints + `Type /hat help for commands` in `/hat status`.
-  * **Shared:** Standardize screenshot extension parity (`.tga` / `.jpg` / `.jpeg` / `.png`) across [correlate.ts](../packages/shared/src/screenshots/correlate.ts), [watcher.ts](../apps/sync-watcher/src/watcher.ts), and [sync-client.ts](../apps/sync-watcher/src/sync-client.ts); add browser-safe `.bak` / `pending-queue.json` inspection helpers.
-  * **Sync Watcher:** Write a lightweight local status marker (`watcher-status.json` inside `<backupDir>`) recording last poll timestamp, last cloud sync state, queue size, and last HTTP status; add `--restore-latest` CLI flag to restore the newest validated `.bak` file safely when WoW is closed; fix silent `.catch(() => undefined)` on offline cold-start telemetry.
-  * **Web UI & API (`/sync`, `/settings`):** Build a **5-Minute Setup Wizard** component inside `/sync` (install addon/watcher → verify `/hat status` → choose Browser FSA vs. Windows Watcher → pick starter character → open first Chronicle). Implement all **7 Sync Center diagnostic states** (`watcher stopped`, `offline queue pending`, `sync token expired/revoked`, `addon not found` via `HearthAndTrail.toc` check, `no SavedVariables changes`, `successful sync`, `empty/partial SV with retained cloud history`), display `.bak` counts + guided recovery actions, and ensure amber warnings always supersede success badges on empty/partial runs.
+* **Dependencies:** Completed `v0.5.0` foundation & Milestone 0.5 PR CI.
+* **Shipped Packages / Addon:** `addon/HearthAndTrail` (`v0.3.1`), `packages/shared` (`v0.6.0`), `apps/sync-watcher` (`v0.3.0`), `apps/web` (`v0.6.0`).
+* **Completed Tasks:**
+  * **Addon (`v0.3.1`):** Persisted `lastSavedAt` / `lastPrunedAt` in [Events.lua](../addon/HearthAndTrail/Events.lua) & [Core.lua](../addon/HearthAndTrail/Core.lua); added `HT.FormatTimestamp` in [Utils.lua](../addon/HearthAndTrail/Utils.lua); enriched `/hat status` with pending screenshot count, last SV write timestamp, cloud sync hint, cold-start/large-buffer warnings, and `/hat help` pointer.
+  * **Shared:** Extended [schemas/sync.ts](../packages/shared/src/schemas/sync.ts) for `lastSavedAt`/`lastPrunedAt` + verified in [lua-parser.test.ts](../packages/shared/src/lua-parser/lua-parser.test.ts), and updated [compat.ts](../packages/shared/src/compat.ts).
+  * **Sync Watcher (`v0.3.0`):** Added atomic `watcher-status.json` persistence in [status.ts](../apps/sync-watcher/src/status.ts) + [watcher.ts](../apps/sync-watcher/src/watcher.ts), and implemented `restoreLatestBackup` (`--restore-latest`, `--force`) with WoW-process safety check in [backup.ts](../apps/sync-watcher/src/backup.ts).
+  * **Web UI & API (`/sync`, `/api/characters`):** Extended [fsa-reader.ts](../apps/web/src/lib/sync/browser/fsa-reader.ts) to detect addon `.toc`, `.hearth-and-trail-backups/*.bak`, `watcher-status.json`, and `pending-queue.json`; added 7-state diagnostics engine [diagnostics.ts](../apps/web/src/lib/sync/diagnostics.ts) + [token-health.ts](../apps/web/src/lib/sync/token-health.ts); shipped `<FiveMinuteSetup />` ([five-minute-setup.tsx](../apps/web/src/components/sync/five-minute-setup.tsx)), `<SyncDiagnosticsPanel />` ([sync-diagnostics-panel.tsx](../apps/web/src/components/sync/sync-diagnostics-panel.tsx)), one-click `.bak` preview loading, and warning-first `syncLogs` pills in [sync-center-client.tsx](../apps/web/src/components/sync/sync-center-client.tsx).
 * **Platform, Security & RLS Guardrails:**
-  * **Never** mutate `WTF/Account/*/SavedVariables/HearthAndTrail.lua` from the sync watcher while WoW is running (WoW overwrites from RAM on logout). Cloud sync status belongs in `watcher-status.json` / web `/sync`, or an explicitly WoW-closed restore command.
-  * Keep Browser FSA `showDirectoryPicker({ mode: "read" })` by default; perform cold-start `.bak` restores through the Windows watcher CLI or downloadable `.lua` restore instructions rather than demanding `readwrite` folder permissions in-browser.
+  * **Never** mutate `WTF/Account/*/SavedVariables/HearthAndTrail.lua` from the sync watcher while WoW is running (`restoreLatestBackup` verifies WoW is closed unless `--force`; live status goes strictly to `watcher-status.json`).
+  * Kept Browser FSA `showDirectoryPicker({ mode: "read" })` read-only while offering one-click `.bak` preview loading in browser and `--restore-latest` on Windows.
 * **Exit Criteria (Definition of Done):**
   * A first-time player can install the addon/watcher, verify `/hat status`, complete either Browser Sync or Watcher Sync, and reach a live Chronicle in under 5 minutes without reading architecture docs.
   * Syncing an empty, wiped, or partially empty `HearthAndTrail.lua` **never** renders a green "Sync succeeded" summary and surfaces retained local `.bak` counts + restore instructions.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   extractSyncBatches,
@@ -9,10 +9,14 @@ import {
 
 type SyncBatch = ReturnType<typeof extractSyncBatches>[number];
 import { correlateScreenshotsToEvents } from "@hearth-and-trail/shared/screenshots";
+import { FiveMinuteSetup } from "./five-minute-setup";
+import { SyncDiagnosticsPanel } from "./sync-diagnostics-panel";
 import {
   readDroppedFiles,
   readForeverDirectory,
+  type DiscoveredBackupFile,
   type DiscoveredScreenshotFile,
+  type LocalWatcherStatus,
 } from "@/lib/sync/browser/fsa-reader";
 import {
   clearDirectoryHandle,
@@ -23,6 +27,10 @@ import {
   type FsaDirectoryHandle,
 } from "@/lib/sync/browser/handle-store";
 import { transcodeScreenshotForUpload } from "@/lib/sync/browser/webp-transcode";
+import {
+  evaluateSyncDiagnostics,
+  type SyncTokenHealthSummary,
+} from "@/lib/sync/diagnostics";
 
 export interface SyncCharacterOverview {
   id: string;
@@ -90,12 +98,14 @@ interface PreparedScanPreview {
   batches: SyncBatch[];
   screenshots: DiscoveredScreenshotFile[];
   emptyFileDetected: boolean;
+  partialHistoryDetected: boolean;
   parseWarnings: string[];
 }
 
 interface SyncBatchResultLog {
   characterKey: string;
   status: string;
+  preservedCloudData: boolean;
   eventsInserted: number;
   eventsSkipped: number;
   snapshotsInserted: number;
@@ -115,6 +125,7 @@ export interface SyncCenterClientProps {
   } | null;
   initialCharacters: SyncCharacterOverview[];
   initialSyncRuns: SyncRunOverview[];
+  initialTokenHealth?: SyncTokenHealthSummary;
 }
 
 function formatCopper(copper: number): string {
@@ -136,6 +147,7 @@ export function SyncCenterClient({
   bnetQueryBanner,
   initialCharacters,
   initialSyncRuns,
+  initialTokenHealth,
 }: SyncCenterClientProps) {
   const [fsaSupported, setFsaSupported] = useState(false);
   const [rememberedHandle, setRememberedHandle] = useState<FsaDirectoryHandle | null>(null);
@@ -149,6 +161,15 @@ export function SyncCenterClient({
   const [syncLogs, setSyncLogs] = useState<SyncBatchResultLog[]>([]);
   const [characters, setCharacters] = useState<SyncCharacterOverview[]>(initialCharacters);
   const [syncRuns, setSyncRuns] = useState<SyncRunOverview[]>(initialSyncRuns);
+  const [tokenHealth, setTokenHealth] = useState<SyncTokenHealthSummary | null>(
+    initialTokenHealth ?? null,
+  );
+  const [addonInstalled, setAddonInstalled] = useState<boolean | null>(null);
+  const [addonVersion, setAddonVersion] = useState<string | null>(null);
+  const [retainedBackups, setRetainedBackups] = useState<DiscoveredBackupFile[]>([]);
+  const [watcherStatus, setWatcherStatus] = useState<LocalWatcherStatus | null>(null);
+  const [offlineQueueCount, setOfflineQueueCount] = useState(0);
+  const [offlineQueueOldestError, setOfflineQueueOldestError] = useState<string | null>(null);
   const [hydrateFeedback, setHydrateFeedback] = useState<Record<string, string>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -172,9 +193,13 @@ export function SyncCenterClient({
     const data = (await res.json()) as {
       characters: SyncCharacterOverview[];
       recentSyncRuns: SyncRunOverview[];
+      tokenHealth?: SyncTokenHealthSummary;
     };
     setCharacters(data.characters);
     setSyncRuns(data.recentSyncRuns);
+    if (data.tokenHealth) {
+      setTokenHealth(data.tokenHealth);
+    }
   }
 
   function buildPreviewFromScan(
@@ -187,6 +212,7 @@ export function SyncCenterClient({
     const batches: SyncBatch[] = [];
     const charSummaries = new Map<string, ParsedCharacterPreview>();
     let emptyFileDetected = luaFiles.length === 0;
+    let partialHistoryDetected = false;
 
     for (const luaFile of luaFiles) {
       if (!luaFile.text.trim()) {
@@ -217,6 +243,19 @@ export function SyncCenterClient({
       for (const [charKey, entry] of entries) {
         if (entry.events.length === 0 && entry.snapshots.length === 0) {
           emptyFileDetected = true;
+          partialHistoryDetected = true;
+        }
+
+        const cloudChar = characters.find(
+          (c) =>
+            c.region.toLowerCase() === entry.meta.region.toLowerCase() &&
+            c.slug.toLowerCase() === entry.meta.slug.toLowerCase(),
+        );
+        if (cloudChar && entry.events.length < cloudChar.counts.events) {
+          partialHistoryDetected = true;
+          parseWarnings.push(
+            `${entry.meta.firstName} ${entry.meta.surname}: local file has ${entry.events.length} event(s) vs ${cloudChar.counts.events} already stored in cloud — cloud records remain preserved.`,
+          );
         }
 
         const correlation = correlateScreenshotsToEvents(screenshots, entry.events, 5);
@@ -253,6 +292,7 @@ export function SyncCenterClient({
       batches,
       screenshots,
       emptyFileDetected,
+      partialHistoryDetected,
       parseWarnings,
     };
   }
@@ -270,9 +310,22 @@ export function SyncCenterClient({
       }
 
       const scan = await readForeverDirectory(handle);
-      if (scan.luaFiles.length === 0) {
+      setAddonInstalled(scan.addonInstalled);
+      setAddonVersion(scan.addonVersion);
+      setRetainedBackups(scan.retainedBackups);
+      setWatcherStatus(scan.watcherStatus);
+      setOfflineQueueCount(scan.offlineQueueCount);
+      setOfflineQueueOldestError(scan.offlineQueueOldestError);
+
+      if (scan.addonInstalled === false) {
         setScanError(
-          `No HearthAndTrail.lua files found inside "${scan.rootName}". Select your _forever_ folder (or WTF/Account/<Name>/SavedVariables).`,
+          `HearthAndTrail addon was not found inside "${scan.rootName}/Interface/AddOns/HearthAndTrail". Install the addon zip, run /hat status in game, and /reload once.`,
+        );
+      } else if (scan.luaFiles.length === 0) {
+        setScanError(
+          scan.addonInstalled
+            ? `Addon v${scan.addonVersion ?? "detected"} is installed, but no HearthAndTrail.lua SavedVariables exist yet. Log in and /reload or log out once.`
+            : `No HearthAndTrail.lua files found inside "${scan.rootName}". Select your _forever_ folder (or WTF/Account/<Name>/SavedVariables).`,
         );
       }
       const prepared = buildPreviewFromScan(
@@ -320,8 +373,11 @@ export function SyncCenterClient({
       const files = Array.from(fileList);
       const scan = await readDroppedFiles(files);
       if (scan.luaFiles.length === 0) {
-        setScanError("Include HearthAndTrail.lua in your selection.");
+        setScanError("Include HearthAndTrail.lua (or a .bak backup) in your selection.");
         return;
+      }
+      if (scan.retainedBackups.length > 0) {
+        setRetainedBackups(scan.retainedBackups);
       }
       const prepared = buildPreviewFromScan(
         "drag_drop",
@@ -335,6 +391,18 @@ export function SyncCenterClient({
     } finally {
       setScanning(false);
     }
+  }
+
+  function handleLoadBackupIntoPreview(backup: DiscoveredBackupFile) {
+    setScanError(null);
+    setSyncLogs([]);
+    const prepared = buildPreviewFromScan(
+      "browser_fsa",
+      `Backup: ${backup.accountName}/${backup.filename}`,
+      [backup],
+      preview?.screenshots ?? [],
+    );
+    setPreview(prepared);
   }
 
   async function handleSyncToChronicle() {
@@ -356,6 +424,7 @@ export function SyncCenterClient({
         });
         const data = (await res.json()) as {
           status: string;
+          preservedCloudData?: boolean;
           warnings?: string[];
           error?: string;
         };
@@ -365,6 +434,7 @@ export function SyncCenterClient({
         logs.push({
           characterKey: "Empty SavedVariables Check",
           status: data.status,
+          preservedCloudData: Boolean(data.preservedCloudData ?? true),
           eventsInserted: 0,
           eventsSkipped: 0,
           snapshotsInserted: 0,
@@ -389,6 +459,7 @@ export function SyncCenterClient({
         const data = (await res.json()) as {
           error?: string;
           status: string;
+          preservedCloudData?: boolean;
           syncRunId: string;
           character: { id: string } | null;
           eventsInserted: number;
@@ -486,6 +557,7 @@ export function SyncCenterClient({
         logs.push({
           characterKey: batch.characterKey,
           status: data.status,
+          preservedCloudData: Boolean(data.preservedCloudData),
           eventsInserted: data.eventsInserted,
           eventsSkipped: data.eventsSkipped,
           snapshotsInserted: data.snapshotsInserted,
@@ -554,8 +626,77 @@ export function SyncCenterClient({
     }
   }
 
+  const diagnosticEvaluation = useMemo(
+    () =>
+      evaluateSyncDiagnostics({
+        addonInstalled,
+        addonVersion,
+        luaFilesCount: preview?.batches.length ?? 0,
+        emptyFileDetected: preview?.emptyFileDetected,
+        partialHistoryDetected: preview?.partialHistoryDetected,
+        retainedBackupsCount: retainedBackups.length,
+        offlineQueueCount,
+        offlineQueueOldestError,
+        watcherStatus,
+        tokenHealth,
+        syncLogs,
+        recentSyncRuns: syncRuns,
+      }),
+    [
+      addonInstalled,
+      addonVersion,
+      offlineQueueCount,
+      offlineQueueOldestError,
+      preview,
+      retainedBackups.length,
+      syncLogs,
+      syncRuns,
+      tokenHealth,
+      watcherStatus,
+    ],
+  );
+
+  const hasWatcherActivity = Boolean(
+    watcherStatus || syncRuns.some((run) => run.source === "node_watcher"),
+  );
+  const hasAnyWarningLog = Boolean(
+    preview?.emptyFileDetected ||
+      preview?.partialHistoryDetected ||
+      syncLogs.some((log) => log.status === "warning" || log.preservedCloudData),
+  );
+  const totalSyncLogInserted = syncLogs.reduce(
+    (sum, log) => sum + log.eventsInserted + log.snapshotsInserted + log.screenshotsUploaded,
+    0,
+  );
+
   return (
     <div className="space-y-8">
+      <FiveMinuteSetup
+        isAuthenticated={isAuthenticated}
+        addonInstalled={addonInstalled}
+        addonVersion={addonVersion}
+        characters={characters}
+        previewCharacterNames={(preview?.characters ?? []).map(
+          (c) => `${c.firstName} ${c.surname}`,
+        )}
+        hasActiveToken={(tokenHealth?.activeCount ?? 0) > 0}
+        hasWatcherActivity={hasWatcherActivity}
+        fsaSupported={fsaSupported}
+        onTriggerBrowserScan={() => {
+          if (rememberedHandle) {
+            void scanHandle(rememberedHandle);
+          } else {
+            void handleSelectForeverFolder();
+          }
+        }}
+      />
+
+      <SyncDiagnosticsPanel
+        evaluation={diagnosticEvaluation}
+        retainedBackups={retainedBackups}
+        onLoadBackupIntoPreview={handleLoadBackupIntoPreview}
+      />
+
       {bnetQueryBanner && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm ${
@@ -663,7 +804,8 @@ export function SyncCenterClient({
         >
           <p className="text-sm text-[var(--text-primary)]">
             Drag &amp; drop <span className="font-mono text-[var(--accent-gold)]">HearthAndTrail.lua</span>{" "}
-            and optional <span className="font-mono">WoWScrnShot_*.jpg</span> files here
+            (or a <span className="font-mono text-[var(--accent-gold)]">.bak</span> backup) and optional{" "}
+            <span className="font-mono">WoWScrnShot_*.jpg</span> files here
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Parsing runs 100% locally in your browser before anything is uploaded.
@@ -673,7 +815,7 @@ export function SyncCenterClient({
             <input
               type="file"
               multiple
-              accept=".lua,.jpg,.jpeg,.png,.webp"
+              accept=".lua,.bak,.jpg,.jpeg,.png,.webp"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files && e.target.files.length > 0) {
@@ -775,37 +917,83 @@ export function SyncCenterClient({
             )}
 
             {syncLogs.length > 0 && (
-              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
-                <h4 className="font-mono text-xs text-[var(--accent-gold)] uppercase">
-                  Sync Results
-                </h4>
-                {syncLogs.map((log, i) => (
-                  <div
-                    key={`${log.characterKey}-${i}`}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs"
+              <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-mono text-xs text-[var(--accent-gold)] uppercase">
+                    Sync Results
+                  </h4>
+                  <span
+                    className={`rounded-md border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                      hasAnyWarningLog
+                        ? "border-amber-500/50 bg-amber-950/50 text-amber-200"
+                        : totalSyncLogInserted === 0
+                          ? "border-sky-500/40 bg-sky-950/40 text-sky-200"
+                          : "border-emerald-500/40 bg-emerald-950/40 text-emerald-200"
+                    }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {log.characterKey}
-                      </span>
-                      <span className="font-mono text-[var(--text-secondary)]">
-                        +{log.eventsInserted} events ({log.eventsSkipped} skipped) • +
-                        {log.snapshotsInserted} snapshots • {log.screenshotsUploaded} shots uploaded
-                      </span>
+                    {hasAnyWarningLog
+                      ? "Warning — Cloud History Preserved"
+                      : totalSyncLogInserted === 0
+                        ? "Up to Date — No Changes"
+                        : "Sync Complete"}
+                  </span>
+                </div>
+                {syncLogs.map((log, i) => {
+                  const isWarning = log.status === "warning" || log.preservedCloudData;
+                  const isNoChanges =
+                    !isWarning &&
+                    log.eventsInserted === 0 &&
+                    log.snapshotsInserted === 0 &&
+                    log.screenshotsUploaded === 0;
+                  return (
+                    <div
+                      key={`${log.characterKey}-${i}`}
+                      className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+                        isWarning
+                          ? "border-amber-500/45 bg-amber-950/25"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {log.characterKey}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                              isWarning
+                                ? "bg-amber-900/60 text-amber-200"
+                                : isNoChanges
+                                  ? "bg-slate-800 text-sky-200"
+                                  : "bg-emerald-900/50 text-emerald-200"
+                            }`}
+                          >
+                            {isWarning
+                              ? "Cloud Preserved"
+                              : isNoChanges
+                                ? "No Changes"
+                                : "Synced"}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[var(--text-secondary)]">
+                          +{log.eventsInserted} events ({log.eventsSkipped} skipped) • +
+                          {log.snapshotsInserted} snapshots • {log.screenshotsUploaded} shots uploaded
+                        </span>
+                      </div>
+                      {log.hcTransitionedToFallen && (
+                        <p className="mt-1 text-red-300">
+                          Hardcore character transitioned to Fallen status and added to Hall of the
+                          Fallen.
+                        </p>
+                      )}
+                      {log.warnings.map((w, j) => (
+                        <p key={j} className="mt-1 text-amber-200">
+                          {w}
+                        </p>
+                      ))}
                     </div>
-                    {log.hcTransitionedToFallen && (
-                      <p className="mt-1 text-red-300">
-                        Hardcore character transitioned to Fallen status and added to Hall of the
-                        Fallen.
-                      </p>
-                    )}
-                    {log.warnings.map((w, j) => (
-                      <p key={j} className="mt-1 text-amber-200">
-                        {w}
-                      </p>
-                    ))}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1029,7 +1217,7 @@ export function SyncCenterClient({
               <tbody className="divide-y divide-[var(--border-subtle)]/60">
                 {syncRuns.map((run) => (
                   <tr key={run.id} className="text-[var(--text-secondary)]">
-                    <td className="py-2 pr-4">
+                    <td className="py-2 pr-4" suppressHydrationWarning>
                       {new Date(run.createdAt).toLocaleString()}
                     </td>
                     <td className="py-2 pr-4">{run.source}</td>

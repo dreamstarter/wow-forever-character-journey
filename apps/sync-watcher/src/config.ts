@@ -19,6 +19,8 @@ export interface WatcherConfig {
   installAutostart: boolean;
   uninstallAutostart: boolean;
   installAddon: boolean;
+  restoreLatest: boolean;
+  force: boolean;
   needsSetup: boolean;
 }
 
@@ -214,6 +216,8 @@ export function getCliHelpText(): string {
     "  --api-url <url>         Hearth and Trail web URL (default: https://hearth-and-trail.vercel.app)",
     "  --token <hat_sync_...>  Personal Sync Token from /settings (or HAT_SYNC_TOKEN env)",
     "  --once                  Run one immediate scan + backup + sync and exit",
+    "  --restore-latest        Restore the newest valid .bak copy over wiped SavedVariables",
+    "  --force                 Allow --restore-latest even if WoW check detects a process",
     "  --dry-run               Run backups, Lua parsing, and batch checks without uploading",
     "  --no-screenshots        Skip WoW Screenshot scanning/uploading",
     "  --debounce-ms <n>       File settle debounce in ms (default: 1500)",
@@ -250,6 +254,8 @@ export function loadWatcherConfig(
   let installAutostart = false;
   let uninstallAutostart = false;
   let installAddon = false;
+  let restoreLatest = false;
+  let force = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]!;
@@ -263,6 +269,10 @@ export function loadWatcherConfig(
       uninstallAutostart = true;
     } else if (arg === "--install-addon") {
       installAddon = true;
+    } else if (arg === "--restore-latest") {
+      restoreLatest = true;
+    } else if (arg === "--force") {
+      force = true;
     } else if (arg === "--once") {
       cliOnce = true;
     } else if (arg === "--dry-run") {
@@ -350,6 +360,7 @@ export function loadWatcherConfig(
     !installAutostart &&
     !uninstallAutostart &&
     !installAddon &&
+    !restoreLatest &&
     !cliOnce &&
     !cliDryRun &&
     (!wowDir || !token);
@@ -388,6 +399,8 @@ export function loadWatcherConfig(
     installAutostart,
     uninstallAutostart,
     installAddon,
+    restoreLatest,
+    force,
     needsSetup,
   };
 }

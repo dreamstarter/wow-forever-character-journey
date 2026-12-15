@@ -355,4 +355,39 @@ describe("Lua syntax edge cases and error reporting", () => {
       itemLevel: 54,
     });
   });
+
+  it("preserves v0.3.1 lastSavedAt and lastPrunedAt SavedVariables timestamps", () => {
+    const v31Lua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        lastSavedAt = 1797400000,
+        characters = {
+          ["US:Lunicide-Moonweaver"] = {
+            meta = {
+              region = "us",
+              firstName = "Lunicide",
+              surname = "Moonweaver",
+              slug = "lunicide-moonweaver",
+              classFile = "PALADIN",
+              raceFile = "Scourge",
+              faction = "Horde",
+              ruleset = "Normal",
+              isHardcore = false,
+              lastSavedAt = 1797400000,
+              lastPrunedAt = 1797395000,
+            },
+            events = {},
+            snapshots = {},
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(v31Lua);
+    expect(parsed.status).toBe("ok");
+    expect(parsed.db.lastSavedAt).toBe(1797400000);
+    const meta = parsed.db.characters["US:Lunicide-Moonweaver"]?.meta;
+    expect(meta?.lastSavedAt).toBe(1797400000);
+    expect(meta?.lastPrunedAt).toBe(1797395000);
+  });
 });

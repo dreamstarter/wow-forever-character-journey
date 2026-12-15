@@ -15,10 +15,37 @@ export interface DiscoveredScreenshotFile {
   lastModifiedMs: number;
 }
 
+export interface DiscoveredBackupFile {
+  accountName: string;
+  filename: string;
+  text: string;
+  lastModifiedMs: number;
+}
+
+export interface LocalWatcherStatus {
+  schemaVersion: number;
+  watcherVersion?: string;
+  state: string;
+  mode?: string;
+  updatedAt: string;
+  lastSyncAt?: string;
+  lastOutcome?: string;
+  lastHttpStatus?: number;
+  lastError?: string;
+  pendingQueueCount?: number;
+  retainedBackupsCount?: number;
+}
+
 export interface ForeverDirectoryScan {
   rootName: string;
   luaFiles: DiscoveredLuaFile[];
   screenshots: DiscoveredScreenshotFile[];
+  addonInstalled: boolean | null;
+  addonVersion: string | null;
+  retainedBackups: DiscoveredBackupFile[];
+  watcherStatus: LocalWatcherStatus | null;
+  offlineQueueCount: number;
+  offlineQueueOldestError: string | null;
 }
 
 async function getSubDirectoryIfExists(
@@ -77,9 +104,120 @@ async function collectLuaFromAccountDir(
   };
 }
 
+async function detectAddonInstallation(
+  rootHandle: FsaDirectoryHandle,
+  hasWtfDir: boolean,
+): Promise<{ addonInstalled: boolean | null; addonVersion: string | null }> {
+  const interfaceDir = await getSubDirectoryIfExists(rootHandle, "Interface");
+  if (!interfaceDir) {
+    return {
+      addonInstalled: hasWtfDir ? false : null,
+      addonVersion: null,
+    };
+  }
+  const addonsDir = await getSubDirectoryIfExists(interfaceDir, "AddOns");
+  const hatDir = addonsDir ? await getSubDirectoryIfExists(addonsDir, "HearthAndTrail") : null;
+  const tocFile = hatDir ? await getFileIfExists(hatDir, "HearthAndTrail.toc") : null;
+  if (!tocFile) {
+    return { addonInstalled: false, addonVersion: null };
+  }
+  const tocText = await tocFile.text().catch(() => "");
+  const versionMatch = /^##\s*Version:\s*(.+)$/im.exec(tocText);
+  return {
+    addonInstalled: true,
+    addonVersion: versionMatch?.[1]?.trim() ?? null,
+  };
+}
+
+async function readLocalWatcherArtifacts(rootHandle: FsaDirectoryHandle): Promise<{
+  retainedBackups: DiscoveredBackupFile[];
+  watcherStatus: LocalWatcherStatus | null;
+  offlineQueueCount: number;
+  offlineQueueOldestError: string | null;
+}> {
+  const backupDir = await getSubDirectoryIfExists(
+    rootHandle,
+    ".hearth-and-trail-backups",
+  );
+  if (!backupDir) {
+    return {
+      retainedBackups: [],
+      watcherStatus: null,
+      offlineQueueCount: 0,
+      offlineQueueOldestError: null,
+    };
+  }
+
+  let watcherStatus: LocalWatcherStatus | null = null;
+  const statusFile = await getFileIfExists(backupDir, "watcher-status.json");
+  if (statusFile) {
+    try {
+      const parsed = JSON.parse(await statusFile.text()) as Partial<LocalWatcherStatus>;
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        typeof parsed.state === "string" &&
+        typeof parsed.updatedAt === "string"
+      ) {
+        watcherStatus = parsed as LocalWatcherStatus;
+      }
+    } catch {
+      watcherStatus = null;
+    }
+  }
+
+  let offlineQueueCount = 0;
+  let offlineQueueOldestError: string | null = null;
+  const queueFile = await getFileIfExists(backupDir, "pending-queue.json");
+  if (queueFile) {
+    try {
+      const parsed = JSON.parse(await queueFile.text()) as unknown;
+      if (Array.isArray(parsed)) {
+        offlineQueueCount = parsed.length;
+        const firstErr = (parsed[0] as { lastError?: unknown } | undefined)?.lastError;
+        if (typeof firstErr === "string" && firstErr.trim().length > 0) {
+          offlineQueueOldestError = firstErr;
+        }
+      }
+    } catch {
+      offlineQueueCount = 0;
+    }
+  }
+
+  const retainedBackups: DiscoveredBackupFile[] = [];
+  const entries = await listDirectoryEntries(backupDir);
+  for (const [accountName, entry] of entries) {
+    if (entry.kind !== "directory") continue;
+    const accEntries = await listDirectoryEntries(entry as FsaDirectoryHandle);
+    for (const [name, child] of accEntries) {
+      if (child.kind === "file" && /^HearthAndTrail\..+\.bak$/i.test(name)) {
+        const file = await (child as FileSystemFileHandle).getFile();
+        retainedBackups.push({
+          accountName,
+          filename: file.name,
+          text: await file.text(),
+          lastModifiedMs: file.lastModified,
+        });
+      }
+    }
+  }
+
+  retainedBackups.sort(
+    (a, b) => b.filename.localeCompare(a.filename) || b.lastModifiedMs - a.lastModifiedMs,
+  );
+
+  return {
+    retainedBackups,
+    watcherStatus,
+    offlineQueueCount,
+    offlineQueueOldestError,
+  };
+}
+
 /**
  * Scans a selected `_forever_` folder (or `WTF` / `Account` / `SavedVariables` subfolder)
- * for `HearthAndTrail.lua` files and `Screenshots/WoWScrnShot_*` images.
+ * for `HearthAndTrail.lua` files, `Screenshots/WoWScrnShot_*` images, addon presence,
+ * rolling `.bak` backups, and local sync-watcher diagnostics.
  */
 export async function readForeverDirectory(
   rootHandle: FsaDirectoryHandle,
@@ -147,18 +285,31 @@ export async function readForeverDirectory(
     }
   }
 
+  const [{ addonInstalled, addonVersion }, artifacts] = await Promise.all([
+    detectAddonInstallation(rootHandle, Boolean(wtfDir)),
+    readLocalWatcherArtifacts(rootHandle),
+  ]);
+
   return {
     rootName: rootHandle.name,
     luaFiles,
     screenshots,
+    addonInstalled,
+    addonVersion,
+    retainedBackups: artifacts.retainedBackups,
+    watcherStatus: artifacts.watcherStatus,
+    offlineQueueCount: artifacts.offlineQueueCount,
+    offlineQueueOldestError: artifacts.offlineQueueOldestError,
   };
 }
 
 /**
- * Separates Drag & Drop / `<input type="file">` selections into Lua SavedVariables and screenshots.
+ * Separates Drag & Drop / `<input type="file">` selections into Lua SavedVariables,
+ * `.bak` backup copies, and screenshots.
  */
 export async function readDroppedFiles(files: File[]): Promise<ForeverDirectoryScan> {
   const luaFiles: DiscoveredLuaFile[] = [];
+  const retainedBackups: DiscoveredBackupFile[] = [];
   const screenshots: DiscoveredScreenshotFile[] = [];
 
   for (const file of files) {
@@ -166,6 +317,13 @@ export async function readDroppedFiles(files: File[]): Promise<ForeverDirectoryS
     if (lower.endsWith(".lua")) {
       luaFiles.push({
         accountName: "Dropped File",
+        filename: file.name,
+        text: await file.text(),
+        lastModifiedMs: file.lastModified,
+      });
+    } else if (lower.endsWith(".bak")) {
+      retainedBackups.push({
+        accountName: "Dropped Backup",
         filename: file.name,
         text: await file.text(),
         lastModifiedMs: file.lastModified,
@@ -182,9 +340,27 @@ export async function readDroppedFiles(files: File[]): Promise<ForeverDirectoryS
     }
   }
 
+  // If a user dropped only a `.bak` recovery file directly, inspect it as a Lua input too.
+  if (luaFiles.length === 0 && retainedBackups.length > 0) {
+    for (const bak of retainedBackups) {
+      luaFiles.push({
+        accountName: bak.accountName,
+        filename: bak.filename,
+        text: bak.text,
+        lastModifiedMs: bak.lastModifiedMs,
+      });
+    }
+  }
+
   return {
     rootName: "Manual Selection",
     luaFiles,
     screenshots,
+    addonInstalled: null,
+    addonVersion: null,
+    retainedBackups,
+    watcherStatus: null,
+    offlineQueueCount: 0,
+    offlineQueueOldestError: null,
   };
 }

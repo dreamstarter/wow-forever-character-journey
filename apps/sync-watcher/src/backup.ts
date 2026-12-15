@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { parseHearthAndTrailLua } from "@hearth-and-trail/shared";
 
 export interface BackupResult {
   created: boolean;
@@ -151,10 +153,148 @@ export async function createRollingBackup(options: {
     }
   }
 
-  return {
+    return {
     created: true,
     backupPath,
     prunedCount,
     retainedCount: Math.min(updated.length, maxBackups),
   };
+}
+
+export interface RestoreBackupResult {
+  accountName: string;
+  backupPath: string;
+  targetLuaPath: string;
+  characterCount: number;
+}
+
+/**
+ * Lists WoW account folder names inside the backup root that hold at least one `.bak` copy.
+ */
+export async function listBackedUpAccounts(
+  wowDir: string,
+  backupRootDir?: string,
+): Promise<string[]> {
+  const rootDir = resolveBackupRootDir(wowDir, backupRootDir);
+  try {
+    const entries = await readdir(rootDir, { withFileTypes: true });
+    const accounts: string[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const backups = await listAccountBackups(wowDir, entry.name, rootDir);
+      if (backups.length > 0) {
+        accounts.push(entry.name);
+      }
+    }
+    return accounts.sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Checks whether a World of Warcraft client process appears to be running on Windows.
+ */
+export function isWowProcessRunning(): boolean {
+  if (process.platform !== "win32") {
+    return false;
+  }
+  try {
+    const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq Wow*.exe", "/NH"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    });
+    return /wow/i.test(out) && !/No tasks are running/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Restores the newest valid non-empty `.bak` copy into `WTF/Account/<account>/SavedVariables/HearthAndTrail.lua`.
+ * Refuses to overwrite while WoW: Forever is running unless `force` is true.
+ */
+export async function restoreLatestBackup(options: {
+  wowDir: string;
+  backupRootDir?: string;
+  accountName?: string;
+  force?: boolean;
+  checkWowRunning?: () => boolean;
+}): Promise<RestoreBackupResult[]> {
+  const {
+    wowDir,
+    backupRootDir,
+    accountName,
+    force = false,
+    checkWowRunning = isWowProcessRunning,
+  } = options;
+
+  if (!force && checkWowRunning()) {
+    throw new Error(
+      "World of Warcraft appears to be running. Close WoW: Forever completely before restoring SavedVariables (or pass --force), otherwise the game client will overwrite the restored file on exit.",
+    );
+  }
+
+  const rootDir = resolveBackupRootDir(wowDir, backupRootDir);
+  const targetAccounts = accountName
+    ? [accountName]
+    : await listBackedUpAccounts(wowDir, rootDir);
+
+  if (targetAccounts.length === 0) {
+    throw new Error(`No rolling .bak backups found under ${rootDir}.`);
+  }
+
+  const results: RestoreBackupResult[] = [];
+
+  for (const acc of targetAccounts) {
+    const backups = await listAccountBackups(wowDir, acc, rootDir);
+    let restored: RestoreBackupResult | null = null;
+
+    for (const backupPath of backups) {
+      try {
+        const content = await readFile(backupPath, "utf8");
+        if (isEmptyOrColdStartLua(content)) {
+          continue;
+        }
+        const parsed = parseHearthAndTrailLua(content);
+        const charCount = Object.keys(parsed.db.characters).length;
+        if (parsed.status !== "ok" || charCount === 0) {
+          continue;
+        }
+
+        const targetLuaPath = path.join(
+          wowDir,
+          "WTF",
+          "Account",
+          acc,
+          "SavedVariables",
+          "HearthAndTrail.lua",
+        );
+        await mkdir(path.dirname(targetLuaPath), { recursive: true });
+        const tmpPath = `${targetLuaPath}.${process.pid}.${Date.now()}.restore.tmp`;
+        await writeFile(tmpPath, content, "utf8");
+        await rename(tmpPath, targetLuaPath);
+
+        restored = {
+          accountName: acc,
+          backupPath,
+          targetLuaPath,
+          characterCount: charCount,
+        };
+        break;
+      } catch {
+        // Try next older backup copy if this file is corrupt or unreadable.
+      }
+    }
+
+    if (!restored) {
+      throw new Error(
+        `No valid non-empty .bak backup found for account "${acc}" under ${rootDir}.`,
+      );
+    }
+    results.push(restored);
+  }
+
+  return results;
 }

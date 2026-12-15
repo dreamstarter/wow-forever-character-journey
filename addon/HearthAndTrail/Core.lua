@@ -179,6 +179,11 @@ end
 coreFrame:RegisterEvent("ADDON_LOADED")
 coreFrame:SetScript("OnEvent", function(_, eventName, loadedAddon)
   if eventName == "ADDON_LOADED" and loadedAddon == addonName then
+    HT.coldStartDetected = (
+      type(HearthAndTrailDB) ~= "table"
+      or type(HearthAndTrailDB.characters) ~= "table"
+      or next(HearthAndTrailDB.characters) == nil
+    )
     HT.SafeCall(HT.EnsureDatabase)
   end
 end)
@@ -202,6 +207,41 @@ local function PrintStatus()
   local played = HT.GetInterpolatedPlayedSeconds(entry)
   local rulesetTag = entry.meta.isHardcore and "|cffff4444[HARDCORE]|r" or ("[" .. tostring(entry.meta.ruleset) .. "]")
 
+  local pendingShots = 0
+  for _, ev in ipairs(entry.events) do
+    if type(ev) == "table" and HT.SafeNumber(ev.screenshotRequestedAt, nil) ~= nil then
+      pendingShots = pendingShots + 1
+    end
+  end
+
+  local lastSavedEpoch = HT.SafeNumber(
+    entry.meta.lastSavedAt or (type(HearthAndTrailDB) == "table" and HearthAndTrailDB.lastSavedAt or nil),
+    nil
+  )
+  if not lastSavedEpoch then
+    for i = #entry.events, 1, -1 do
+      local ev = entry.events[i]
+      if type(ev) == "table" and ev.type == "LOGOUT" then
+        local logoutTs = HT.SafeNumber(ev.ts, nil)
+        if logoutTs and logoutTs > 0 then
+          lastSavedEpoch = logoutTs
+          break
+        end
+      end
+    end
+  end
+  local lastWriteText = (lastSavedEpoch and HT.FormatTimestamp(lastSavedEpoch)) or "awaiting first /reload or logout"
+
+  local lastPrunedEpoch = HT.SafeNumber(entry.meta.lastPrunedAt, nil)
+  local cloudSyncText
+  if not lastSavedEpoch then
+    cloudSyncText = "awaiting first /reload or logout"
+  elseif lastPrunedEpoch then
+    cloudSyncText = "synced & pruned " .. (HT.FormatTimestamp(lastPrunedEpoch) or tostring(lastPrunedEpoch))
+  else
+    cloudSyncText = "ready on disk — check /sync or Watcher"
+  end
+
   HT.Print(
     string.format(
       "v%s | %s %s (Lv %d) | Gold: %s | /played: %s",
@@ -215,13 +255,40 @@ local function PrintStatus()
   )
   HT.Print(
     string.format(
-      "Events: %d | Snapshots: %d | Level-up Screenshot: %s | Loot filter: %s",
+      "Events: %d | Snapshots: %d | Pending shots: %d | Last SV write: %s",
       #entry.events,
       #entry.snapshots,
-      settings.autoScreenshotOnLevelUp ~= false and "ON" or "OFF",
-      LOOT_QUALITY_NAMES[settings.minLootQuality] or tostring(settings.minLootQuality)
+      pendingShots,
+      lastWriteText
     )
   )
+  HT.Print(
+    string.format(
+      "Autoshot: %s | Loot: %s | Cloud sync: %s",
+      settings.autoScreenshotOnLevelUp ~= false and "ON" or "OFF",
+      LOOT_QUALITY_NAMES[settings.minLootQuality] or tostring(settings.minLootQuality),
+      cloudSyncText
+    )
+  )
+
+  if HT.coldStartDetected and level > 1 and #entry.events <= 2 then
+    HT.Print(
+      string.format(
+        "|cffffcc00WARN:|r Fresh/empty SavedVariables detected on Lv %d — verify cloud history or local .bak backups before pruning.",
+        level
+      )
+    )
+  elseif #entry.events >= 2000 or #entry.snapshots >= 400 then
+    HT.Print(
+      string.format(
+        "|cffffcc00WARN:|r Large local buffer (%d events / %d snapshots) — sync first, then run /hat prune-synced confirm.",
+        #entry.events,
+        #entry.snapshots
+      )
+    )
+  end
+
+  HT.Print("Help: /hat help • /hat screenshot [note] • hearth-and-trail.vercel.app/sync")
 end
 
 local function PrintHelp()
@@ -329,6 +396,7 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
     entry.snapshots = keepSnaps
     entry.nextEventSeq = math.max(HT.SafeNumber(entry.nextEventSeq, 0), totalEvents)
     entry.nextSnapshotSeq = math.max(HT.SafeNumber(entry.nextSnapshotSeq, 0), totalSnaps)
+    entry.meta.lastPrunedAt = HT.GetTimestamp()
 
     HT.Print(
       string.format(

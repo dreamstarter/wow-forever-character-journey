@@ -6,6 +6,8 @@ import {
 } from "@/components/sync/sync-center-client";
 import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import type { SyncTokenHealthSummary } from "@/lib/sync/diagnostics";
+import { loadUserSyncTokenHealth } from "@/lib/sync/token-health";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,11 @@ export default async function SyncPage({
   let bnetBattletag: string | null = null;
   let initialCharacters: SyncCharacterOverview[] = [];
   let initialSyncRuns: SyncRunOverview[] = [];
+  let initialTokenHealth: SyncTokenHealthSummary = {
+    activeCount: 0,
+    revokedCount: 0,
+    lastUsedAt: null,
+  };
 
   if (user) {
     const db = getDb();
@@ -107,12 +114,16 @@ export default async function SyncPage({
       },
     }));
 
-    const runs = await db
-      .select()
-      .from(schema.syncRuns)
-      .where(eq(schema.syncRuns.userId, user.userId))
-      .orderBy(desc(schema.syncRuns.createdAt))
-      .limit(10);
+    const [runs, tokenHealth] = await Promise.all([
+      db
+        .select()
+        .from(schema.syncRuns)
+        .where(eq(schema.syncRuns.userId, user.userId))
+        .orderBy(desc(schema.syncRuns.createdAt))
+        .limit(10),
+      loadUserSyncTokenHealth(user.userId),
+    ]);
+    initialTokenHealth = tokenHealth;
 
     initialSyncRuns = runs.map((run) => ({
       id: run.id,
@@ -158,6 +169,7 @@ export default async function SyncPage({
         bnetQueryBanner={bnetQueryBanner}
         initialCharacters={initialCharacters}
         initialSyncRuns={initialSyncRuns}
+        initialTokenHealth={initialTokenHealth}
       />
     </main>
   );

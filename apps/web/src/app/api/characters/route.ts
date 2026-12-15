@@ -3,13 +3,14 @@ import { NextResponse } from "next/server";
 import { getDb, schema } from "@/db";
 import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
 import { loadOwnedRosterCharacters } from "@/lib/chronicle/load-chronicle";
+import { loadUserSyncTokenHealth } from "@/lib/sync/token-health";
 
 export async function GET() {
   try {
     const user = await requireSessionUser();
     const db = getDb();
 
-    const [characters, recentSyncRuns] = await Promise.all([
+    const [characters, recentSyncRuns, tokenHealth] = await Promise.all([
       loadOwnedRosterCharacters(user.userId),
       db
         .select()
@@ -17,11 +18,13 @@ export async function GET() {
         .where(eq(schema.syncRuns.userId, user.userId))
         .orderBy(desc(schema.syncRuns.createdAt))
         .limit(10),
+      loadUserSyncTokenHealth(user.userId),
     ]);
 
     return NextResponse.json({
       characters,
       recentSyncRuns,
+      tokenHealth,
     });
   } catch (err) {
     if (err instanceof UnauthorizedError) {

@@ -2,6 +2,18 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.6.0] - 2026-12-15 (Adoption, Guided Setup & Sync Trust)
+
+### HearthAndTrail Addon (`v0.3.1`)
+- **Enriched `/hat status` Signals:** Added last `SavedVariables` write timestamp (`lastSavedAt`), pending screenshot request count, cloud sync/prune status, cold-start/large-buffer warning alerts (`HT.coldStartDetected`), and inline `/hat help` + `/sync` pointers in [Core.lua](addon/HearthAndTrail/Core.lua), [Events.lua](addon/HearthAndTrail/Events.lua), and [Utils.lua](addon/HearthAndTrail/Utils.lua).
+
+### Windows Sync Watcher (`v0.3.0`)
+- **Local Status Telemetry & Safe Backup Recovery:** Atomically writes `<backupDir>/watcher-status.json` ([status.ts](apps/sync-watcher/src/status.ts)) across continuous, once, and dry-run modes, and adds `--restore-latest` ([backup.ts](apps/sync-watcher/src/backup.ts)) with an active WoW client guard (`isWowProcessRunning`) to restore the newest valid `.bak` file safely.
+
+### Web Companion (`v0.6.0`)
+- **Five-Minute Guided Setup Checklist:** Added [five-minute-setup.tsx](apps/web/src/components/sync/five-minute-setup.tsx) on `/sync` guiding new players from download → `/hat status` → Browser vs. Watcher mode → starter character → first live Chronicle.
+- **7-State Sync Diagnostics & Cold-Start `.bak` Recovery UI:** Added [diagnostics.ts](apps/web/src/lib/sync/diagnostics.ts), [sync-diagnostics-panel.tsx](apps/web/src/components/sync/sync-diagnostics-panel.tsx), addon `.toc` + `.hearth-and-trail-backups/` scanning in [fsa-reader.ts](apps/web/src/lib/sync/browser/fsa-reader.ts), `.bak` preview loading + dropzone support, and warning-first sync log badges ensuring empty/partial `SavedVariables` never display green success.
+
 ## [0.5.0] - 2026-12-15 (Visual Redesign & Pre-Flight Guardrails)
 
 ### Web Companion & Platform Guardrails

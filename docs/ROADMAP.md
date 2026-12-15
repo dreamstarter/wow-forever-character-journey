@@ -2,7 +2,7 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, **v0.4.0 Pre-Guild-Share Polish**, and **v0.5.0 Visual Redesign & Beautification** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
+> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, **v0.4.0 Pre-Guild-Share Polish**, **v0.5.0 Visual Redesign & Beautification**, **Milestone 0.5 Pre-Flight Guardrails**, and **v0.6.0 Adoption & Sync Trust** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.1` + standalone `HearthAndTrail-SyncWatcher.exe` `v0.3.0`).
 >
 > **Next Horizon (`v0.6.0`–`v1.1.0`):** Active post-`v0.5.0` expansion is tracked in [COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md) (derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md) and audited against the codebase).
 
@@ -168,7 +168,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 See **[COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md)** for the full codebase overlap audit, pre-flight guardrails, RLS/WoW 1.60.1 constraints, and release exit criteria derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md):
 
-1. **`v0.6.0` — Adoption & Sync Trust:** 5-minute guided web setup flow, all 7 Sync Center diagnostic states, `.bak` restore UX + `--restore-latest`, prominent warning-first empty/partial SV states, and enriched `/hat status` signals.
+1. **`v0.6.0` — Adoption & Sync Trust — ✅ Complete:** 5-minute guided web setup flow, all 7 Sync Center diagnostic states, `.bak` preview/restore UX + `--restore-latest`, prominent warning-first empty/partial SV states, and enriched `/hat status` signals (`v0.3.1` addon).
 2. **`v0.7.0` — Account-Data Hub (Account Vault):** Strictly owner-only inventory/bank/currency/lockout/profession tables + RLS, addon `v0.4.0` capture, and multi-alt `/vault` search & timelines.
 3. **`v0.8.0` — Quest, Route & Progression Depth:** Semantic zone/dungeon route chapters, `/played`-based zone dwell time, gold/hr, zone/level death exposure, Hardcore survival percentiles, and enhanced `/compare` presets + data-quality notes.
 4. **`v0.9.0` — Guild & Community Loop:** Decoupled directory/guild/leaderboard privacy controls, realmless Guild Chronicles & public user rosters, milestone-specific OG cards with cache-busting, and verified/moderated leaderboards.
