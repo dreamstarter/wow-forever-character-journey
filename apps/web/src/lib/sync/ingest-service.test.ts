@@ -1,0 +1,289 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { extractSyncBatches, parseHearthAndTrailLua } from "@hearth-and-trail/shared/lua-parser";
+import {
+  ingestSyncPayload,
+  SyncEventsRequestSchema,
+  type CharacterRecordSummary,
+  type EventInsertRow,
+  type SnapshotInsertRow,
+  type SyncIngestStore,
+  type SyncRunInsert,
+} from "./ingest-service";
+
+function loadFixture(name: string): string {
+  return readFileSync(
+    resolve(process.cwd(), "../../packages/shared/src/lua-parser/__fixtures__", name),
+    "utf8",
+  );
+}
+
+function createInMemorySyncIngestStore(): {
+  store: SyncIngestStore;
+  characters: Map<string, CharacterRecordSummary>;
+  events: Map<string, EventInsertRow & { id: string }>;
+  snapshots: Map<string, SnapshotInsertRow & { id: string }>;
+  syncRuns: Array<SyncRunInsert & { id: string }>;
+} {
+  const profiles = new Set<string>();
+  const characters = new Map<string, CharacterRecordSummary>();
+  const events = new Map<string, EventInsertRow & { id: string }>();
+  const snapshots = new Map<string, SnapshotInsertRow & { id: string }>();
+  const syncRuns: Array<SyncRunInsert & { id: string }> = [];
+  let idCounter = 1;
+
+  const store: SyncIngestStore = {
+    async ensureProfile(userId) {
+      profiles.add(userId);
+    },
+
+    async upsertCharacter(input) {
+      const key = `${input.userId}:${input.region}:${input.slug}`;
+      const existing = characters.get(key);
+      if (existing) {
+        if (input.preserveIfExists) {
+          return existing;
+        }
+        const updated: CharacterRecordSummary = {
+          ...existing,
+          firstName: input.firstName,
+          surname: input.surname,
+          rulesetSlug: input.rulesetSlug,
+          isHardcore: existing.isHardcore || input.isHardcore,
+          currentLevel: Math.max(existing.currentLevel, input.currentLevel),
+          totalPlayedSeconds: Math.max(existing.totalPlayedSeconds, input.totalPlayedSeconds),
+          currentMoneyCopper: input.currentMoneyCopper ?? existing.currentMoneyCopper,
+        };
+        characters.set(key, updated);
+        return updated;
+      }
+
+      const created: CharacterRecordSummary = {
+        id: `char-${idCounter++}`,
+        userId: input.userId,
+        shareId: `share-${idCounter++}`,
+        region: input.region,
+        firstName: input.firstName,
+        surname: input.surname,
+        slug: input.slug,
+        rulesetSlug: input.rulesetSlug,
+        isHardcore: input.isHardcore,
+        hcStatus: "alive",
+        fallenAt: null,
+        fallenEventId: null,
+        fallenLevel: null,
+        fallenZone: null,
+        fallenKiller: null,
+        currentLevel: input.currentLevel,
+        currentMoneyCopper: input.currentMoneyCopper ?? 0,
+        totalPlayedSeconds: input.totalPlayedSeconds,
+      };
+      characters.set(key, created);
+      return created;
+    },
+
+    async insertJourneyEvents(rows) {
+      const insertedHashes: string[] = [];
+      for (const row of rows) {
+        const key = `${row.characterId}:${row.eventHash}`;
+        if (!events.has(key)) {
+          events.set(key, { ...row, id: `evt-${idCounter++}` });
+          insertedHashes.push(row.eventHash);
+        }
+      }
+      return { insertedHashes };
+    },
+
+    async findEventRefsByHash(characterId, hashes) {
+      const wanted = new Set(hashes);
+      const refs = [];
+      for (const row of events.values()) {
+        if (row.characterId === characterId && wanted.has(row.eventHash)) {
+          refs.push({
+            eventId: row.id,
+            eventHash: row.eventHash,
+            type: row.eventType,
+            ts: Math.floor(row.occurredAt.getTime() / 1000),
+            screenshotRequestedAt: row.screenshotRequestedAt
+              ? Math.floor(row.screenshotRequestedAt.getTime() / 1000)
+              : undefined,
+            level: row.level,
+            zone: row.zoneName ?? undefined,
+          });
+        }
+      }
+      return refs;
+    },
+
+    async insertCharacterSnapshots(rows) {
+      let insertedCount = 0;
+      for (const row of rows) {
+        const key = `${row.characterId}:${row.snapshotHash}`;
+        if (!snapshots.has(key)) {
+          snapshots.set(key, { ...row, id: `snap-${idCounter++}` });
+          insertedCount += 1;
+        }
+      }
+      return { insertedCount };
+    },
+
+    async markCharacterFallen(characterId, death) {
+      for (const [key, char] of characters.entries()) {
+        if (char.id === characterId) {
+          const updated: CharacterRecordSummary = {
+            ...char,
+            hcStatus: "fallen",
+            fallenAt: char.fallenAt ?? death.fallenAt,
+            fallenEventId: char.fallenEventId ?? death.fallenEventId,
+            fallenLevel: char.fallenLevel ?? death.fallenLevel,
+            fallenZone: char.fallenZone ?? death.fallenZone,
+            fallenKiller: char.fallenKiller ?? death.fallenKiller,
+          };
+          characters.set(key, updated);
+          return updated;
+        }
+      }
+      throw new Error(`Character ${characterId} not found`);
+    },
+
+    async insertSyncRun(run) {
+      const id = `run-${idCounter++}`;
+      syncRuns.push({ ...run, id });
+      return { id };
+    },
+  };
+
+  return { store, characters, events, snapshots, syncRuns };
+}
+
+describe("ingestSyncPayload", () => {
+  it("inserts events & snapshots once and skips 100% of duplicates on repeat sync", async () => {
+    const parsed = parseHearthAndTrailLua(loadFixture("normal-journey.lua"));
+    const batches = extractSyncBatches(parsed.db, "browser_fsa");
+    expect(batches).toHaveLength(1);
+    const batch = batches[0]!;
+
+    const mem = createInMemorySyncIngestStore();
+
+    const first = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: batch,
+    });
+
+    expect(first.status).toBe("success");
+    expect(first.eventsInserted).toBe(batch.events.length);
+    expect(first.eventsSkipped).toBe(0);
+    expect(first.snapshotsInserted).toBe(batch.snapshots.length);
+    expect(first.snapshotsSkipped).toBe(0);
+    expect(first.eventRefs).toHaveLength(batch.events.length);
+
+    const second = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: batch,
+    });
+
+    expect(second.status).toBe("success");
+    expect(second.eventsInserted).toBe(0);
+    expect(second.eventsSkipped).toBe(batch.events.length);
+    expect(second.snapshotsInserted).toBe(0);
+    expect(second.snapshotsSkipped).toBe(batch.snapshots.length);
+    expect(second.eventRefs).toHaveLength(batch.events.length);
+    expect(mem.events.size).toBe(batch.events.length);
+    expect(mem.snapshots.size).toBe(batch.snapshots.length);
+  });
+
+  it("preserves all existing cloud records and warns on empty-file or 0-event batches", async () => {
+    const parsed = parseHearthAndTrailLua(loadFixture("normal-journey.lua"));
+    const batches = extractSyncBatches(parsed.db, "browser_fsa");
+    const batch = batches[0]!;
+    const mem = createInMemorySyncIngestStore();
+
+    const seeded = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: batch,
+    });
+    const originalLevel = seeded.character!.currentLevel;
+    const originalPlayed = seeded.character!.totalPlayedSeconds;
+
+    const emptyFileResult = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: { source: "browser_fsa", emptyFile: true },
+    });
+
+    expect(emptyFileResult.status).toBe("warning");
+    expect(emptyFileResult.preservedCloudData).toBe(true);
+    expect(emptyFileResult.warnings.length).toBeGreaterThan(0);
+    expect(mem.events.size).toBe(batch.events.length);
+    expect(mem.snapshots.size).toBe(batch.snapshots.length);
+
+    const zeroBatchResult = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: {
+        ...batch,
+        meta: { ...batch.meta, lastKnownPlayedSeconds: 0 },
+        events: [],
+        snapshots: [],
+      },
+    });
+
+    expect(zeroBatchResult.status).toBe("warning");
+    expect(zeroBatchResult.preservedCloudData).toBe(true);
+    expect(zeroBatchResult.character?.currentLevel).toBe(originalLevel);
+    expect(zeroBatchResult.character?.totalPlayedSeconds).toBe(originalPlayed);
+    expect(mem.events.size).toBe(batch.events.length);
+  });
+
+  it("automatically transitions Hardcore characters to fallen on DEATH without overwriting original death fields on resync", async () => {
+    const parsed = parseHearthAndTrailLua(loadFixture("hardcore-fallen.lua"));
+    const batches = extractSyncBatches(parsed.db, "drag_drop");
+    const batch = batches.find(
+      (b) => b.meta.isHardcore && b.events.some((e) => e.type === "DEATH"),
+    )!;
+    expect(batch).toBeDefined();
+
+    const mem = createInMemorySyncIngestStore();
+    const result = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-hc",
+      payload: batch,
+    });
+
+    expect(result.hcTransitionedToFallen).toBe(true);
+    expect(result.character?.isHardcore).toBe(true);
+    expect(result.character?.hcStatus).toBe("fallen");
+    expect(result.character?.fallenLevel).toBeGreaterThan(0);
+    expect(result.character?.fallenZone).toBeTruthy();
+    expect(result.character?.fallenKiller).toBeTruthy();
+    expect(result.character?.fallenEventId).toBeTruthy();
+
+    const originalFallenAt = result.character?.fallenAt;
+    const originalFallenEventId = result.character?.fallenEventId;
+
+    const resync = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-hc",
+      payload: batch,
+    });
+
+    expect(resync.hcTransitionedToFallen).toBe(false);
+    expect(resync.character?.hcStatus).toBe("fallen");
+    expect(resync.character?.fallenAt).toEqual(originalFallenAt);
+    expect(resync.character?.fallenEventId).toBe(originalFallenEventId);
+  });
+
+  it("rejects malformed sync payloads via SyncEventsRequestSchema", () => {
+    const bad = SyncEventsRequestSchema.safeParse({
+      source: "browser_fsa",
+      characterKey: "",
+      events: [{ type: "UNKNOWN_TYPE" }],
+    });
+
+    expect(bad.success).toBe(false);
+  });
+});

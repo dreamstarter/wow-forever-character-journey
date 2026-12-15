@@ -3,6 +3,8 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -12,9 +14,8 @@ import {
 import { sql } from "drizzle-orm";
 
 /**
- * Phase 0 starter Drizzle schema for Hearth and Trail.
- * Expanded in Phase 2 with sync_tokens, journey_events, character_snapshots,
- * screenshots, sync_runs, static_items, static_maps, static_rulesets, and RLS SQL.
+ * Full Drizzle schema for Hearth and Trail (Phase 2).
+ * Mirrors `apps/web/src/db/migrations/0001_phase2_schema_and_rls.sql`.
  */
 export const profiles = pgTable("profiles", {
   id: uuid("id").primaryKey(),
@@ -23,6 +24,22 @@ export const profiles = pgTable("profiles", {
   bnetTokenEncrypted: text("bnet_token_encrypted"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const syncTokens = pgTable(
+  "sync_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("sync_tokens_user_id_idx").on(table.userId)],
+);
 
 export const characters = pgTable(
   "characters",
@@ -73,3 +90,144 @@ export const characters = pgTable(
       .where(sql`${table.isHardcore} = true AND ${table.hcStatus} = 'fallen'`),
   ],
 );
+
+export const journeyEvents = pgTable(
+  "journey_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    eventHash: text("event_hash").notNull(),
+    eventType: text("event_type").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    level: integer("level").notNull(),
+    playedSeconds: integer("played_seconds"),
+    moneyCopper: bigint("money_copper", { mode: "number" }),
+    mapId: integer("map_id"),
+    coordX: numeric("coord_x", { precision: 5, scale: 2 }),
+    coordY: numeric("coord_y", { precision: 5, scale: 2 }),
+    zoneName: text("zone_name"),
+    subzoneName: text("subzone_name"),
+    instanceId: integer("instance_id"),
+    instanceName: text("instance_name"),
+    screenshotRequestedAt: timestamp("screenshot_requested_at", { withTimezone: true }),
+    payload: jsonb("payload").$type<Record<string, unknown>>().default({}).notNull(),
+    note: text("note"),
+  },
+  (table) => [
+    uniqueIndex("journey_events_char_hash_uidx").on(table.characterId, table.eventHash),
+    index("journey_events_char_time_idx").on(table.characterId, table.occurredAt),
+    index("journey_events_char_type_time_idx").on(
+      table.characterId,
+      table.eventType,
+      table.occurredAt,
+    ),
+    index("journey_events_char_level_idx").on(table.characterId, table.level, table.occurredAt),
+  ],
+);
+
+export const characterSnapshots = pgTable(
+  "character_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    snapshotHash: text("snapshot_hash").notNull(),
+    source: text("source").notNull(),
+    reason: text("reason"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    level: integer("level").notNull(),
+    playedSeconds: integer("played_seconds"),
+    moneyCopper: bigint("money_copper", { mode: "number" }),
+    mapId: integer("map_id"),
+    coordX: numeric("coord_x", { precision: 5, scale: 2 }),
+    coordY: numeric("coord_y", { precision: 5, scale: 2 }),
+    zoneName: text("zone_name"),
+    instanceId: integer("instance_id"),
+    instanceName: text("instance_name"),
+    equipment: jsonb("equipment").$type<Record<string, unknown>>().default({}).notNull(),
+    talents: jsonb("talents").$type<Record<string, unknown>>().default({}).notNull(),
+    stats: jsonb("stats").$type<Record<string, unknown>>().default({}).notNull(),
+    bnetExtras: jsonb("bnet_extras").$type<Record<string, unknown>>().default({}).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_snapshots_char_hash_uidx").on(table.characterId, table.snapshotHash),
+    index("snapshots_char_time_idx").on(table.characterId, table.capturedAt),
+    index("snapshots_char_level_idx").on(table.characterId, table.level, table.capturedAt),
+  ],
+);
+
+export const screenshots = pgTable(
+  "screenshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").references(() => journeyEvents.id, { onDelete: "set null" }),
+    storagePath: text("storage_path").notNull().unique(),
+    originalFilename: text("original_filename").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    caption: text("caption"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("screenshots_char_time_idx").on(table.characterId, table.capturedAt),
+    index("screenshots_event_id_idx")
+      .on(table.eventId)
+      .where(sql`${table.eventId} IS NOT NULL`),
+  ],
+);
+
+export const syncRuns = pgTable(
+  "sync_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    status: text("status").default("success").notNull(),
+    eventsInserted: integer("events_inserted").default(0).notNull(),
+    eventsSkipped: integer("events_skipped").default(0).notNull(),
+    snapshotsInserted: integer("snapshots_inserted").default(0).notNull(),
+    snapshotsSkipped: integer("snapshots_skipped").default(0).notNull(),
+    screenshotsUploaded: integer("screenshots_uploaded").default(0).notNull(),
+    warnings: jsonb("warnings").$type<string[]>().default([]).notNull(),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("sync_runs_user_created_idx").on(table.userId, table.createdAt)],
+);
+
+export const staticItems = pgTable("static_items", {
+  itemId: integer("item_id").primaryKey(),
+  region: text("region").notNull(),
+  namespace: text("namespace").notNull(),
+  name: text("name").notNull(),
+  quality: text("quality").notNull(),
+  itemLevel: integer("item_level"),
+  inventoryType: text("inventory_type"),
+  iconUrl: text("icon_url"),
+  tooltipData: jsonb("tooltip_data").$type<Record<string, unknown>>().default({}).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const staticMaps = pgTable("static_maps", {
+  mapId: integer("map_id").primaryKey(),
+  continent: text("continent").notNull(),
+  name: text("name").notNull(),
+  bounds: jsonb("bounds").$type<Record<string, unknown>>().default({}).notNull(),
+  entranceCoords: jsonb("entrance_coords").$type<Record<string, unknown> | null>(),
+});
+
+export const staticRulesets = pgTable("static_rulesets", {
+  rulesetId: integer("ruleset_id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  isHardcore: boolean("is_hardcore").default(false).notNull(),
+});

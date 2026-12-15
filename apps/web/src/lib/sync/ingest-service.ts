@@ -1,0 +1,723 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { z } from "zod";
+import {
+  computeEventHash,
+  computeSnapshotHash,
+  SyncBatchSchema,
+  type CharacterMeta,
+  type Region,
+  type RulesetSlug,
+  type SyncBatch,
+} from "@hearth-and-trail/shared";
+import * as schema from "@/db/schema";
+
+export const EmptySyncPayloadSchema = z.object({
+  source: z.enum(["browser_fsa", "drag_drop", "node_watcher"]),
+  emptyFile: z.literal(true),
+  warnings: z.array(z.string()).max(20).optional(),
+});
+
+export const SyncEventsRequestSchema = z.union([EmptySyncPayloadSchema, SyncBatchSchema]);
+
+export type EmptySyncPayload = z.infer<typeof EmptySyncPayloadSchema>;
+export type SyncEventsRequest = z.infer<typeof SyncEventsRequestSchema>;
+
+export interface CharacterRecordSummary {
+  id: string;
+  userId: string;
+  shareId: string;
+  region: Region;
+  firstName: string;
+  surname: string;
+  slug: string;
+  rulesetSlug: string;
+  isHardcore: boolean;
+  hcStatus: "alive" | "fallen";
+  fallenAt: Date | null;
+  fallenEventId: string | null;
+  fallenLevel: number | null;
+  fallenZone: string | null;
+  fallenKiller: string | null;
+  currentLevel: number;
+  currentMoneyCopper: number;
+  totalPlayedSeconds: number;
+}
+
+export interface SyncedEventRef {
+  eventId: string;
+  eventHash: string;
+  type: string;
+  ts: number;
+  screenshotRequestedAt?: number;
+  level: number;
+  zone?: string;
+}
+
+export interface UpsertCharacterInput {
+  userId: string;
+  region: Region;
+  firstName: string;
+  surname: string;
+  slug: string;
+  rulesetSlug: RulesetSlug;
+  isHardcore: boolean;
+  classFile: string;
+  raceFile: string;
+  faction: string;
+  currentLevel: number;
+  currentMoneyCopper: number | null;
+  totalPlayedSeconds: number;
+  preserveIfExists: boolean;
+}
+
+export interface EventInsertRow {
+  characterId: string;
+  eventHash: string;
+  eventType: string;
+  occurredAt: Date;
+  level: number;
+  playedSeconds: number | null;
+  moneyCopper: number | null;
+  mapId: number | null;
+  coordX: string | null;
+  coordY: string | null;
+  zoneName: string | null;
+  subzoneName: string | null;
+  instanceId: number | null;
+  instanceName: string | null;
+  screenshotRequestedAt: Date | null;
+  payload: Record<string, unknown>;
+}
+
+export interface SnapshotInsertRow {
+  characterId: string;
+  snapshotHash: string;
+  source: "addon";
+  reason: string;
+  capturedAt: Date;
+  level: number;
+  playedSeconds: number | null;
+  moneyCopper: number | null;
+  mapId: number | null;
+  coordX: string | null;
+  coordY: string | null;
+  zoneName: string | null;
+  instanceId: number | null;
+  instanceName: string | null;
+  equipment: Record<string, unknown>;
+  talents: Record<string, unknown>;
+}
+
+export interface HardcoreDeathUpdate {
+  fallenAt: Date;
+  fallenEventId: string | null;
+  fallenLevel: number;
+  fallenZone: string;
+  fallenKiller: string;
+}
+
+export interface SyncRunInsert {
+  userId: string;
+  source: SyncBatch["source"];
+  status: "success" | "warning" | "error";
+  eventsInserted: number;
+  eventsSkipped: number;
+  snapshotsInserted: number;
+  snapshotsSkipped: number;
+  screenshotsUploaded: number;
+  warnings: string[];
+  errorMessage?: string | null;
+}
+
+export interface SyncIngestStore {
+  ensureProfile(userId: string): Promise<void>;
+  upsertCharacter(input: UpsertCharacterInput): Promise<CharacterRecordSummary>;
+  insertJourneyEvents(rows: EventInsertRow[]): Promise<{ insertedHashes: string[] }>;
+  findEventRefsByHash(characterId: string, hashes: string[]): Promise<SyncedEventRef[]>;
+  insertCharacterSnapshots(rows: SnapshotInsertRow[]): Promise<{ insertedCount: number }>;
+  markCharacterFallen(
+    characterId: string,
+    death: HardcoreDeathUpdate,
+  ): Promise<CharacterRecordSummary>;
+  insertSyncRun(run: SyncRunInsert): Promise<{ id: string }>;
+}
+
+export interface IngestSyncResult {
+  status: "success" | "warning";
+  preservedCloudData: boolean;
+  syncRunId: string;
+  character: CharacterRecordSummary | null;
+  eventsInserted: number;
+  eventsSkipped: number;
+  snapshotsInserted: number;
+  snapshotsSkipped: number;
+  warnings: string[];
+  eventRefs: SyncedEventRef[];
+  hcTransitionedToFallen: boolean;
+}
+
+export function normalizeRulesetSlug(ruleset: CharacterMeta["ruleset"]): RulesetSlug {
+  const normalized = ruleset.trim().toLowerCase();
+  if (normalized === "hardcore") return "hardcore";
+  if (normalized === "pvp") return "pvp";
+  if (normalized === "rp") return "rp";
+  if (normalized === "rp-pvp") return "rp-pvp";
+  return "normal";
+}
+
+function collectReferencedItemIds(batch: SyncBatch): number[] {
+  const ids = new Set<number>();
+
+  for (const event of batch.events) {
+    if (event.type === "LOOT") {
+      const rawId = event.payload?.itemId;
+      if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {
+        ids.add(rawId);
+      }
+    }
+  }
+
+  for (const snapshot of batch.snapshots) {
+    for (const slot of Object.values(snapshot.equipment ?? {})) {
+      if (Number.isInteger(slot.itemId) && slot.itemId > 0) {
+        ids.add(slot.itemId);
+      }
+    }
+  }
+
+  return Array.from(ids);
+}
+
+function computeHighestPlayedSeconds(batch: SyncBatch): number {
+  let maxPlayed = Math.max(
+    batch.meta.lastKnownPlayedSeconds ?? 0,
+    batch.meta.lastPlayedSync?.totalSeconds ?? 0,
+  );
+
+  for (const event of batch.events) {
+    if (typeof event.played === "number" && event.played > maxPlayed) {
+      maxPlayed = event.played;
+    }
+  }
+  for (const snapshot of batch.snapshots) {
+    if (typeof snapshot.played === "number" && snapshot.played > maxPlayed) {
+      maxPlayed = snapshot.played;
+    }
+  }
+
+  return maxPlayed;
+}
+
+function computeLatestMoneyCopper(batch: SyncBatch): number | null {
+  let latestTs = -1;
+  let latestMoney: number | null = null;
+
+  for (const event of batch.events) {
+    if (typeof event.money === "number" && event.ts >= latestTs) {
+      latestTs = event.ts;
+      latestMoney = event.money;
+    }
+  }
+  for (const snapshot of batch.snapshots) {
+    if (typeof snapshot.money === "number" && snapshot.ts >= latestTs) {
+      latestTs = snapshot.ts;
+      latestMoney = snapshot.money;
+    }
+  }
+
+  return latestMoney;
+}
+
+export function createDrizzleSyncIngestStore(
+  db: PostgresJsDatabase<typeof schema>,
+): SyncIngestStore {
+  return {
+    async ensureProfile(userId) {
+      await db
+        .insert(schema.profiles)
+        .values({ id: userId })
+        .onConflictDoNothing({ target: schema.profiles.id });
+    },
+
+    async upsertCharacter(input) {
+      if (input.preserveIfExists) {
+        await db
+          .insert(schema.characters)
+          .values({
+            userId: input.userId,
+            region: input.region,
+            firstName: input.firstName,
+            surname: input.surname,
+            slug: input.slug,
+            rulesetSlug: input.rulesetSlug,
+            isHardcore: input.isHardcore,
+            classFile: input.classFile,
+            raceFile: input.raceFile,
+            faction: input.faction,
+            currentLevel: input.currentLevel,
+            currentMoneyCopper: input.currentMoneyCopper ?? 0,
+            totalPlayedSeconds: input.totalPlayedSeconds,
+          })
+          .onConflictDoNothing({
+            target: [schema.characters.userId, schema.characters.region, schema.characters.slug],
+          });
+
+        const [existing] = await db
+          .select()
+          .from(schema.characters)
+          .where(
+            and(
+              eq(schema.characters.userId, input.userId),
+              eq(schema.characters.region, input.region),
+              eq(schema.characters.slug, input.slug),
+            ),
+          )
+          .limit(1);
+
+        return existing as unknown as CharacterRecordSummary;
+      }
+
+      const [row] = await db
+        .insert(schema.characters)
+        .values({
+          userId: input.userId,
+          region: input.region,
+          firstName: input.firstName,
+          surname: input.surname,
+          slug: input.slug,
+          rulesetSlug: input.rulesetSlug,
+          isHardcore: input.isHardcore,
+          classFile: input.classFile,
+          raceFile: input.raceFile,
+          faction: input.faction,
+          currentLevel: input.currentLevel,
+          currentMoneyCopper: input.currentMoneyCopper ?? 0,
+          totalPlayedSeconds: input.totalPlayedSeconds,
+          lastAddonSyncAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [schema.characters.userId, schema.characters.region, schema.characters.slug],
+          set: {
+            firstName: sql`excluded.first_name`,
+            surname: sql`excluded.surname`,
+            rulesetSlug: sql`excluded.ruleset_slug`,
+            isHardcore: sql`${schema.characters.isHardcore} OR excluded.is_hardcore`,
+            classFile: sql`excluded.class_file`,
+            raceFile: sql`excluded.race_file`,
+            faction: sql`excluded.faction`,
+            currentLevel: sql`GREATEST(${schema.characters.currentLevel}, excluded.current_level)`,
+            totalPlayedSeconds: sql`GREATEST(${schema.characters.totalPlayedSeconds}, excluded.total_played_seconds)`,
+            currentMoneyCopper:
+              input.currentMoneyCopper !== null
+                ? sql`excluded.current_money_copper`
+                : sql`${schema.characters.currentMoneyCopper}`,
+            lastAddonSyncAt: new Date(),
+          },
+        })
+        .returning();
+
+      return row as unknown as CharacterRecordSummary;
+    },
+
+    async insertJourneyEvents(rows) {
+      if (rows.length === 0) {
+        return { insertedHashes: [] };
+      }
+
+      const inserted = await db
+        .insert(schema.journeyEvents)
+        .values(rows)
+        .onConflictDoNothing({
+          target: [schema.journeyEvents.characterId, schema.journeyEvents.eventHash],
+        })
+        .returning({ eventHash: schema.journeyEvents.eventHash });
+
+      return { insertedHashes: inserted.map((row) => row.eventHash) };
+    },
+
+    async findEventRefsByHash(characterId, hashes) {
+      if (hashes.length === 0) {
+        return [];
+      }
+
+      const rows = await db
+        .select({
+          id: schema.journeyEvents.id,
+          eventHash: schema.journeyEvents.eventHash,
+          eventType: schema.journeyEvents.eventType,
+          occurredAt: schema.journeyEvents.occurredAt,
+          screenshotRequestedAt: schema.journeyEvents.screenshotRequestedAt,
+          level: schema.journeyEvents.level,
+          zoneName: schema.journeyEvents.zoneName,
+        })
+        .from(schema.journeyEvents)
+        .where(
+          and(
+            eq(schema.journeyEvents.characterId, characterId),
+            inArray(schema.journeyEvents.eventHash, hashes),
+          ),
+        );
+
+      return rows.map((row) => ({
+        eventId: row.id,
+        eventHash: row.eventHash,
+        type: row.eventType,
+        ts: Math.floor(row.occurredAt.getTime() / 1000),
+        screenshotRequestedAt: row.screenshotRequestedAt
+          ? Math.floor(row.screenshotRequestedAt.getTime() / 1000)
+          : undefined,
+        level: row.level,
+        zone: row.zoneName ?? undefined,
+      }));
+    },
+
+    async insertCharacterSnapshots(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+
+      const inserted = await db
+        .insert(schema.characterSnapshots)
+        .values(rows)
+        .onConflictDoNothing({
+          target: [schema.characterSnapshots.characterId, schema.characterSnapshots.snapshotHash],
+        })
+        .returning({ id: schema.characterSnapshots.id });
+
+      return { insertedCount: inserted.length };
+    },
+
+    async markCharacterFallen(characterId, death) {
+      const [updated] = await db
+        .update(schema.characters)
+        .set({
+          hcStatus: "fallen",
+          fallenAt: sql`COALESCE(${schema.characters.fallenAt}, ${death.fallenAt})`,
+          fallenEventId: death.fallenEventId
+            ? sql`COALESCE(${schema.characters.fallenEventId}, ${death.fallenEventId})`
+            : sql`${schema.characters.fallenEventId}`,
+          fallenLevel: sql`COALESCE(${schema.characters.fallenLevel}, ${death.fallenLevel})`,
+          fallenZone: sql`COALESCE(${schema.characters.fallenZone}, ${death.fallenZone})`,
+          fallenKiller: sql`COALESCE(${schema.characters.fallenKiller}, ${death.fallenKiller})`,
+        })
+        .where(eq(schema.characters.id, characterId))
+        .returning();
+
+      return updated as unknown as CharacterRecordSummary;
+    },
+
+    async insertSyncRun(run) {
+      const [inserted] = await db
+        .insert(schema.syncRuns)
+        .values({
+          userId: run.userId,
+          source: run.source,
+          status: run.status,
+          eventsInserted: run.eventsInserted,
+          eventsSkipped: run.eventsSkipped,
+          snapshotsInserted: run.snapshotsInserted,
+          snapshotsSkipped: run.snapshotsSkipped,
+          screenshotsUploaded: run.screenshotsUploaded,
+          warnings: run.warnings,
+          errorMessage: run.errorMessage ?? null,
+        })
+        .returning({ id: schema.syncRuns.id });
+
+      if (!inserted) {
+        throw new Error("Failed to insert sync_runs row.");
+      }
+
+      return { id: inserted.id };
+    },
+  };
+}
+
+function isEmptySyncPayload(payload: SyncEventsRequest): payload is EmptySyncPayload {
+  return "emptyFile" in payload && payload.emptyFile === true;
+}
+
+/**
+ * Ingests a validated sync payload idempotently using append-only canonical hashes.
+ * Preserves all existing cloud data when receiving an empty/wiped file and transitions
+ * Hardcore characters to `fallen` when a `DEATH` event is recorded.
+ */
+export async function ingestSyncPayload({
+  store,
+  userId,
+  payload,
+  hydrateItems,
+}: {
+  store: SyncIngestStore;
+  userId: string;
+  payload: SyncEventsRequest;
+  hydrateItems?: (region: Region, itemIds: number[]) => Promise<unknown>;
+}): Promise<IngestSyncResult> {
+  await store.ensureProfile(userId);
+
+  if (isEmptySyncPayload(payload)) {
+    const warnings =
+      payload.warnings && payload.warnings.length > 0
+        ? payload.warnings
+        : [
+            "Local HearthAndTrail.lua contained 0 characters or 0 events — cloud history preserved safely (0 records deleted).",
+          ];
+    const run = await store.insertSyncRun({
+      userId,
+      source: payload.source,
+      status: "warning",
+      eventsInserted: 0,
+      eventsSkipped: 0,
+      snapshotsInserted: 0,
+      snapshotsSkipped: 0,
+      screenshotsUploaded: 0,
+      warnings,
+    });
+
+    return {
+      status: "warning",
+      preservedCloudData: true,
+      syncRunId: run.id,
+      character: null,
+      eventsInserted: 0,
+      eventsSkipped: 0,
+      snapshotsInserted: 0,
+      snapshotsSkipped: 0,
+      warnings,
+      eventRefs: [],
+      hcTransitionedToFallen: false,
+    };
+  }
+
+  const rulesetSlug = normalizeRulesetSlug(payload.meta.ruleset);
+  const isHardcore = Boolean(payload.meta.isHardcore || rulesetSlug === "hardcore");
+
+  if (payload.events.length === 0 && payload.snapshots.length === 0) {
+    const warnings = [
+      `Received 0 events and 0 snapshots for ${payload.characterKey}. Existing cloud chronicle was preserved untouched.`,
+    ];
+    const character = await store.upsertCharacter({
+      userId,
+      region: payload.meta.region,
+      firstName: payload.meta.firstName,
+      surname: payload.meta.surname,
+      slug: payload.meta.slug.toLowerCase(),
+      rulesetSlug,
+      isHardcore,
+      classFile: payload.meta.classFile,
+      raceFile: payload.meta.raceFile,
+      faction: payload.meta.faction,
+      currentLevel: 1,
+      currentMoneyCopper: 0,
+      totalPlayedSeconds: computeHighestPlayedSeconds(payload),
+      preserveIfExists: true,
+    });
+    const run = await store.insertSyncRun({
+      userId,
+      source: payload.source,
+      status: "warning",
+      eventsInserted: 0,
+      eventsSkipped: 0,
+      snapshotsInserted: 0,
+      snapshotsSkipped: 0,
+      screenshotsUploaded: 0,
+      warnings,
+    });
+
+    return {
+      status: "warning",
+      preservedCloudData: true,
+      syncRunId: run.id,
+      character,
+      eventsInserted: 0,
+      eventsSkipped: 0,
+      snapshotsInserted: 0,
+      snapshotsSkipped: 0,
+      warnings,
+      eventRefs: [],
+      hcTransitionedToFallen: false,
+    };
+  }
+
+  const highestLevel = Math.max(
+    1,
+    ...payload.events.map((event) => event.level),
+    ...payload.snapshots.map((snapshot) => snapshot.level),
+  );
+  const highestPlayed = computeHighestPlayedSeconds(payload);
+  const latestMoney = computeLatestMoneyCopper(payload);
+
+  let character = await store.upsertCharacter({
+    userId,
+    region: payload.meta.region,
+    firstName: payload.meta.firstName,
+    surname: payload.meta.surname,
+    slug: payload.meta.slug.toLowerCase(),
+    rulesetSlug,
+    isHardcore,
+    classFile: payload.meta.classFile,
+    raceFile: payload.meta.raceFile,
+    faction: payload.meta.faction,
+    currentLevel: highestLevel,
+    currentMoneyCopper: latestMoney,
+    totalPlayedSeconds: highestPlayed,
+    preserveIfExists: false,
+  });
+
+  const eventRowsMap = new Map<string, { row: EventInsertRow; seq: number; ts: number }>();
+  for (const event of payload.events) {
+    const eventHash = computeEventHash({
+      characterKey: payload.characterKey,
+      type: event.type,
+      ts: event.ts,
+      seq: event.seq,
+      level: event.level,
+      mapId: event.mapId,
+      instanceId: event.instanceId,
+      x: event.x,
+      y: event.y,
+      payload: event.payload,
+    });
+
+    if (!eventRowsMap.has(eventHash)) {
+      eventRowsMap.set(eventHash, {
+        seq: event.seq,
+        ts: event.ts,
+        row: {
+          characterId: character.id,
+          eventHash,
+          eventType: event.type,
+          occurredAt: new Date(event.ts * 1000),
+          level: event.level,
+          playedSeconds: event.played ?? null,
+          moneyCopper: event.money ?? null,
+          mapId: event.mapId ?? null,
+          coordX: event.x !== undefined ? event.x.toFixed(2) : null,
+          coordY: event.y !== undefined ? event.y.toFixed(2) : null,
+          zoneName: event.zone ?? null,
+          subzoneName: event.subzone ?? null,
+          instanceId: event.instanceId ?? null,
+          instanceName: event.instanceName ?? null,
+          screenshotRequestedAt:
+            event.screenshotRequestedAt !== undefined
+              ? new Date(event.screenshotRequestedAt * 1000)
+              : null,
+          payload: event.payload ?? {},
+        },
+      });
+    }
+  }
+
+  const eventEntries = Array.from(eventRowsMap.values());
+  const eventRows = eventEntries.map((entry) => entry.row);
+  const { insertedHashes } = await store.insertJourneyEvents(eventRows);
+
+  const submittedHashes = eventRows.map((row) => row.eventHash);
+  const eventRefs = await store.findEventRefsByHash(character.id, submittedHashes);
+
+  const snapshotRowsMap = new Map<string, SnapshotInsertRow>();
+  for (const snapshot of payload.snapshots) {
+    const snapshotHash = computeSnapshotHash({
+      characterKey: payload.characterKey,
+      reason: snapshot.reason,
+      ts: snapshot.ts,
+      seq: snapshot.seq,
+      level: snapshot.level,
+      mapId: snapshot.mapId,
+      zone: snapshot.zone,
+      equipment: snapshot.equipment,
+      talents: snapshot.talents,
+    });
+
+    if (!snapshotRowsMap.has(snapshotHash)) {
+      snapshotRowsMap.set(snapshotHash, {
+        characterId: character.id,
+        snapshotHash,
+        source: "addon",
+        reason: snapshot.reason,
+        capturedAt: new Date(snapshot.ts * 1000),
+        level: snapshot.level,
+        playedSeconds: snapshot.played ?? null,
+        moneyCopper: snapshot.money ?? null,
+        mapId: snapshot.mapId ?? null,
+        coordX: snapshot.x !== undefined ? snapshot.x.toFixed(2) : null,
+        coordY: snapshot.y !== undefined ? snapshot.y.toFixed(2) : null,
+        zoneName: snapshot.zone ?? null,
+        instanceId: snapshot.instanceId ?? null,
+        instanceName: snapshot.instanceName ?? null,
+        equipment: snapshot.equipment ?? {},
+        talents: snapshot.talents ?? {},
+      });
+    }
+  }
+
+  const snapshotRows = Array.from(snapshotRowsMap.values());
+  const { insertedCount: snapshotsInserted } = await store.insertCharacterSnapshots(snapshotRows);
+
+  let hcTransitionedToFallen = false;
+  if (character.isHardcore) {
+    const deathEntries = eventEntries
+      .filter((entry) => entry.row.eventType === "DEATH")
+      .sort((a, b) => a.ts - b.ts || a.seq - b.seq);
+
+    const earliestDeath = deathEntries[0];
+    if (earliestDeath) {
+      const matchingRef = eventRefs.find(
+        (ref) => ref.eventHash === earliestDeath.row.eventHash,
+      );
+      const rawKiller = earliestDeath.row.payload?.killerName;
+      const killerName =
+        typeof rawKiller === "string" && rawKiller.trim().length > 0
+          ? rawKiller.trim()
+          : "Unknown";
+
+      const wasAlive = character.hcStatus !== "fallen";
+      character = await store.markCharacterFallen(character.id, {
+        fallenAt: earliestDeath.row.occurredAt,
+        fallenEventId: matchingRef?.eventId ?? null,
+        fallenLevel: earliestDeath.row.level,
+        fallenZone:
+          earliestDeath.row.zoneName ?? earliestDeath.row.instanceName ?? "Unknown",
+        fallenKiller: killerName,
+      });
+      hcTransitionedToFallen = wasAlive && character.hcStatus === "fallen";
+    }
+  }
+
+  if (hydrateItems) {
+    const itemIds = collectReferencedItemIds(payload);
+    if (itemIds.length > 0) {
+      await hydrateItems(payload.meta.region, itemIds.slice(0, 25)).catch(() => undefined);
+    }
+  }
+
+  const eventsInserted = insertedHashes.length;
+  const eventsSkipped = Math.max(0, payload.events.length - eventsInserted);
+  const snapshotsSkipped = Math.max(0, payload.snapshots.length - snapshotsInserted);
+
+  const run = await store.insertSyncRun({
+    userId,
+    source: payload.source,
+    status: "success",
+    eventsInserted,
+    eventsSkipped,
+    snapshotsInserted,
+    snapshotsSkipped,
+    screenshotsUploaded: 0,
+    warnings: [],
+  });
+
+  return {
+    status: "success",
+    preservedCloudData: false,
+    syncRunId: run.id,
+    character,
+    eventsInserted,
+    eventsSkipped,
+    snapshotsInserted,
+    snapshotsSkipped,
+    warnings: [],
+    eventRefs,
+    hcTransitionedToFallen,
+  };
+}

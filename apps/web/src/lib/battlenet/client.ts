@@ -2,7 +2,9 @@ import type { Region } from "@hearth-and-trail/shared";
 
 export type { Region };
 
+const BNET_AUTHORIZE_URL = "https://oauth.battle.net/authorize";
 const BNET_TOKEN_URL = "https://oauth.battle.net/token";
+const BNET_USERINFO_URL = "https://oauth.battle.net/userinfo";
 const TOKEN_EXPIRY_BUFFER_MS = 60_000;
 const DEFAULT_LOCALE = "en_US";
 
@@ -124,6 +126,43 @@ export interface BattleNetUserWowProfile {
   [key: string]: unknown;
 }
 
+export interface BattleNetCharacterSpecializations {
+  [key: string]: unknown;
+}
+
+export interface BattleNetCharacterProfessions {
+  [key: string]: unknown;
+}
+
+export interface BattleNetCharacterReputations {
+  [key: string]: unknown;
+}
+
+export interface BattleNetCharacterAchievements {
+  [key: string]: unknown;
+}
+
+export interface BattleNetAuthorizeUrlParams {
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  scope?: string;
+}
+
+export interface BattleNetAuthorizationTokenResult {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  scope?: string;
+}
+
+export interface BattleNetUserInfo {
+  id?: number;
+  sub?: string;
+  battletag?: string;
+  [key: string]: unknown;
+}
+
 export type CharacterProfileResult =
   | { ok: true; data: BattleNetCharacterProfile }
   | { ok: false; status: 404; reason: "not_found_or_under_level_10" };
@@ -149,6 +188,7 @@ interface OAuthTokenResponse {
   access_token?: string;
   expires_in?: number;
   token_type?: string;
+  scope?: string;
 }
 
 export class BattleNetForeverClient {
@@ -304,6 +344,22 @@ export class BattleNetForeverClient {
     return data ?? {};
   }
 
+  async getRuleset(
+    region: Region,
+    rulesetId: number,
+  ): Promise<BattleNetRulesetRef | null> {
+    const result = await this.requestJson<BattleNetRulesetRef>(
+      region,
+      `/data/wow/ruleset/${rulesetId}`,
+      {
+        namespace: `dynamic-forever-${region}`,
+        locale: DEFAULT_LOCALE,
+      },
+      { allow404: true },
+    );
+    return result.data;
+  }
+
   async getCharacterProfile(
     region: Region,
     slug: string,
@@ -409,6 +465,156 @@ export class BattleNetForeverClient {
     );
     return data ?? {};
   }
+
+  private async getCharacterSubresource<T extends Record<string, unknown>>(
+    region: Region,
+    slug: string,
+    subresource: string,
+  ): Promise<T | null> {
+    const encodedSlug = encodeURIComponent(slug.toLowerCase());
+    const result = await this.requestJson<T>(
+      region,
+      `/profile/wow/character/${encodedSlug}/${subresource}`,
+      {
+        namespace: `profile-forever-${region}`,
+        locale: DEFAULT_LOCALE,
+      },
+      { allow404: true },
+    );
+    return result.data;
+  }
+
+  async getCharacterSpecializations(
+    region: Region,
+    slug: string,
+  ): Promise<BattleNetCharacterSpecializations | null> {
+    return this.getCharacterSubresource<BattleNetCharacterSpecializations>(
+      region,
+      slug,
+      "specializations",
+    );
+  }
+
+  async getCharacterProfessions(
+    region: Region,
+    slug: string,
+  ): Promise<BattleNetCharacterProfessions | null> {
+    return this.getCharacterSubresource<BattleNetCharacterProfessions>(
+      region,
+      slug,
+      "professions",
+    );
+  }
+
+  async getCharacterReputations(
+    region: Region,
+    slug: string,
+  ): Promise<BattleNetCharacterReputations | null> {
+    return this.getCharacterSubresource<BattleNetCharacterReputations>(
+      region,
+      slug,
+      "reputations",
+    );
+  }
+
+  async getCharacterAchievements(
+    region: Region,
+    slug: string,
+  ): Promise<BattleNetCharacterAchievements | null> {
+    return this.getCharacterSubresource<BattleNetCharacterAchievements>(
+      region,
+      slug,
+      "achievements",
+    );
+  }
+
+  async exchangeAuthorizationCode({
+    code,
+    redirectUri,
+  }: {
+    code: string;
+    redirectUri: string;
+  }): Promise<BattleNetAuthorizationTokenResult> {
+    const basicCredentials = Buffer.from(
+      `${this.clientId}:${this.clientSecret}`,
+      "utf8",
+    ).toString("base64");
+
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+    });
+
+    const response = await this.fetchImpl(BNET_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicCredentials}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    });
+
+    if (!response.ok) {
+      throw new BattleNetApiError(
+        response.status,
+        BNET_TOKEN_URL,
+        `Battle.net authorization code exchange failed with HTTP ${response.status}`,
+      );
+    }
+
+    const payload = (await response.json()) as OAuthTokenResponse;
+    if (!payload.access_token) {
+      throw new BattleNetApiError(
+        response.status,
+        BNET_TOKEN_URL,
+        "Battle.net authorization code response did not contain access_token",
+      );
+    }
+
+    return {
+      accessToken: payload.access_token,
+      tokenType: payload.token_type ?? "bearer",
+      expiresIn:
+        typeof payload.expires_in === "number" ? payload.expires_in : 3600,
+      ...(payload.scope !== undefined ? { scope: payload.scope } : {}),
+    };
+  }
+
+  async getUserInfo(userAccessToken: string): Promise<BattleNetUserInfo> {
+    const response = await this.fetchImpl(BNET_USERINFO_URL, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      throw new BattleNetApiError(
+        response.status,
+        BNET_USERINFO_URL,
+        `Battle.net userinfo request failed with HTTP ${response.status}`,
+      );
+    }
+
+    return (await response.json()) as BattleNetUserInfo;
+  }
+}
+
+export function buildBattleNetAuthorizeUrl({
+  clientId,
+  redirectUri,
+  state,
+  scope = "wow.profile openid",
+}: BattleNetAuthorizeUrlParams): string {
+  const url = new URL(BNET_AUTHORIZE_URL);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("client_id", clientId);
+  url.searchParams.set("redirect_uri", redirectUri);
+  url.searchParams.set("scope", scope);
+  url.searchParams.set("state", state);
+  return url.toString();
 }
 
 export function createBattleNetClient(

@@ -17,6 +17,10 @@
     "./canonical": {
       "types": "./src/hash/canonical.ts",
       "default": "./src/hash/canonical.ts"
+    },
+    "./screenshots": {
+      "types": "./src/screenshots/correlate.ts",
+      "default": "./src/screenshots/correlate.ts"
     }
   },
   "scripts": {
