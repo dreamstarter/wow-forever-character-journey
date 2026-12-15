@@ -10,11 +10,6 @@ local gearTimer = nil
 local lastZoneKey = nil
 local lastZoneEventUptime = 0
 local turnedInQuests = {}
-local lastAttacker = nil
-
-local pendingAutoTimePlayed = false
-local autoTimePlayedExpiresAt = 0
-local chatTimePlayedHooked = false
 
 local function CancelTimer(timer)
   if timer and type(timer.Cancel) == "function" then
@@ -23,35 +18,14 @@ local function CancelTimer(timer)
   return nil
 end
 
-local function InstallTimePlayedSuppressionHook()
-  if chatTimePlayedHooked then
-    return
-  end
-  if type(ChatFrame_DisplayTimePlayed) == "function" then
-    local originalDisplay = ChatFrame_DisplayTimePlayed
-    ChatFrame_DisplayTimePlayed = function(...)
-      if pendingAutoTimePlayed and HT.GetUptime() <= autoTimePlayedExpiresAt then
-        pendingAutoTimePlayed = false
-        return
-      end
-      return originalDisplay(...)
-    end
-    chatTimePlayedHooked = true
-  end
-end
-
---- Requests `/played` silently when `suppressAutoPlayedChat` is enabled.
-function HT.RequestTimePlayedSilent()
-  local settings = HT.GetSettings()
-  if settings.suppressAutoPlayedChat ~= false then
-    InstallTimePlayedSuppressionHook()
-    pendingAutoTimePlayed = true
-    autoTimePlayedExpiresAt = HT.GetUptime() + 5
-  end
+--- Requests `/played` safely without hooking or modifying Blizzard `ChatFrame` globals.
+function HT.RequestTimePlayed()
   if type(RequestTimePlayed) == "function" then
     HT.SafeCall(RequestTimePlayed)
   end
 end
+
+HT.RequestTimePlayedSilent = HT.RequestTimePlayed
 
 --- Flushes accumulated copper changes into a `MONEY_DELTA` event.
 function HT.FlushPendingMoney()
@@ -85,51 +59,6 @@ function HT.TriggerManualScreenshot(note)
   })
 end
 
-local function OnCombatLogEventUnfiltered()
-  if type(CombatLogGetCurrentEventInfo) ~= "function" then
-    return
-  end
-
-  local ok, _, subevent, _, _, sourceName, _, _, destGUID, _, _, _, arg12, arg13 =
-    HT.SafeCall(CombatLogGetCurrentEventInfo)
-  if not ok then
-    return
-  end
-
-  local safeSub = HT.SafeString(subevent, nil)
-  local safeDest = HT.SafeString(destGUID, nil)
-  if not safeSub or not safeDest then
-    return
-  end
-
-  local guidOk, rawPlayerGuid = HT.SafeCall(UnitGUID, "player")
-  local playerGuid = guidOk and HT.SafeString(rawPlayerGuid, nil) or nil
-  if not playerGuid or safeDest ~= playerGuid then
-    return
-  end
-
-  if string.sub(safeSub, -7) ~= "_DAMAGE" then
-    return
-  end
-
-  local killer = HT.SafeString(sourceName, nil)
-  local spellName = nil
-
-  if safeSub == "ENVIRONMENTAL_DAMAGE" then
-    killer = HT.SafeString(arg12, "Environment")
-  elseif safeSub ~= "SWING_DAMAGE" then
-    spellName = HT.SafeString(arg13, nil)
-  end
-
-  if killer then
-    lastAttacker = {
-      name = killer,
-      spellName = spellName,
-      uptime = HT.GetUptime(),
-    }
-  end
-end
-
 local function OnPlayerLogin()
   local entry = HT.GetCharacterEntry()
 
@@ -160,7 +89,6 @@ local function OnPlayerLogin()
 end
 
 local function OnTimePlayedMsg(totalTimePlayed, levelTimePlayed)
-  pendingAutoTimePlayed = false
   local _ = levelTimePlayed
 
   local total = HT.SafeNumber(totalTimePlayed, nil)
@@ -245,19 +173,21 @@ local function OnPlayerDead()
   local entry = HT.GetCharacterEntry()
   local isHardcore = entry.meta.isHardcore == true
   local now = HT.GetTimestamp()
-  local nowUptime = HT.GetUptime()
 
   local killerName = "Unknown"
-  local killerSpell = nil
-
-  if lastAttacker and (nowUptime - HT.SafeNumber(lastAttacker.uptime, 0)) <= 15 then
-    local safeKiller = HT.SafeString(lastAttacker.name, nil)
-    if safeKiller then
-      killerName = safeKiller
-      killerSpell = HT.SafeString(lastAttacker.spellName, nil)
+  if type(UnitExists) == "function" and type(UnitCanAttack) == "function" and type(UnitName) == "function" then
+    local existsOk, hasTarget = HT.SafeCall(UnitExists, "target")
+    if existsOk and not HT.IsSecretValue(hasTarget) and hasTarget then
+      local attackOk, canAttack = HT.SafeCall(UnitCanAttack, "player", "target")
+      if attackOk and not HT.IsSecretValue(canAttack) and canAttack then
+        local nameOk, targetName = HT.SafeCall(UnitName, "target")
+        local safeTargetName = nameOk and HT.SafeString(targetName, nil) or nil
+        if safeTargetName then
+          killerName = safeTargetName
+        end
+      end
     end
   end
-  lastAttacker = nil
 
   local settings = HT.GetSettings()
   local screenshotRequestedAt = nil
@@ -270,9 +200,6 @@ local function OnPlayerDead()
     killerName = killerName,
     isHardcore = isHardcore,
   }
-  if killerSpell then
-    payload.killerSpell = killerSpell
-  end
 
   local deathEvent = HT.AppendEvent("DEATH", payload, {
     ts = now,
@@ -395,7 +322,6 @@ local function OnPlayerLogout()
 end
 
 local eventHandlers = {
-  COMBAT_LOG_EVENT_UNFILTERED = OnCombatLogEventUnfiltered,
   PLAYER_LOGIN = OnPlayerLogin,
   TIME_PLAYED_MSG = OnTimePlayedMsg,
   PLAYER_LEVEL_UP = OnPlayerLevelUp,
