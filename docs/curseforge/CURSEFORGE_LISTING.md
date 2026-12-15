@@ -107,18 +107,16 @@ Visit **[hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app)** to 
 ## 5. Step-by-Step CurseForge Portal & CI Setup
 
 ### Initial Submission
+
 1. Sign in at `https://authors.curseforge.com/` and click **Start a Project** → **World of Warcraft** → **Addons**.
 2. Paste the fields and description above, upload [`icon-512.png`](./icon-512.png), and set License to **MIT License**.
 3. Upload **`dist/HearthAndTrail.zip`** (built by `pnpm addon:package`, containing **only** `.toc`, `.lua`, and `LICENSE`).
 4. Under **Game Versions**, select **WoW: Forever (`1.60.1`)**.
 5. Paste the `v0.3.0` section from [`CHANGELOG.md`](../../CHANGELOG.md) as the file changelog and submit for moderation review.
 
-### Enable One-Click Auto-Publishing After Approval
-Once CurseForge approves the project and assigns a numeric **Project ID** in the sidebar:
-1. Uncomment and set your Project ID in [`addon/HearthAndTrail/HearthAndTrail.toc`](../../addon/HearthAndTrail/HearthAndTrail.toc):
-   `## X-Curse-Project-ID: <your-numeric-id>`
-2. Generate a CurseForge API Token in your CurseForge Account Settings → API Tokens.
-3. Add the following in your GitHub repository **Settings → Secrets and variables → Actions**:
-   - **Secret:** `CF_API_KEY` = your CurseForge API token
-   - **Variable:** `CURSEFORGE_PROJECT_ID` = your numeric CurseForge Project ID
+### Enable One-Click Auto-Publishing (Approved Project ID: `1877080`)
+The project has been approved on CurseForge with numeric **Project ID `1877080`**:
+1. [`addon/HearthAndTrail/HearthAndTrail.toc`](../../addon/HearthAndTrail/HearthAndTrail.toc) is wired with `## X-Curse-Project-ID: 1877080`.
+2. GitHub repository variable `CURSEFORGE_PROJECT_ID` is configured as `1877080`.
+3. Generate a CurseForge API Token in your CurseForge Account Settings → API Tokens and add it as GitHub repository secret **`CF_API_KEY`** (via `gh secret set CF_API_KEY` or **Settings → Secrets and variables → Actions**).
 4. Any future `git tag v0.x.y && git push origin v0.x.y` will automatically publish the addon zip to **CurseForge** (`.github/workflows/release-curseforge.yml`) alongside the standalone Windows Sync Watcher release on **GitHub Releases** (`.github/workflows/release-watcher.yml`).
