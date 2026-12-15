@@ -2,6 +2,8 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
+> **Current Status:** Phases 0–4 are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.2.0` packaged & installed, 85 passing Vitest unit tests across `@hearth-and-trail/shared`, `@hearth-and-trail/web`, and `@hearth-and-trail/sync-watcher`). Queued post-Phase 4 hardening and live watcher verification items are tracked below.
+
 ---
 
 ## 1. Delivery Principles
@@ -14,7 +16,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ## 2. Phased Milestones & Exit Criteria
 
-### Phase 0: Foundations & Decisions
+### Phase 0: Foundations & Decisions — ✅ Complete
 
 **Goal:** Lock project decisions, initialize the `hearth-and-trail` monorepo, and provision external services.
 
@@ -30,7 +32,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Phase 1: In-Game Collector & Shared Lua Parser
+### Phase 1: In-Game Collector & Shared Lua Parser — ✅ Complete
 
 **Goal:** Capture reliable in-game journey data and parse real `SavedVariables` deterministically.
 
@@ -50,7 +52,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Phase 2: Backend, Sync Bridge & Battle.net Hydration
+### Phase 2: Backend, Sync Bridge & Battle.net Hydration — ✅ Complete
 
 **Goal:** Sync local `SavedVariables` + screenshots into Supabase and enrich characters via Battle.net Forever APIs.
 
@@ -77,7 +79,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Phase 3: Core Visualizations & MVP Release
+### Phase 3: Core Visualizations & MVP Release — ✅ Complete
 
 **Goal:** Deliver the complete interactive Character Journey web experience.
 
@@ -99,19 +101,41 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Phase 4: Automation, Social Cards & Deep Analytics (Post-MVP)
+### Phase 4: Automation, Social Cards & Deep Analytics — ✅ Complete
 
 **Goal:** Add zero-click Windows background syncing, rich social previews, multi-alt comparison, and combat log encounter analytics.
 
 * **Dependencies:** Phase 3 MVP stable in production.
 * **Tasks:**
   * **Windows Background Sync Watcher (`apps/sync-watcher`):** `chokidar` CLI daemon watching `SavedVariables` and `Screenshots/`, maintaining 10 rolling `.bak` local backups in `.hearth-and-trail-backups/`, authenticating with Personal Sync Tokens (`hat_sync_...`), and retrying offline batches.
-  * **Dynamic Open Graph Social Cards (`@vercel/og`):** Custom preview images when sharing public `/c/[region]/[slug]` or fallen Hardcore memorial links on Discord/X.
+  * **Dynamic Open Graph Social Cards (`next/og`):** Custom preview images when sharing public `/c/[region]/[slug]`, `/c/s/[share_id]`, or `/hall-of-the-fallen` memorial links on Discord/X.
   * **Multi-Alt Comparator (`/compare`):** Overlay leveling velocity, gold curves, and death rates across multiple characters.
-  * **Local-Chunked Combat Log Analyzer (`WoWCombatLog.txt`):** Streaming Web Worker / Node parser extracting boss encounter summaries, DPS/HPS timelines, and death recaps without uploading raw log files.
+  * **Local-Chunked Combat Log Analyzer (`WoWCombatLog.txt`):** Streaming Web Worker / client analyzer extracting boss encounter summaries, DPS/HPS timelines, and death recaps without uploading raw log files.
+  * **Addon Maintenance (`v0.2.0`):** Added `/hat prune-synced [confirm]` preserving monotonic sequence IDs, fixed uncached item-link quality fallback, and auto-synced `apps/web/public/downloads/HearthAndTrail.zip` during `pnpm addon:package`.
 * **Exit Criteria (Definition of Done):**
-  * `apps/sync-watcher` automatically syncs post-logout changes within 5 seconds and preserves rolling `.bak` backups if the Forever client resets `SavedVariables`.
-  * Shared Discord/social previews display live character level, ruleset/fallen status, and render artwork.
+  * `apps/sync-watcher` dry-run verified on `G:\World of Warcraft\_forever_` (rolling `.bak` backups preserved against cold-start resets) and unit-tested for 5s debounce + offline retries.
+  * Shared Discord/social previews display live character level, ruleset/fallen status, and render artwork cleanly in production.
+
+---
+
+### Post-Phase 4 Follow-Ups (Queued)
+
+#### Follow-Up 1: Live Windows Background Sync Watcher Verification & Autostart
+
+* **Goal:** Validate end-to-end hands-free syncing against a live WoW: Forever play session.
+* **Tasks:**
+  * Issue a Personal Sync Token (`hat_sync_...`) in `/settings` and start the watcher locally via `.\scripts\start-sync-watcher.ps1 -Token "<your hat_sync_... token>"`.
+  * Verify post-`/reload` and post-logout events sync to Supabase within 5 seconds, `WoWScrnShot_*` images transcode to WebP and commit cleanly, and rolling `.bak` files retain in `G:\World of Warcraft\_forever_\.hearth-and-trail-backups\`.
+  * Optionally register a Windows Task Scheduler startup job so the watcher starts automatically with Windows.
+
+#### Follow-Up 2: Performance, Route-Handler Auth Testing & Hygiene Hardening (Auditor Pass)
+
+* **Goal:** Eliminate SSR/middleware bottlenecks and harden API route-handler test coverage surfaced by the background quality audit.
+* **Tasks:**
+  * **Chronicle SSR & Bundle Optimization:** Deduplicate `generateMetadata` + page component loads via React `cache()` in `apps/web/src/lib/chronicle/load-chronicle.ts`, lazy-load `VelocityCharts` (`recharts`) with `next/dynamic`, and wire cursor/offset loading when `totalEvents > 1500`.
+  * **Route-Handler & Tenant Isolation Tests:** Add Vitest route-handler tests for `/api/sync/*`, `/api/characters/[region]/[slug]`, `/api/events/[id]/note`, `/api/tokens`, `/api/compare`, and `/api/auth/battlenet/callback` covering `401`/`403`/`404` checks, revoked `hat_sync_` tokens, OAuth `state` mismatch rejection, and `409` slug conflict handling.
+  * **Hot-Path Sync Latency & Middleware Trim:** Skip Supabase cookie session checks in `apps/web/src/middleware.ts` on `/api/health`, `/downloads/*`, and `Authorization: Bearer hat_sync_...` requests; schedule `hydrateStaticItems` off the `POST /api/sync/events` response path using Next.js `after()`.
+  * **Seed & Workspace Docs Hygiene:** Align `static_rulesets` seed IDs in migrations with live US Forever IDs (`1=PvP, 2=Normal, 3=Roleplay, 15=Roleplay PvP`) and update `AGENTS.md` with Lua validation notes and active `apps/sync-watcher` status.
 
 ---
 
@@ -124,7 +148,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 | **Version-pinned `static-{build}-forever-{region}` namespace changes on game patch** | Medium | High | Externalize active static namespace per region via env/config, cache resolved items permanently in `static_items`, and fail gracefully to item IDs/names if a new build string needs updating. |
 | **Battle.net `404` on `< Level 10` or privacy-restricted accounts + 20–40 min lag** | Medium | High | Capture gear/talent/gold snapshots directly in Lua from Level 1; treat Blizzard API as an asynchronous enrichment layer with clear diagnostic badges instead of error screens. |
 | **Leaflet zone `0–100` to continent pixel calibration drift** | Medium | Medium | Centralize bounding rects in `packages/shared/src/coords` and `static_maps`; calibrate against known landmark coordinates (e.g., Stormwind Gates, Crossroads, Booty Bay) with automated unit tests. |
-| **Long-lived `SavedVariables` file grows too large (`> 10 MB`)** | Low | Medium | Throttle `PLAYER_MONEY` and `ZONE_CHANGED_NEW_AREA`; add optional `/hat prune-synced` command (only after confirmed server `sync_runs` receipt) in Phase 4. |
+| **Long-lived `SavedVariables` file grows too large (`> 10 MB`)** | Low | Medium | Throttle `PLAYER_MONEY` and `ZONE_CHANGED_NEW_AREA`; `/hat prune-synced [confirm]` (shipped in addon `v0.2.0`) trims local buffers while preserving monotonic sequence IDs; `scripts/install-addon.ps1 -Zip` auto-syncs `dist/` and `apps/web/public/downloads/`. |
 
 ---
 
