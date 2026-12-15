@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -79,9 +80,89 @@ function normalizeEquipmentRecord(raw: Record<string, unknown>): Record<string, 
   return result;
 }
 
+const resolveChronicleCharacterCached = cache(
+  async (
+    kind: ChronicleLookup["kind"],
+    regionOrEmpty: string,
+    slugOrShareId: string,
+    viewerUserId: string | null,
+  ): Promise<{ character: ChronicleCharacterDto; isOwner: boolean } | null> => {
+    const db = getDb();
+
+    if (kind === "canonical") {
+      const region = regionOrEmpty.toLowerCase();
+      const slug = slugOrShareId.toLowerCase();
+
+      if (viewerUserId) {
+        const [owned] = await db
+          .select()
+          .from(schema.characters)
+          .where(
+            and(
+              eq(schema.characters.userId, viewerUserId),
+              eq(schema.characters.region, region),
+              eq(schema.characters.slug, slug),
+            ),
+          )
+          .limit(1);
+
+        if (owned) {
+          return { character: serializeCharacter(owned), isOwner: true };
+        }
+      }
+
+      const [publicCanonical] = await db
+        .select()
+        .from(schema.characters)
+        .where(
+          and(
+            eq(schema.characters.region, region),
+            eq(schema.characters.slug, slug),
+            eq(schema.characters.isPublic, true),
+            eq(schema.characters.bnetVerifiedOwner, true),
+          ),
+        )
+        .limit(1);
+
+      if (!publicCanonical) {
+        return null;
+      }
+
+      const access = canViewCanonicalChronicle(publicCanonical, viewerUserId);
+      if (!access.allowed) {
+        return null;
+      }
+
+      return { character: serializeCharacter(publicCanonical), isOwner: access.isOwner };
+    }
+
+    if (!UUID_SCHEMA.safeParse(slugOrShareId).success) {
+      return null;
+    }
+
+    const [byShare] = await db
+      .select()
+      .from(schema.characters)
+      .where(eq(schema.characters.shareId, slugOrShareId))
+      .limit(1);
+
+    if (!byShare) {
+      return null;
+    }
+
+    const access = canViewShareChronicle(byShare, viewerUserId);
+    if (!access.allowed) {
+      return null;
+    }
+
+    return { character: serializeCharacter(byShare), isOwner: access.isOwner };
+  },
+);
+
 /**
  * Resolves a character for canonical `/c/[region]/[slug]` or share `/c/s/[share_id]` routes
  * while strictly enforcing owner and public visibility invariants.
+ * Deduplicated per SSR request via primitive-keyed React `cache()`.
  */
 export async function resolveChronicleCharacter({
   lookup,
@@ -90,75 +171,15 @@ export async function resolveChronicleCharacter({
   lookup: ChronicleLookup;
   viewerUserId: string | null;
 }): Promise<{ character: ChronicleCharacterDto; isOwner: boolean } | null> {
-  const db = getDb();
-
   if (lookup.kind === "canonical") {
-    const region = lookup.region.toLowerCase();
-    const slug = lookup.slug.toLowerCase();
-
-    if (viewerUserId) {
-      const [owned] = await db
-        .select()
-        .from(schema.characters)
-        .where(
-          and(
-            eq(schema.characters.userId, viewerUserId),
-            eq(schema.characters.region, region),
-            eq(schema.characters.slug, slug),
-          ),
-        )
-        .limit(1);
-
-      if (owned) {
-        return { character: serializeCharacter(owned), isOwner: true };
-      }
-    }
-
-    const [publicCanonical] = await db
-      .select()
-      .from(schema.characters)
-      .where(
-        and(
-          eq(schema.characters.region, region),
-          eq(schema.characters.slug, slug),
-          eq(schema.characters.isPublic, true),
-          eq(schema.characters.bnetVerifiedOwner, true),
-        ),
-      )
-      .limit(1);
-
-    if (!publicCanonical) {
-      return null;
-    }
-
-    const access = canViewCanonicalChronicle(publicCanonical, viewerUserId);
-    if (!access.allowed) {
-      return null;
-    }
-
-    return { character: serializeCharacter(publicCanonical), isOwner: access.isOwner };
+    return resolveChronicleCharacterCached(
+      "canonical",
+      lookup.region.toLowerCase(),
+      lookup.slug.toLowerCase(),
+      viewerUserId,
+    );
   }
-
-  if (!UUID_SCHEMA.safeParse(lookup.shareId).success) {
-    return null;
-  }
-
-  const [byShare] = await db
-    .select()
-    .from(schema.characters)
-    .where(eq(schema.characters.shareId, lookup.shareId))
-    .limit(1);
-
-  if (!byShare) {
-    return null;
-  }
-
-  const access = canViewShareChronicle(byShare, viewerUserId);
-  if (!access.allowed) {
-    return null;
-  }
-
-  return { character: serializeCharacter(byShare), isOwner: access.isOwner };
+  return resolveChronicleCharacterCached("share", "", lookup.shareId, viewerUserId);
 }
 
 /**
@@ -322,8 +343,72 @@ export async function loadChronicleSnapshotsData(
   return { snapshots, staticItems };
 }
 
+const loadFullChronicleWorkspaceCached = cache(
+  async (
+    kind: ChronicleLookup["kind"],
+    regionOrEmpty: string,
+    slugOrShareId: string,
+    viewerUserId: string | null,
+  ): Promise<ChronicleWorkspacePayload | null> => {
+    const resolved = await resolveChronicleCharacterCached(
+      kind,
+      regionOrEmpty,
+      slugOrShareId,
+      viewerUserId,
+    );
+    if (!resolved) {
+      return null;
+    }
+
+    const timeline = await loadChronicleTimelineData(resolved.character.id, { limit: 1500 });
+
+    const lootItemIds: number[] = [];
+    for (const ev of timeline.events) {
+      if (ev.eventType === "LOOT") {
+        const rawId = ev.payload?.itemId;
+        if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {
+          lootItemIds.push(rawId);
+        }
+      }
+    }
+
+    const snapshotData = await loadChronicleSnapshotsData(resolved.character.id, lootItemIds);
+    const analytics = buildChronicleAnalytics(
+      timeline.events.map((ev) => ({
+        eventType: ev.eventType,
+        occurredAt: ev.occurredAt,
+        level: ev.level,
+        playedSeconds: ev.playedSeconds,
+        moneyCopper: ev.moneyCopper,
+        zoneName: ev.zoneName,
+      })),
+      snapshotData.snapshots.map((snap) => ({
+        capturedAt: snap.capturedAt,
+        level: snap.level,
+        playedSeconds: snap.playedSeconds,
+        moneyCopper: snap.moneyCopper,
+        zoneName: snap.zoneName,
+      })),
+    );
+
+    return {
+      character: resolved.character,
+      isOwner: resolved.isOwner,
+      canonicalAllowed: resolved.character.isPublic && resolved.character.bnetVerifiedOwner,
+      sharePath: getChronicleSharePath(resolved.character),
+      events: timeline.events,
+      totalEvents: timeline.totalEvents,
+      screenshots: timeline.screenshots,
+      snapshots: snapshotData.snapshots,
+      staticItems: snapshotData.staticItems,
+      analytics,
+    };
+  },
+);
+
 /**
  * Loads the complete Chronicle Workspace payload for SSR pages (`/c/[region]/[slug]` & `/c/s/[share_id]`).
+ * Deduplicated per SSR request via primitive-keyed React `cache()`.
  */
 export async function loadFullChronicleWorkspace({
   lookup,
@@ -332,54 +417,15 @@ export async function loadFullChronicleWorkspace({
   lookup: ChronicleLookup;
   viewerUserId: string | null;
 }): Promise<ChronicleWorkspacePayload | null> {
-  const resolved = await resolveChronicleCharacter({ lookup, viewerUserId });
-  if (!resolved) {
-    return null;
+  if (lookup.kind === "canonical") {
+    return loadFullChronicleWorkspaceCached(
+      "canonical",
+      lookup.region.toLowerCase(),
+      lookup.slug.toLowerCase(),
+      viewerUserId,
+    );
   }
-
-  const timeline = await loadChronicleTimelineData(resolved.character.id, { limit: 1500 });
-
-  const lootItemIds: number[] = [];
-  for (const ev of timeline.events) {
-    if (ev.eventType === "LOOT") {
-      const rawId = ev.payload?.itemId;
-      if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {
-        lootItemIds.push(rawId);
-      }
-    }
-  }
-
-  const snapshotData = await loadChronicleSnapshotsData(resolved.character.id, lootItemIds);
-  const analytics = buildChronicleAnalytics(
-    timeline.events.map((ev) => ({
-      eventType: ev.eventType,
-      occurredAt: ev.occurredAt,
-      level: ev.level,
-      playedSeconds: ev.playedSeconds,
-      moneyCopper: ev.moneyCopper,
-      zoneName: ev.zoneName,
-    })),
-    snapshotData.snapshots.map((snap) => ({
-      capturedAt: snap.capturedAt,
-      level: snap.level,
-      playedSeconds: snap.playedSeconds,
-      moneyCopper: snap.moneyCopper,
-      zoneName: snap.zoneName,
-    })),
-  );
-
-  return {
-    character: resolved.character,
-    isOwner: resolved.isOwner,
-    canonicalAllowed: resolved.character.isPublic && resolved.character.bnetVerifiedOwner,
-    sharePath: getChronicleSharePath(resolved.character),
-    events: timeline.events,
-    totalEvents: timeline.totalEvents,
-    screenshots: timeline.screenshots,
-    snapshots: snapshotData.snapshots,
-    staticItems: snapshotData.staticItems,
-    analytics,
-  };
+  return loadFullChronicleWorkspaceCached("share", "", lookup.shareId, viewerUserId);
 }
 
 async function enrichRosterRows(rows: DbCharacterRow[]): Promise<RosterCharacterSummary[]> {

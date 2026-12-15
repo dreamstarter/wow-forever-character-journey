@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { BarChart3, Columns2, Map as MapIcon, Shield } from "lucide-react";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
+  ChronicleScreenshotDto,
   ChronicleWorkspacePayload,
 } from "@/lib/chronicle/types";
 import { AzerothMapWrapper } from "./azeroth-map-wrapper";
@@ -14,7 +16,18 @@ import { PaperDoll } from "./paper-doll";
 import { ScreenshotLightbox } from "./screenshot-lightbox";
 import { StoryFeed } from "./story-feed";
 import { TimeMachineDock, type ScrubMode } from "./time-machine-dock";
-import { VelocityCharts } from "./velocity-charts";
+
+const VelocityCharts = dynamic(
+  () => import("./velocity-charts").then((mod) => mod.VelocityCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-72 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-secondary)]">
+        Loading leveling &amp; gold analytics...
+      </div>
+    ),
+  },
+);
 
 type WorkspaceTab = "split" | "map" | "analytics" | "gear";
 
@@ -27,6 +40,11 @@ export function ChronicleWorkspaceClient({
 }: ChronicleWorkspaceClientProps) {
   const [character, setCharacter] = useState<ChronicleCharacterDto>(initialData.character);
   const [events, setEvents] = useState<ChronicleEventDto[]>(initialData.events);
+  const [screenshots, setScreenshots] = useState<ChronicleScreenshotDto[]>(
+    initialData.screenshots,
+  );
+  const [totalEvents, setTotalEvents] = useState<number>(initialData.totalEvents);
+  const [loadingMoreEvents, setLoadingMoreEvents] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("split");
 
   const snapshots = initialData.snapshots;
@@ -64,8 +82,59 @@ export function ChronicleWorkspaceClient({
 
   const deathScreenshot = useMemo(() => {
     if (!deathEvent) return null;
-    return initialData.screenshots.find((s) => s.eventId === deathEvent.id) ?? null;
-  }, [deathEvent, initialData.screenshots]);
+    return screenshots.find((s) => s.eventId === deathEvent.id) ?? null;
+  }, [deathEvent, screenshots]);
+
+  const handleLoadMoreEvents = useCallback(async () => {
+    if (loadingMoreEvents || events.length >= totalEvents) return;
+    setLoadingMoreEvents(true);
+    try {
+      const shareQuery = !initialData.canonicalAllowed
+        ? `&shareId=${encodeURIComponent(character.shareId)}`
+        : "";
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(character.region)}/${encodeURIComponent(
+          character.slug,
+        )}/timeline?limit=1500&offset=${events.length}${shareQuery}`,
+      );
+      if (!res.ok) return;
+      const body = (await res.json()) as {
+        events?: ChronicleEventDto[];
+        totalEvents?: number;
+        screenshots?: ChronicleScreenshotDto[];
+      };
+      const nextEvents = body.events;
+      if (nextEvents && nextEvents.length > 0) {
+        setEvents((prev) => {
+          const seen = new Set(prev.map((e) => e.id));
+          const merged = [...prev];
+          for (const ev of nextEvents) {
+            if (!seen.has(ev.id)) {
+              seen.add(ev.id);
+              merged.push(ev);
+            }
+          }
+          return merged;
+        });
+      }
+      if (typeof body.totalEvents === "number") {
+        setTotalEvents(body.totalEvents);
+      }
+      if (body.screenshots && body.screenshots.length > 0) {
+        setScreenshots(body.screenshots);
+      }
+    } finally {
+      setLoadingMoreEvents(false);
+    }
+  }, [
+    loadingMoreEvents,
+    events.length,
+    totalEvents,
+    initialData.canonicalAllowed,
+    character.shareId,
+    character.region,
+    character.slug,
+  ]);
 
   // Playback timer
   useEffect(() => {
@@ -243,7 +312,7 @@ export function ChronicleWorkspaceClient({
             <div className="lg:col-span-7">
               <AzerothMapWrapper
                 events={events}
-                screenshots={initialData.screenshots}
+                screenshots={screenshots}
                 snapshots={snapshots}
                 staticItems={initialData.staticItems}
                 activeSnapshot={activeSnapshot}
@@ -259,11 +328,15 @@ export function ChronicleWorkspaceClient({
             <div className="lg:col-span-5">
               <StoryFeed
                 events={events}
-                screenshots={initialData.screenshots}
+                screenshots={screenshots}
                 staticItems={initialData.staticItems}
                 isOwner={initialData.isOwner}
                 activeTimestampMs={activeTimestampMs}
                 selectedEventId={selectedEventId}
+                totalEvents={totalEvents}
+                hasMoreEvents={events.length < totalEvents}
+                loadingMoreEvents={loadingMoreEvents}
+                onLoadMoreEvents={handleLoadMoreEvents}
                 onSelectEvent={handleSelectEvent}
                 onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
                 onEventNoteSaved={(eventId, note) =>
@@ -279,7 +352,7 @@ export function ChronicleWorkspaceClient({
         {activeTab === "map" && (
           <AzerothMapWrapper
             events={events}
-            screenshots={initialData.screenshots}
+            screenshots={screenshots}
             snapshots={snapshots}
             staticItems={initialData.staticItems}
             activeSnapshot={activeSnapshot}
@@ -324,7 +397,7 @@ export function ChronicleWorkspaceClient({
       <ScreenshotLightbox
         characterName={`${character.firstName} ${character.surname}`}
         characterFallbackLevel={character.currentLevel}
-        screenshots={initialData.screenshots}
+        screenshots={screenshots}
         events={events}
         snapshots={snapshots}
         staticItems={initialData.staticItems}

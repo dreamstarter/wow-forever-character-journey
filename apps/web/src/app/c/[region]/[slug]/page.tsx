@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { ChronicleWorkspaceClient } from "@/components/chronicle/chronicle-workspace-client";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
-import { loadFullChronicleWorkspace } from "@/lib/chronicle/load-chronicle";
+import {
+  loadFullChronicleWorkspace,
+  resolveChronicleCharacter,
+} from "@/lib/chronicle/load-chronicle";
 import { formatClassName } from "@/lib/format/wow";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +23,7 @@ export async function generateMetadata({
   }
 
   const user = await getOptionalSessionUser().catch(() => null);
-  const workspace = await loadFullChronicleWorkspace({
+  const resolved = await resolveChronicleCharacter({
     lookup: {
       kind: "canonical",
       region: regionParsed.data,
@@ -29,11 +32,11 @@ export async function generateMetadata({
     viewerUserId: user?.userId ?? null,
   });
 
-  if (!workspace) {
+  if (!resolved) {
     return { title: "Chronicle Not Found — Hearth and Trail" };
   }
 
-  const c = workspace.character;
+  const c = resolved.character;
   const fallenTag = c.isHardcore && c.hcStatus === "fallen" ? " [Fallen Hardcore]" : "";
   const title = `${c.firstName} ${c.surname} (Lv ${c.currentLevel} ${formatClassName(c.classFile)})${fallenTag} — Hearth and Trail`;
   const description = `Chronicle of ${c.firstName} ${c.surname} (${c.region.toUpperCase()} • ${c.rulesetSlug}) on World of Warcraft: Forever.`;

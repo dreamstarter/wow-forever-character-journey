@@ -53,6 +53,10 @@ interface StoryFeedProps {
   isOwner: boolean;
   activeTimestampMs: number | null;
   selectedEventId: string | null;
+  totalEvents?: number;
+  hasMoreEvents?: boolean;
+  loadingMoreEvents?: boolean;
+  onLoadMoreEvents?: () => void;
   onSelectEvent: (eventId: string) => void;
   onOpenScreenshot: (screenshotId: string) => void;
   onEventNoteSaved: (eventId: string, note: string | null) => void;
@@ -65,6 +69,10 @@ export function StoryFeed({
   isOwner,
   activeTimestampMs,
   selectedEventId,
+  totalEvents,
+  hasMoreEvents = false,
+  loadingMoreEvents = false,
+  onLoadMoreEvents,
   onSelectEvent,
   onOpenScreenshot,
   onEventNoteSaved,
@@ -484,6 +492,21 @@ export function StoryFeed({
               </div>
             );
           })
+        )}
+
+        {hasMoreEvents && onLoadMoreEvents && (
+          <div className="pt-2 text-center">
+            <button
+              type="button"
+              onClick={onLoadMoreEvents}
+              disabled={loadingMoreEvents}
+              className="w-full rounded-lg border border-[var(--border-brass)]/60 bg-[var(--bg-canvas)] px-4 py-2 text-xs font-medium text-[var(--accent-gold)] transition hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+            >
+              {loadingMoreEvents
+                ? "Loading more timeline events..."
+                : `Load Older Events (showing ${events.length} of ${totalEvents ?? events.length})`}
+            </button>
+          </div>
         )}
       </div>
     </section>

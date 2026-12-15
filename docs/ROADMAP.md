@@ -2,7 +2,7 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4 are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.2.0` packaged & installed, 85 passing Vitest unit tests across `@hearth-and-trail/shared`, `@hearth-and-trail/web`, and `@hearth-and-trail/sync-watcher`). Queued post-Phase 4 hardening and live watcher verification items are tracked below.
+> **Current Status:** Phases 0–4 and Post-Phase 4 Follow-Ups 1–2 are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.2.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
 
 ---
 
@@ -118,9 +118,9 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
 
 ---
 
-### Post-Phase 4 Follow-Ups (Queued)
+### Post-Phase 4 Follow-Ups — ✅ Complete
 
-#### Follow-Up 1: Standalone Windows Background Sync Watcher, Setup Wizard & GitHub Release
+#### Follow-Up 1: Standalone Windows Background Sync Watcher, Setup Wizard & GitHub Release — ✅ Complete
 
 * **Goal:** Allow any player (no developer tooling, Git, or Node.js required) to run zero-click background syncing across custom WoW: Forever install paths and custom backup folders via a standalone GitHub Releases download.
 * **Tasks:**
@@ -129,7 +129,7 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * Package standalone `HearthAndTrail-SyncWatcher.exe` (Node SEA) + bundled `HearthAndTrail` addon + `Configure-Watcher.bat` / `Install-Addon.bat` into `HearthAndTrail-SyncWatcher-win64.zip` via `scripts/build-watcher-release.ps1` and `.github/workflows/release-watcher.yml`, published on GitHub Releases and linked directly in `/settings` and `/sync`.
   * Validate a live Windows session using the packaged standalone executable against a custom WoW: Forever installation.
 
-#### Follow-Up 2: Performance, Route-Handler Auth Testing & Hygiene Hardening (Auditor Pass)
+#### Follow-Up 2: Performance, Route-Handler Auth Testing & Hygiene Hardening (Auditor Pass) — ✅ Complete
 
 * **Goal:** Eliminate SSR/middleware bottlenecks and harden API route-handler test coverage surfaced by the background quality audit.
 * **Tasks:**

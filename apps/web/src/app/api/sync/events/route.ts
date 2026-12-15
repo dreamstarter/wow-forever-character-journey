@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { requireSyncAuth, UnauthorizedError } from "@/lib/auth/resolve-request-user";
 import { hydrateStaticItems } from "@/lib/battlenet/hydration";
@@ -27,7 +27,15 @@ export async function POST(request: Request) {
       store,
       userId: user.userId,
       payload: parsed.data,
-      hydrateItems: (region, itemIds) => hydrateStaticItems(region, itemIds),
+      hydrateItems: async (region, itemIds) => {
+        try {
+          after(() => {
+            void hydrateStaticItems(region, itemIds).catch(() => undefined);
+          });
+        } catch {
+          void hydrateStaticItems(region, itemIds).catch(() => undefined);
+        }
+      },
     });
 
     return NextResponse.json(result);
