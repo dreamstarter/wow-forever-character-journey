@@ -108,10 +108,10 @@ describe("class, race, ruleset, quality, and paper-doll helpers", () => {
     ).toBe("/c/s/share-uuid-1");
   });
 
-  it("builds Wowhead Classic item and achievement URLs", () => {
-    expect(getWowheadItemUrl(19019)).toBe("https://www.wowhead.com/classic/item=19019");
+  it("builds Wowhead Forever item and achievement URLs", () => {
+    expect(getWowheadItemUrl(19019)).toBe("https://www.wowhead.com/forever/item=19019");
     expect(getWowheadAchievementUrl(773)).toBe(
-      "https://www.wowhead.com/classic/achievement=773",
+      "https://www.wowhead.com/forever/achievement=773",
     );
   });
 });

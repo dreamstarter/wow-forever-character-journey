@@ -1,6 +1,6 @@
 {
   "name": "@hearth-and-trail/shared",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -33,6 +33,10 @@
     "./compat": {
       "types": "./src/compat.ts",
       "default": "./src/compat.ts"
+    },
+    "./vault": {
+      "types": "./src/schemas/sync.ts",
+      "default": "./src/schemas/sync.ts"
     }
   },
   "scripts": {

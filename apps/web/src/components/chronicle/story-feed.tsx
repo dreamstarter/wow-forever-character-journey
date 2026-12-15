@@ -220,7 +220,7 @@ export function StoryFeed({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                title={`View ${itemName} on Wowhead Classic`}
+                title={`View ${itemName} on Wowhead Forever`}
                 className="group/item relative inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold transition hover:border-[var(--border-brass)]"
                 style={{ color: qualityMeta.color }}
               >

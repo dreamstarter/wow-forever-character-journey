@@ -232,3 +232,176 @@ export const staticRulesets = pgTable("static_rulesets", {
   name: text("name").notNull(),
   isHardcore: boolean("is_hardcore").default(false).notNull(),
 });
+
+// ============================================================================
+// Account Vault (v0.7.0) — Strictly Owner-Only Tables (zero anon access)
+// ============================================================================
+
+export const characterInventorySnapshots = pgTable(
+  "character_inventory_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    snapshotHash: text("snapshot_hash").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+    bagsTotalSlots: integer("bags_total_slots").default(0).notNull(),
+    bagsUsedSlots: integer("bags_used_slots").default(0).notNull(),
+    bankTotalSlots: integer("bank_total_slots").default(0).notNull(),
+    bankUsedSlots: integer("bank_used_slots").default(0).notNull(),
+    bankCapturedAt: timestamp("bank_captured_at", { withTimezone: true }),
+    containers: jsonb("containers").$type<Array<Record<string, unknown>>>().default([]).notNull(),
+    items: jsonb("items").$type<Array<Record<string, unknown>>>().default([]).notNull(),
+    collections: jsonb("collections").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_inventory_snapshots_char_hash_uidx").on(
+      table.characterId,
+      table.snapshotHash,
+    ),
+    index("character_inventory_snapshots_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.capturedAt,
+    ),
+  ],
+);
+
+export const characterCurrencies = pgTable(
+  "character_currencies",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    currencyId: integer("currency_id").notNull(),
+    name: text("name").notNull(),
+    quantity: integer("quantity").default(0).notNull(),
+    maxQuantity: integer("max_quantity"),
+    iconFileId: integer("icon_file_id"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_currencies_char_curr_time_uidx").on(
+      table.characterId,
+      table.currencyId,
+      table.capturedAt,
+    ),
+    index("character_currencies_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.capturedAt,
+    ),
+    index("character_currencies_user_curr_time_idx").on(
+      table.userId,
+      table.currencyId,
+      table.capturedAt,
+    ),
+  ],
+);
+
+export const characterLockouts = pgTable(
+  "character_lockouts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    instanceName: text("instance_name").notNull(),
+    instanceId: integer("instance_id"),
+    difficultyName: text("difficulty_name").default("Normal").notNull(),
+    lockoutId: integer("lockout_id"),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+    locked: boolean("locked").default(true).notNull(),
+    extended: boolean("extended").default(false).notNull(),
+    encounterProgress: integer("encounter_progress"),
+    totalEncounters: integer("total_encounters"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_lockouts_char_inst_diff_reset_uidx").on(
+      table.characterId,
+      table.instanceName,
+      table.difficultyName,
+      table.resetAt,
+    ),
+    index("character_lockouts_user_reset_idx").on(table.userId, table.resetAt),
+    index("character_lockouts_char_reset_idx").on(table.characterId, table.resetAt),
+  ],
+);
+
+export const characterAccountProfessions = pgTable(
+  "character_account_professions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    professionName: text("profession_name").notNull(),
+    category: text("category").notNull(),
+    skillPoints: integer("skill_points").default(0).notNull(),
+    maxSkillPoints: integer("max_skill_points").default(0).notNull(),
+    tierName: text("tier_name"),
+    source: text("source").default("addon").notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_account_professions_char_prof_time_uidx").on(
+      table.characterId,
+      table.professionName,
+      table.capturedAt,
+    ),
+    index("character_account_professions_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.capturedAt,
+    ),
+  ],
+);
+
+export const characterReputations = pgTable(
+  "character_reputations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    factionKey: text("faction_key").notNull(),
+    factionId: integer("faction_id"),
+    factionName: text("faction_name").notNull(),
+    standingId: integer("standing_id").default(4).notNull(),
+    standingName: text("standing_name").default("Neutral").notNull(),
+    currentValue: integer("current_value").default(0).notNull(),
+    maxValue: integer("max_value").default(0).notNull(),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_reputations_char_faction_time_uidx").on(
+      table.characterId,
+      table.factionKey,
+      table.capturedAt,
+    ),
+    index("character_reputations_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.capturedAt,
+    ),
+  ],
+);

@@ -1,4 +1,10 @@
-import type { EquipmentSlot, TalentSummary } from "../schemas/sync";
+import type {
+  EquipmentSlot,
+  TalentSummary,
+  VaultCollections,
+  VaultContainer,
+  VaultItem,
+} from "../schemas/sync";
 import type { EventType, SnapshotReason } from "../types/domain";
 
 export interface EventHashInput {
@@ -24,6 +30,18 @@ export interface SnapshotHashInput {
   zone?: string | null;
   equipment?: Record<string, EquipmentSlot> | null;
   talents?: TalentSummary | null;
+}
+
+export interface VaultSnapshotHashInput {
+  characterKey: string;
+  bagsTotalSlots: number;
+  bagsUsedSlots: number;
+  bankTotalSlots: number;
+  bankUsedSlots: number;
+  bankCapturedAt?: number | null;
+  containers: VaultContainer[];
+  items: VaultItem[];
+  collections?: VaultCollections | null;
 }
 
 /**
@@ -105,5 +123,36 @@ export function buildCanonicalSnapshotInput(input: SnapshotHashInput): string {
     input.zone ?? "",
     canonicalStringify(input.equipment ?? {}),
     canonicalStringify(input.talents ?? null),
+  ].join("|");
+}
+
+/**
+ * Builds the canonical pipe-delimited string for deduplicating owner-only
+ * `character_inventory_snapshots` (intentionally excluding `capturedAt` so
+ * re-syncing unchanged bags/bank does not insert duplicate inventory rows).
+ */
+export function buildCanonicalVaultSnapshotInput(input: VaultSnapshotHashInput): string {
+  const sortedContainers = [...input.containers].sort((a, b) => {
+    if (a.scope !== b.scope) return a.scope.localeCompare(b.scope);
+    return a.bagId - b.bagId;
+  });
+  const sortedItems = [...input.items].sort((a, b) => {
+    if (a.container !== b.container) return a.container.localeCompare(b.container);
+    if (a.bagId !== b.bagId) return a.bagId - b.bagId;
+    if (a.slotId !== b.slotId) return a.slotId - b.slotId;
+    return a.itemId - b.itemId;
+  });
+
+  return [
+    "vault_inventory",
+    input.characterKey,
+    input.bagsTotalSlots,
+    input.bagsUsedSlots,
+    input.bankTotalSlots,
+    input.bankUsedSlots,
+    input.bankCapturedAt ?? 0,
+    canonicalStringify(sortedContainers),
+    canonicalStringify(sortedItems),
+    canonicalStringify(input.collections ?? {}),
   ].join("|");
 }

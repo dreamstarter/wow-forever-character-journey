@@ -2,6 +2,20 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.7.0] - 2026-12-15 (Account-Data Hub / Owner-Only Account Vault)
+
+### HearthAndTrail Addon (`v0.4.0` — Interface `16001`)
+- **Account Vault Scanner ([Vault.lua](addon/HearthAndTrail/Vault.lua)):** Safely scans equipped bags (`C_Container`), bank tabs (strictly while bank frame is open, caching `HT.lastKnownBank` so non-bank sessions never wipe bank inventory), currencies (`C_CurrencyInfo`), primary/secondary professions, faction reputations, dungeon/raid lockouts (`GetNumSavedInstances`), and feature-detected mount/pet counts wrapped in `HT.SafeCall` + `HT.IsSecretValue`.
+- **Event Hooks & `/hat vault`:** Added `BANKFRAME_OPENED`, `PLAYERBANKSLOTS_CHANGED`, `BANKFRAME_CLOSED`, login/logout vault capture, `/hat vault` manual scan command, and compact `Vault:` telemetry inside `/hat status`.
+
+### Windows Sync Watcher (`v0.4.0`)
+- **Private Vault Upload & Offline Retry Queue:** Automatically extracts `v0.4.0` `AccountVaultBatch` payloads ([sync-client.ts](apps/sync-watcher/src/sync-client.ts)) and uploads them to `POST /api/sync/vault` with offline queue fallback (`kind: "vault"` in [queue.ts](apps/sync-watcher/src/queue.ts)).
+
+### Web Companion & Database (`v0.7.0` — Migration `0005_account_vault_owner_only`)
+- **Strictly Owner-Only Vault Tables & RLS:** Added `character_inventory_snapshots`, `character_currencies`, `character_lockouts`, `character_account_professions`, and `character_reputations` with `TO authenticated` owner-only RLS policies (`(select auth.uid())`), zero `anon` access, and full coverage in `pnpm test:rls`.
+- **Account Vault UI (`/vault`) & API (`/api/vault`, `/api/sync/vault`):** Added authenticated-only TopNav link and 5-tab Account Vault workspace (Alt Summary, Cross-Alt Item Search with Wowhead links, Duplicate Items & Shared Gear Finder, Bag & Bank Capacity Gap Alerts, and Currency/Profession Timelines & Reputations with Armory fallback).
+- **Wowhead Forever Links:** Updated item and achievement links across Paper-Doll, Story Feed, Character Sheet, and Account Vault from `wowhead.com/classic` to `wowhead.com/forever`.
+
 ## [0.6.0] - 2026-12-15 (Adoption, Guided Setup & Sync Trust)
 
 ### HearthAndTrail Addon (`v0.3.1`)

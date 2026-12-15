@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { HashedSyncBatch } from "@hearth-and-trail/shared";
+import type { AccountVaultBatch, HashedSyncBatch } from "@hearth-and-trail/shared";
 
 export interface EmptyFileNoticePayload {
   accountName: string;
@@ -9,8 +9,9 @@ export interface EmptyFileNoticePayload {
 
 export interface QueuedSyncItem {
   id: string;
-  kind?: "batch" | "empty_file";
+  kind?: "batch" | "empty_file" | "vault";
   batch?: HashedSyncBatch;
+  vaultBatch?: AccountVaultBatch;
   emptyFileNotice?: EmptyFileNoticePayload;
   attempts: number;
   nextAttemptAt: number;
@@ -62,6 +63,9 @@ export class OfflineSyncQueue {
                 Array.isArray(candidate.emptyFileNotice.warnings),
             );
           }
+          if (candidate.kind === "vault") {
+            return Boolean(candidate.vaultBatch);
+          }
           return Boolean(candidate.batch);
         });
       }
@@ -82,7 +86,7 @@ export class OfflineSyncQueue {
 
   private async upsertQueuedItem(
     id: string,
-    payload: Pick<QueuedSyncItem, "kind" | "batch" | "emptyFileNotice">,
+    payload: Pick<QueuedSyncItem, "kind" | "batch" | "vaultBatch" | "emptyFileNotice">,
     errorMessage: string,
     nowMs = Date.now(),
   ): Promise<QueuedSyncItem> {
@@ -92,6 +96,7 @@ export class OfflineSyncQueue {
     if (existing) {
       existing.kind = payload.kind;
       existing.batch = payload.batch;
+      existing.vaultBatch = payload.vaultBatch;
       existing.emptyFileNotice = payload.emptyFileNotice;
       existing.attempts += 1;
       existing.lastError = errorMessage;
@@ -116,6 +121,15 @@ export class OfflineSyncQueue {
   async enqueue(batch: HashedSyncBatch, errorMessage: string, nowMs = Date.now()): Promise<QueuedSyncItem> {
     const id = `${batch.characterKey}:${batch.events[0]?.eventHash ?? batch.snapshots[0]?.snapshotHash ?? nowMs}`;
     return this.upsertQueuedItem(id, { kind: "batch", batch }, errorMessage, nowMs);
+  }
+
+  async enqueueVaultBatch(
+    vaultBatch: AccountVaultBatch,
+    errorMessage: string,
+    nowMs = Date.now(),
+  ): Promise<QueuedSyncItem> {
+    const id = `vault:${vaultBatch.characterKey}`;
+    return this.upsertQueuedItem(id, { kind: "vault", vaultBatch }, errorMessage, nowMs);
   }
 
   async enqueueEmptyFileNotice(

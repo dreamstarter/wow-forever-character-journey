@@ -3,9 +3,11 @@ import path from "node:path";
 import {
   buildHashedSyncBatches,
   correlateScreenshotsToEvents,
+  extractAccountVaultBatches,
   isWowScreenshotFilename,
   parseHearthAndTrailLua,
   PLATFORM_COMPAT,
+  type AccountVaultBatch,
   type HashedSyncBatch,
 } from "@hearth-and-trail/shared";
 import {
@@ -56,6 +58,7 @@ export interface ProcessLuaResult {
   eventsInserted: number;
   eventsSkipped: number;
   snapshotsInserted: number;
+  vaultBatchesSynced: number;
   screenshotsUploaded: number;
   queuedCount: number;
   warnings: string[];
@@ -276,6 +279,19 @@ export class HearthTrailSyncClient {
     this.log = options.log ?? ((msg) => console.log(msg));
   }
 
+  async sendVaultBatch(vaultBatch: AccountVaultBatch): Promise<void> {
+    if (!this.config.token) {
+      throw new SyncHttpError(401, "Missing Personal Sync Token (--token or HAT_SYNC_TOKEN).");
+    }
+
+    await postJson<{ status: string }>(
+      this.fetchImpl,
+      `${this.config.apiUrl}/api/sync/vault`,
+      this.config.token,
+      vaultBatch,
+    );
+  }
+
   /**
    * Sends a single `HashedSyncBatch` and correlates/uploads matching screenshots.
    */
@@ -420,6 +436,10 @@ export class HearthTrailSyncClient {
           );
           await this.queue.markSucceeded(item.id);
           succeeded += 1;
+        } else if (item.kind === "vault" && item.vaultBatch) {
+          await this.sendVaultBatch(item.vaultBatch);
+          await this.queue.markSucceeded(item.id);
+          succeeded += 1;
         } else if (item.batch) {
           await this.sendBatchAndScreenshots(item.batch);
           await this.queue.markSucceeded(item.id);
@@ -431,7 +451,9 @@ export class HearthTrailSyncClient {
         const label =
           item.kind === "empty_file"
             ? `empty-file warning (${item.emptyFileNotice?.accountName ?? "unknown"})`
-            : `batch ${item.batch?.characterKey ?? item.id}`;
+            : item.kind === "vault"
+              ? `vault batch ${item.vaultBatch?.characterKey ?? item.id}`
+              : `batch ${item.batch?.characterKey ?? item.id}`;
         if (err instanceof SyncHttpError && !err.retryable) {
           this.log(
             `[sync-watcher] Dropping non-retryable ${label} (HTTP ${err.statusCode}): ${err.message}`,
@@ -514,6 +536,7 @@ export class HearthTrailSyncClient {
         eventsInserted: 0,
         eventsSkipped: 0,
         snapshotsInserted: 0,
+        vaultBatchesSynced: 0,
         screenshotsUploaded: 0,
         queuedCount: queuedEmptyNoticeCount,
         warnings,
@@ -521,6 +544,7 @@ export class HearthTrailSyncClient {
     }
 
     const batches = buildHashedSyncBatches(parsed.db, "node_watcher");
+    const vaultBatches = extractAccountVaultBatches(parsed.db, "node_watcher");
     if (this.config.dryRun) {
       return {
         accountName,
@@ -530,6 +554,7 @@ export class HearthTrailSyncClient {
         eventsInserted: 0,
         eventsSkipped: 0,
         snapshotsInserted: 0,
+        vaultBatchesSynced: vaultBatches.length,
         screenshotsUploaded: 0,
         queuedCount: 0,
         warnings,
@@ -543,6 +568,7 @@ export class HearthTrailSyncClient {
     let eventsInserted = 0;
     let eventsSkipped = 0;
     let snapshotsInserted = 0;
+    let vaultBatchesSynced = 0;
     let screenshotsUploaded = 0;
     let queuedCount = 0;
 
@@ -567,6 +593,22 @@ export class HearthTrailSyncClient {
       }
     }
 
+    for (const vaultBatch of vaultBatches) {
+      try {
+        await this.sendVaultBatch(vaultBatch);
+        vaultBatchesSynced += 1;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!(err instanceof SyncHttpError) || err.retryable) {
+          await this.queue.enqueueVaultBatch(vaultBatch, msg);
+          queuedCount += 1;
+          warnings.push(`Queued offline vault batch for ${vaultBatch.characterKey}: ${msg}`);
+        } else {
+          throw err;
+        }
+      }
+    }
+
     return {
       accountName,
       backup,
@@ -575,6 +617,7 @@ export class HearthTrailSyncClient {
       eventsInserted,
       eventsSkipped,
       snapshotsInserted,
+      vaultBatchesSynced,
       screenshotsUploaded,
       queuedCount,
       warnings,

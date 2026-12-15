@@ -92,6 +92,92 @@ export const LastPlayedSyncSchema = z.object({
   uptimeAtSample: z.number().nonnegative(),
 });
 
+// ============================================================================
+// Account Vault Schemas (v0.7.0 — Owner-Only Telemetry)
+// ============================================================================
+
+export const VaultContainerSchema = z.object({
+  scope: z.enum(["bags", "bank"]),
+  bagId: z.number().int(),
+  name: z.string().min(1),
+  totalSlots: z.number().int().nonnegative(),
+  usedSlots: z.number().int().nonnegative(),
+  bagItemId: z.number().int().positive().optional(),
+});
+
+export const VaultItemSchema = z.object({
+  container: z.enum(["bags", "bank"]),
+  bagId: z.number().int(),
+  slotId: z.number().int().positive(),
+  itemId: z.number().int().positive(),
+  count: z.number().int().positive().default(1),
+  name: z.string().min(1).optional(),
+  quality: z.union([z.string().min(1), z.number().int().min(0).max(7)]).optional(),
+  itemLevel: z.number().int().positive().optional(),
+  isBound: z.boolean().optional(),
+});
+
+export const VaultCurrencySchema = z.object({
+  currencyId: z.number().int().positive(),
+  name: z.string().min(1),
+  quantity: z.number().int().nonnegative(),
+  maxQuantity: z.number().int().nonnegative().optional(),
+  iconFileId: z.number().int().positive().optional(),
+});
+
+export const VaultProfessionSchema = z.object({
+  name: z.string().min(1),
+  category: z.enum(["primary", "secondary"]),
+  skillPoints: z.number().int().nonnegative(),
+  maxSkillPoints: z.number().int().nonnegative(),
+  tierName: z.string().min(1).optional(),
+});
+
+export const VaultReputationSchema = z.object({
+  factionId: z.number().int().positive().optional(),
+  factionKey: z.string().min(1).optional(),
+  name: z.string().min(1),
+  standingId: z.number().int().min(1).max(8),
+  standingName: z.string().min(1),
+  currentValue: z.number().int(),
+  maxValue: z.number().int().nonnegative(),
+});
+
+export const VaultLockoutSchema = z.object({
+  instanceName: z.string().min(1),
+  instanceId: z.number().int().nonnegative().optional(),
+  difficultyName: z.string().min(1).default("Normal"),
+  lockoutId: z.number().int().nonnegative().optional(),
+  resetAt: z.number().int().positive(),
+  locked: z.boolean().default(true),
+  extended: z.boolean().default(false),
+  encounterProgress: z.number().int().nonnegative().optional(),
+  totalEncounters: z.number().int().nonnegative().optional(),
+});
+
+export const VaultCollectionsSchema = z.object({
+  mountsCount: z.number().int().nonnegative().optional(),
+  petsCount: z.number().int().nonnegative().optional(),
+});
+
+export const CharacterVaultSnapshotSchema = z.object({
+  schemaVersion: z.number().int().positive().default(1),
+  capturedAt: z.number().int().nonnegative(),
+  reason: z.string().min(1).optional(),
+  bagsTotalSlots: z.number().int().nonnegative().default(0),
+  bagsUsedSlots: z.number().int().nonnegative().default(0),
+  bankTotalSlots: z.number().int().nonnegative().default(0),
+  bankUsedSlots: z.number().int().nonnegative().default(0),
+  bankCapturedAt: z.number().int().nonnegative().optional(),
+  containers: z.array(VaultContainerSchema).default([]),
+  items: z.array(VaultItemSchema).default([]),
+  currencies: z.array(VaultCurrencySchema).default([]),
+  professions: z.array(VaultProfessionSchema).default([]),
+  reputations: z.array(VaultReputationSchema).default([]),
+  lockouts: z.array(VaultLockoutSchema).default([]),
+  collections: VaultCollectionsSchema.optional(),
+});
+
 export const CharacterMetaSchema = z.object({
   region: RegionSchema,
   firstName: z.string().min(1),
@@ -116,6 +202,7 @@ export const CharacterEntrySchema = z.object({
   meta: CharacterMetaSchema,
   events: z.array(JourneyEventInputSchema).default([]),
   snapshots: z.array(CharacterSnapshotInputSchema).default([]),
+  vault: CharacterVaultSnapshotSchema.optional(),
   nextEventSeq: z.number().int().nonnegative().optional(),
   nextSnapshotSeq: z.number().int().nonnegative().optional(),
 });
@@ -133,6 +220,13 @@ export const SyncBatchSchema = z.object({
   meta: CharacterMetaSchema,
   events: z.array(JourneyEventInputSchema).max(500),
   snapshots: z.array(CharacterSnapshotInputSchema).max(200),
+});
+
+export const AccountVaultBatchSchema = z.object({
+  source: z.enum(["browser_fsa", "drag_drop", "node_watcher"]),
+  characterKey: z.string().min(1),
+  meta: CharacterMetaSchema,
+  vault: CharacterVaultSnapshotSchema,
 });
 
 export const HashedJourneyEventSchema = JourneyEventInputSchema.extend({
@@ -153,5 +247,14 @@ export type CharacterMeta = z.infer<typeof CharacterMetaSchema>;
 export type CharacterEntry = z.infer<typeof CharacterEntrySchema>;
 export type HearthAndTrailDb = z.infer<typeof HearthAndTrailDbSchema>;
 export type SyncBatch = z.infer<typeof SyncBatchSchema>;
+export type VaultContainer = z.infer<typeof VaultContainerSchema>;
+export type VaultItem = z.infer<typeof VaultItemSchema>;
+export type VaultCurrency = z.infer<typeof VaultCurrencySchema>;
+export type VaultProfession = z.infer<typeof VaultProfessionSchema>;
+export type VaultReputation = z.infer<typeof VaultReputationSchema>;
+export type VaultLockout = z.infer<typeof VaultLockoutSchema>;
+export type VaultCollections = z.infer<typeof VaultCollectionsSchema>;
+export type CharacterVaultSnapshot = z.infer<typeof CharacterVaultSnapshotSchema>;
+export type AccountVaultBatch = z.infer<typeof AccountVaultBatchSchema>;
 export type HashedJourneyEvent = z.infer<typeof HashedJourneyEventSchema>;
 export type HashedCharacterSnapshot = z.infer<typeof HashedCharacterSnapshotSchema>;

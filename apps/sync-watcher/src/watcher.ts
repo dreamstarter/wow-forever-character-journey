@@ -29,8 +29,9 @@ function logLuaResult(res: ProcessLuaResult): void {
     ? `backup saved (${res.backup.retainedCount} kept${res.backup.prunedCount > 0 ? `, ${res.backup.prunedCount} pruned` : ""})`
     : `backup ${res.backup.skippedReason ?? "skipped"} (${res.backup.retainedCount} kept)`;
 
+  const vaultTag = res.vaultBatchesSynced > 0 ? `, +${res.vaultBatchesSynced} vault` : "";
   console.log(
-    `[sync-watcher] [${res.accountName}] ${res.charactersParsed} char(s), ${res.batchesAttempted} batch(es): +${res.eventsInserted} events (${res.eventsSkipped} dup), +${res.snapshotsInserted} snaps, +${res.screenshotsUploaded} shots | ${backupTag}`,
+    `[sync-watcher] [${res.accountName}] ${res.charactersParsed} char(s), ${res.batchesAttempted} batch(es): +${res.eventsInserted} events (${res.eventsSkipped} dup), +${res.snapshotsInserted} snaps${vaultTag}, +${res.screenshotsUploaded} shots | ${backupTag}`,
   );
 
   for (const warn of res.warnings) {

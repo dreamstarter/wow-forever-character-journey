@@ -83,4 +83,34 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
       }
     }
   });
+
+  it("enforces strict owner-only policies on 0005 Account Vault tables with zero anon or is_public access", () => {
+    const migrations = loadCombinedMigrations();
+    const vaultMigration = migrations.find(
+      (m) => m.filename === "0005_account_vault_owner_only.sql",
+    );
+    expect(vaultMigration).toBeDefined();
+    const sql = vaultMigration!.sql;
+
+    const requiredVaultTables = [
+      "character_inventory_snapshots",
+      "character_currencies",
+      "character_lockouts",
+      "character_account_professions",
+      "character_reputations",
+    ];
+
+    for (const table of requiredVaultTables) {
+      expect(
+        new RegExp(`ALTER\\s+TABLE\\s+public\\.${table}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, "i").test(
+          sql,
+        ),
+        `Expected public.${table} to enable RLS`,
+      ).toBe(true);
+    }
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    expect(/\bTO\s+anon\b/i.test(sqlNoComments)).toBe(false);
+    expect(/\bis_public\b/i.test(sqlNoComments)).toBe(false);
+  });
 });

@@ -7,8 +7,10 @@ local lastMoney = nil
 local pendingMoneyDelta = 0
 local moneyTimer = nil
 local gearTimer = nil
+local bankTimer = nil
 local lastZoneKey = nil
 local lastZoneEventUptime = 0
+local lastVaultRefreshUptime = 0
 local turnedInQuests = {}
 
 local function CancelTimer(timer)
@@ -93,6 +95,19 @@ local function OnPlayerLogin()
   end
 
   HT.RequestTimePlayedSilent()
+  if type(RequestRaidInfo) == "function" then
+    HT.SafeCall(RequestRaidInfo)
+  end
+
+  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+    C_Timer.After(3, function()
+      if type(HT.CaptureVaultSnapshot) == "function" then
+        HT.SafeCall(HT.CaptureVaultSnapshot, "LOGIN")
+      end
+    end)
+  elseif type(HT.CaptureVaultSnapshot) == "function" then
+    HT.SafeCall(HT.CaptureVaultSnapshot, "LOGIN")
+  end
 end
 
 local function OnTimePlayedMsg(totalTimePlayed, levelTimePlayed)
@@ -174,6 +189,14 @@ local function OnZoneChangedNewArea()
   end
 
   HT.AppendEvent("ZONE_CHANGE", payload)
+
+  if type(HT.CaptureVaultSnapshot) == "function" and (nowUptime - lastVaultRefreshUptime) >= 60 then
+    lastVaultRefreshUptime = nowUptime
+    if loc.instanceId == nil and type(RequestRaidInfo) == "function" then
+      HT.SafeCall(RequestRaidInfo)
+    end
+    HT.SafeCall(HT.CaptureVaultSnapshot, "ZONE_CHANGE")
+  end
 end
 
 local function OnPlayerDead()
@@ -332,8 +355,42 @@ local function OnPlayerEquipmentChanged(equipmentSlot, hasCurrent)
   end
 end
 
+local function OnBankFrameOpened()
+  HT.bankOpen = true
+  bankTimer = CancelTimer(bankTimer)
+  if type(HT.CaptureVaultSnapshot) == "function" then
+    HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_OPEN")
+  end
+end
+
+local function OnPlayerBankSlotsChanged()
+  if HT.bankOpen ~= true then
+    return
+  end
+  bankTimer = CancelTimer(bankTimer)
+  if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
+    bankTimer = C_Timer.NewTimer(2, function()
+      bankTimer = nil
+      if HT.bankOpen == true and type(HT.CaptureVaultSnapshot) == "function" then
+        HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_UPDATE")
+      end
+    end)
+  elseif type(HT.CaptureVaultSnapshot) == "function" then
+    HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_UPDATE")
+  end
+end
+
+local function OnBankFrameClosed()
+  bankTimer = CancelTimer(bankTimer)
+  if type(HT.CaptureVaultSnapshot) == "function" then
+    HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_CLOSE")
+  end
+  HT.bankOpen = false
+end
+
 local function OnPlayerLogout()
   gearTimer = CancelTimer(gearTimer)
+  bankTimer = CancelTimer(bankTimer)
   HT.FlushPendingMoney()
 
   local entry = HT.GetCharacterEntry()
@@ -355,6 +412,9 @@ local function OnPlayerLogout()
     money = logoutMoney,
   })
   HT.CaptureSnapshot("LOGOUT", { money = logoutMoney })
+  if type(HT.CaptureVaultSnapshot) == "function" then
+    HT.SafeCall(HT.CaptureVaultSnapshot, "LOGOUT")
+  end
 end
 
 local eventHandlers = {
@@ -367,6 +427,9 @@ local eventHandlers = {
   CHAT_MSG_LOOT = OnChatMsgLoot,
   PLAYER_MONEY = OnPlayerMoney,
   PLAYER_EQUIPMENT_CHANGED = OnPlayerEquipmentChanged,
+  BANKFRAME_OPENED = OnBankFrameOpened,
+  PLAYERBANKSLOTS_CHANGED = OnPlayerBankSlotsChanged,
+  BANKFRAME_CLOSED = OnBankFrameClosed,
   PLAYER_LOGOUT = OnPlayerLogout,
 }
 

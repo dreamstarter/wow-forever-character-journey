@@ -423,4 +423,116 @@ describe("sync-watcher HearthTrailSyncClient", () => {
       emptyFile: true,
     });
   });
+
+  it("uploads v0.4.0 Account Vault batches and queues/flushes them on 503 outage", async () => {
+    const { wowDir, luaPath } = await makeWowDir();
+    const v4Lua = `HearthAndTrailDB = {
+  ["schemaVersion"] = 1,
+  ["characters"] = {
+    ["US:Lunicide-Moonweaver"] = {
+      ["meta"] = {
+        ["region"] = "us",
+        ["firstName"] = "Lunicide",
+        ["surname"] = "Moonweaver",
+        ["slug"] = "lunicide-moonweaver",
+        ["ruleset"] = "Normal",
+        ["isHardcore"] = false,
+        ["classFile"] = "PALADIN",
+        ["raceFile"] = "Scourge",
+        ["faction"] = "Horde",
+      },
+      ["events"] = {
+        {
+          ["seq"] = 1,
+          ["type"] = "LOGIN",
+          ["ts"] = 1797500000,
+          ["level"] = 52,
+          ["payload"] = {},
+        },
+      },
+      ["snapshots"] = {},
+      ["vault"] = {
+        ["schemaVersion"] = 1,
+        ["capturedAt"] = 1797500000,
+        ["bagsTotalSlots"] = 64,
+        ["bagsUsedSlots"] = 1,
+        ["bankTotalSlots"] = 0,
+        ["bankUsedSlots"] = 0,
+        ["containers"] = {
+          { ["scope"] = "bags", ["bagId"] = 0, ["name"] = "Backpack", ["totalSlots"] = 16, ["usedSlots"] = 1 },
+        },
+        ["items"] = {
+          { ["container"] = "bags", ["bagId"] = 0, ["slotId"] = 1, ["itemId"] = 6948, ["count"] = 1, ["name"] = "Hearthstone" },
+        },
+        ["currencies"] = {},
+        ["professions"] = {},
+        ["reputations"] = {},
+        ["lockouts"] = {},
+      },
+    },
+  },
+}`;
+    await writeFile(luaPath, v4Lua, "utf8");
+
+    const backupRoot = path.join(wowDir, ".hearth-and-trail-backups");
+    const queue = new OfflineSyncQueue(backupRoot);
+    const shotTracker = new UploadedScreenshotTracker(backupRoot);
+
+    const outageClient = new HearthTrailSyncClient({
+      config: makeConfig(wowDir, { uploadScreenshots: false }),
+      queue,
+      shotTracker,
+      fetchImpl: async (url) => {
+        if (url.endsWith("/api/sync/events")) {
+          return new Response(
+            JSON.stringify({
+              status: "success",
+              preservedCloudData: false,
+              syncRunId: "77777777-7777-4777-8777-777777777777",
+              character: {
+                id: "22222222-2222-4222-8222-222222222222",
+                firstName: "Lunicide",
+                surname: "Moonweaver",
+                currentLevel: 52,
+                hcStatus: "alive",
+              },
+              eventsInserted: 1,
+              eventsSkipped: 0,
+              snapshotsInserted: 0,
+              snapshotsSkipped: 0,
+              warnings: [],
+              eventRefs: [],
+              hcTransitionedToFallen: false,
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ error: "Vault offline" }), { status: 503 });
+      },
+    });
+
+    const res = await outageClient.processLuaFile(luaPath);
+    expect(res.eventsInserted).toBe(1);
+    expect(res.vaultBatchesSynced).toBe(0);
+    expect(res.queuedCount).toBe(1);
+    expect(queue.size()).toBe(1);
+
+    const loaded = await queue.load();
+    loaded[0]!.nextAttemptAt = Date.now() - 1_000;
+
+    const deliveredUrls: string[] = [];
+    const recoveredClient = new HearthTrailSyncClient({
+      config: makeConfig(wowDir, { uploadScreenshots: false }),
+      queue,
+      shotTracker,
+      fetchImpl: async (url) => {
+        deliveredUrls.push(url);
+        return new Response(JSON.stringify({ status: "success" }), { status: 200 });
+      },
+    });
+
+    const flushed = await recoveredClient.flushOfflineQueue();
+    expect(flushed).toEqual({ succeeded: 1, remaining: 0 });
+    expect(deliveredUrls).toEqual(["https://hearth-and-trail.vercel.app/api/sync/vault"]);
+  });
 });

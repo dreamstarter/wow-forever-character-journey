@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Archive,
   Compass,
   GitCompareArrows,
   RefreshCw,
@@ -68,6 +69,20 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         <span>Roster</span>
         {indicator("/")}
       </Link>
+
+      {isAuthenticated && (
+        <Link
+          href="/vault"
+          aria-label="Account Vault"
+          title="Owner-Only Account Vault"
+          aria-current={isActive("/vault") ? "page" : undefined}
+          className={linkClass("/vault")}
+        >
+          <Archive className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
+          <span className="hidden sm:inline">Vault</span>
+          {indicator("/vault")}
+        </Link>
+      )}
 
       <Link
         href="/hall-of-the-fallen"

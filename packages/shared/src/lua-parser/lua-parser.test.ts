@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildHashedSyncBatches } from "../sync/build-hashed-batches";
+import {
+  buildHashedSyncBatches,
+  computeVaultSnapshotHash,
+} from "../index";
 import {
   LuaParseError,
+  extractAccountVaultBatches,
   extractSyncBatches,
   normalizeHearthAndTrailDb,
   parseHearthAndTrailLua,
@@ -389,5 +393,105 @@ describe("Lua syntax edge cases and error reporting", () => {
     const meta = parsed.db.characters["US:Lunicide-Moonweaver"]?.meta;
     expect(meta?.lastSavedAt).toBe(1797400000);
     expect(meta?.lastPrunedAt).toBe(1797395000);
+  });
+
+  it("parses v0.4.0 Account Vault telemetry, coerces empty Lua subtables, and hashes deterministically", () => {
+    const v4Lua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        lastSavedAt = 1797500000,
+        characters = {
+          ["US:Lunicide-Moonweaver"] = {
+            meta = {
+              region = "us",
+              firstName = "Lunicide",
+              surname = "Moonweaver",
+              slug = "lunicide-moonweaver",
+              classFile = "PALADIN",
+              raceFile = "Scourge",
+              faction = "Horde",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {},
+            snapshots = {},
+            vault = {
+              schemaVersion = 1,
+              capturedAt = 1797500000,
+              reason = "BANK_CLOSE",
+              bagsTotalSlots = 64,
+              bagsUsedSlots = 2,
+              bankTotalSlots = 24,
+              bankUsedSlots = 1,
+              bankCapturedAt = 1797499900,
+              containers = {
+                { scope = "bags", bagId = 0, name = "Backpack", totalSlots = 16, usedSlots = 2 },
+                { scope = "bank", bagId = -1, name = "Main Bank", totalSlots = 24, usedSlots = 1 },
+              },
+              items = {
+                { container = "bags", bagId = 0, slotId = 1, itemId = 6948, count = 1, name = "Hearthstone", quality = 1, isBound = true },
+                { container = "bank", bagId = -1, slotId = 1, itemId = 13446, count = 5, name = "Major Healing Potion", quality = 1 },
+              },
+              currencies = {
+                { currencyId = 1901, name = "Honor Points", quantity = 3150, maxQuantity = 75000 },
+              },
+              professions = {
+                { name = "Blacksmithing", category = "primary", skillPoints = 290, maxSkillPoints = 300, tierName = "Artisan" },
+              },
+              reputations = {},
+              lockouts = {
+                { instanceName = "Molten Core", instanceId = 409, difficultyName = "40 Player", resetAt = 1797700000, locked = true, extended = false, encounterProgress = 4, totalEncounters = 10 },
+              },
+              collections = {
+                mountsCount = 3,
+                petsCount = 7,
+              },
+            },
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(v4Lua);
+    expect(parsed.status).toBe("ok");
+
+    const vaultBatches = extractAccountVaultBatches(parsed.db, "browser_fsa");
+    expect(vaultBatches).toHaveLength(1);
+    const v = vaultBatches[0]!.vault;
+    expect(v.bagsTotalSlots).toBe(64);
+    expect(v.bankTotalSlots).toBe(24);
+    expect(v.containers).toHaveLength(2);
+    expect(v.items).toHaveLength(2);
+    expect(v.currencies[0]?.name).toBe("Honor Points");
+    expect(v.professions[0]?.skillPoints).toBe(290);
+    expect(v.reputations).toEqual([]);
+    expect(v.lockouts[0]?.instanceName).toBe("Molten Core");
+    expect(v.collections).toEqual({ mountsCount: 3, petsCount: 7 });
+
+    // Reordered items/containers & different capturedAt produce the exact same snapshotHash
+    const hash1 = computeVaultSnapshotHash({
+      characterKey: "US:Lunicide-Moonweaver",
+      bagsTotalSlots: v.bagsTotalSlots,
+      bagsUsedSlots: v.bagsUsedSlots,
+      bankTotalSlots: v.bankTotalSlots,
+      bankUsedSlots: v.bankUsedSlots,
+      bankCapturedAt: v.bankCapturedAt,
+      containers: v.containers,
+      items: v.items,
+      collections: v.collections,
+    });
+    const hash2 = computeVaultSnapshotHash({
+      characterKey: "US:Lunicide-Moonweaver",
+      bagsTotalSlots: v.bagsTotalSlots,
+      bagsUsedSlots: v.bagsUsedSlots,
+      bankTotalSlots: v.bankTotalSlots,
+      bankUsedSlots: v.bankUsedSlots,
+      bankCapturedAt: v.bankCapturedAt,
+      containers: [...v.containers].reverse(),
+      items: [...v.items].reverse(),
+      collections: v.collections,
+    });
+    expect(hash1).toBe(hash2);
+    expect(hash1).toMatch(/^[a-f0-9]{64}$/);
   });
 });

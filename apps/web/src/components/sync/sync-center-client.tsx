@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  extractAccountVaultBatches,
   extractSyncBatches,
   parseHearthAndTrailLua,
+  type AccountVaultBatch,
 } from "@hearth-and-trail/shared/lua-parser";
 
 type SyncBatch = ReturnType<typeof extractSyncBatches>[number];
@@ -89,6 +91,7 @@ interface ParsedCharacterPreview {
   eventsCount: number;
   snapshotsCount: number;
   matchedScreenshotsCount: number;
+  hasVaultData?: boolean;
 }
 
 interface PreparedScanPreview {
@@ -96,6 +99,7 @@ interface PreparedScanPreview {
   rootLabel: string;
   characters: ParsedCharacterPreview[];
   batches: SyncBatch[];
+  vaultBatches: AccountVaultBatch[];
   screenshots: DiscoveredScreenshotFile[];
   emptyFileDetected: boolean;
   partialHistoryDetected: boolean;
@@ -159,6 +163,7 @@ export function SyncCenterClient({
   const [scanError, setScanError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreparedScanPreview | null>(null);
   const [syncLogs, setSyncLogs] = useState<SyncBatchResultLog[]>([]);
+  const [vaultSyncedCount, setVaultSyncedCount] = useState(0);
   const [characters, setCharacters] = useState<SyncCharacterOverview[]>(initialCharacters);
   const [syncRuns, setSyncRuns] = useState<SyncRunOverview[]>(initialSyncRuns);
   const [tokenHealth, setTokenHealth] = useState<SyncTokenHealthSummary | null>(
@@ -210,6 +215,7 @@ export function SyncCenterClient({
   ): PreparedScanPreview {
     const parseWarnings: string[] = [];
     const batches: SyncBatch[] = [];
+    const vaultBatches: AccountVaultBatch[] = [];
     const charSummaries = new Map<string, ParsedCharacterPreview>();
     let emptyFileDetected = luaFiles.length === 0;
     let partialHistoryDetected = false;
@@ -239,6 +245,7 @@ export function SyncCenterClient({
 
       const fileBatches = extractSyncBatches(parsed.db, source);
       batches.push(...fileBatches);
+      vaultBatches.push(...extractAccountVaultBatches(parsed.db, source));
 
       for (const [charKey, entry] of entries) {
         if (entry.events.length === 0 && entry.snapshots.length === 0) {
@@ -281,6 +288,7 @@ export function SyncCenterClient({
           snapshotsCount: (existing?.snapshotsCount ?? 0) + entry.snapshots.length,
           matchedScreenshotsCount:
             (existing?.matchedScreenshotsCount ?? 0) + correlation.matched.length,
+          hasVaultData: Boolean(existing?.hasVaultData || entry.vault),
         });
       }
     }
@@ -290,6 +298,7 @@ export function SyncCenterClient({
       rootLabel,
       characters: Array.from(charSummaries.values()),
       batches,
+      vaultBatches,
       screenshots,
       emptyFileDetected,
       partialHistoryDetected,
@@ -409,6 +418,7 @@ export function SyncCenterClient({
     if (!preview || !isAuthenticated) return;
     setSyncing(true);
     setScanError(null);
+    setVaultSyncedCount(0);
     const logs: SyncBatchResultLog[] = [];
 
     try {
@@ -568,6 +578,19 @@ export function SyncCenterClient({
         });
       }
 
+      let vaultUpdated = 0;
+      for (const vaultBatch of preview.vaultBatches) {
+        const vaultRes = await fetch("/api/sync/vault", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(vaultBatch),
+        });
+        if (vaultRes.ok) {
+          vaultUpdated += 1;
+        }
+      }
+
+      setVaultSyncedCount(vaultUpdated);
       setSyncLogs(logs);
       await refreshDashboardData();
     } catch (err) {
@@ -910,6 +933,11 @@ export function SyncCenterClient({
                       <span>{c.eventsCount} events</span>
                       <span>{c.snapshotsCount} snapshots</span>
                       <span>{c.matchedScreenshotsCount} matched shots</span>
+                      {c.hasVaultData && (
+                        <span className="rounded bg-amber-950/60 px-1.5 py-0.5 text-[10px] text-amber-200">
+                          Vault ready
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -994,6 +1022,19 @@ export function SyncCenterClient({
                     </div>
                   );
                 })}
+                {vaultSyncedCount > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-brass)]/50 bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs">
+                    <span className="text-[var(--text-primary)]">
+                      Updated private <strong className="text-[var(--accent-gold)]">Account Vault</strong> telemetry for {vaultSyncedCount} character(s).
+                    </span>
+                    <Link
+                      href="/vault"
+                      className="font-semibold text-[var(--accent-gold)] underline underline-offset-4 hover:text-amber-200"
+                    >
+                      Open Account Vault →
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
           </div>

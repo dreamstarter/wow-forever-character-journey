@@ -1,6 +1,8 @@
 import {
+  AccountVaultBatchSchema,
   HearthAndTrailDbSchema,
   SyncBatchSchema,
+  type AccountVaultBatch,
   type HearthAndTrailDb,
   type SyncBatch,
 } from "../schemas/sync";
@@ -157,6 +159,39 @@ function normalizeSnapshot(rawSnapshot: unknown): unknown {
   return cleaned;
 }
 
+function normalizeVaultSnapshot(rawVault: unknown): unknown {
+  if (!isPlainObject(rawVault)) {
+    return rawVault;
+  }
+
+  const cleaned = stripNullFields(rawVault);
+  const arrayKeys = [
+    "containers",
+    "items",
+    "currencies",
+    "professions",
+    "reputations",
+    "lockouts",
+  ] as const;
+
+  for (const key of arrayKeys) {
+    if (cleaned[key] !== undefined) {
+      const coerced = coerceLuaArray(cleaned[key]);
+      cleaned[key] = Array.isArray(coerced)
+        ? coerced.map((item) => (isPlainObject(item) ? stripNullFields(item) : item))
+        : coerced;
+    }
+  }
+
+  if (isPlainObject(cleaned.collections)) {
+    cleaned.collections = stripNullFields(cleaned.collections);
+  } else if (Array.isArray(cleaned.collections) && cleaned.collections.length === 0) {
+    cleaned.collections = {};
+  }
+
+  return cleaned;
+}
+
 function normalizeCharacterEntry(rawEntry: unknown): unknown {
   if (!isPlainObject(rawEntry)) {
     return rawEntry;
@@ -184,6 +219,14 @@ function normalizeCharacterEntry(rawEntry: unknown): unknown {
     cleaned.snapshots = Array.isArray(snapshotsArr)
       ? snapshotsArr.map((snap) => normalizeSnapshot(snap))
       : snapshotsArr;
+  }
+
+  if (cleaned.vault !== undefined) {
+    if (isEmptyTableLike(cleaned.vault)) {
+      delete cleaned.vault;
+    } else {
+      cleaned.vault = normalizeVaultSnapshot(cleaned.vault);
+    }
   }
 
   return cleaned;
@@ -345,6 +388,33 @@ export function extractSyncBatches(
       });
       batches.push(batch);
     }
+  }
+
+  return batches;
+}
+
+/**
+ * Extracts validated `AccountVaultBatch[]` payloads from characters that have
+ * v0.4.0+ `vault` telemetry stored in `HearthAndTrailDB`.
+ */
+export function extractAccountVaultBatches(
+  db: HearthAndTrailDb,
+  source: AccountVaultBatch["source"],
+): AccountVaultBatch[] {
+  const batches: AccountVaultBatch[] = [];
+
+  for (const [characterKey, entry] of Object.entries(db.characters)) {
+    if (!entry.vault) {
+      continue;
+    }
+    batches.push(
+      AccountVaultBatchSchema.parse({
+        source,
+        characterKey,
+        meta: entry.meta,
+        vault: entry.vault,
+      }),
+    );
   }
 
   return batches;

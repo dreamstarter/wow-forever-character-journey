@@ -288,12 +288,31 @@ local function PrintStatus()
     )
   end
 
-  HT.Print("Help: /hat help • /hat screenshot [note] • hearth-and-trail.vercel.app/sync")
+  if type(entry.vault) == "table" then
+    local v = entry.vault
+    local bankStatus = (v.bankTotalSlots and v.bankTotalSlots > 0)
+      and string.format("%d/%d", v.bankUsedSlots or 0, v.bankTotalSlots)
+      or "visit bank"
+    HT.Print(
+      string.format(
+        "Vault: Bags %d/%d | Bank %s | Currencies %d | Profs %d | Lockouts %d",
+        v.bagsUsedSlots or 0,
+        v.bagsTotalSlots or 0,
+        bankStatus,
+        type(v.currencies) == "table" and #v.currencies or 0,
+        type(v.professions) == "table" and #v.professions or 0,
+        type(v.lockouts) == "table" and #v.lockouts or 0
+      )
+    )
+  end
+
+  HT.Print("Help: /hat help • /hat vault • /hat screenshot [note] • hearth-and-trail.vercel.app/sync")
 end
 
 local function PrintHelp()
   HT.Print("Commands:")
   HT.Print("  /hat status - Show character & tracking status")
+  HT.Print("  /hat vault - Scan bags, cached bank, currencies, professions, reps & lockouts")
   HT.Print("  /hat screenshot [note] - Capture screenshot & timeline marker")
   HT.Print("  /hat autoshot [on|off] - Toggle auto-screenshot on level-up")
   HT.Print("  /hat loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
@@ -364,6 +383,28 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
       count = count + 1
     end
     HT.Print(string.format("Captured snapshot #%d (%d equipped slots).", snap.seq, count))
+  elseif cmd == "vault" then
+    if type(HT.CaptureVaultSnapshot) == "function" then
+      local v = HT.CaptureVaultSnapshot("MANUAL")
+      local bankText = (v.bankTotalSlots and v.bankTotalSlots > 0)
+        and string.format("%d/%d", v.bankUsedSlots or 0, v.bankTotalSlots)
+        or "visit bank to cache"
+      HT.Print(
+        string.format(
+          "Vault captured — Bags: %d/%d | Bank: %s | Items: %d | Currencies: %d | Profs: %d | Reps: %d | Lockouts: %d",
+          v.bagsUsedSlots or 0,
+          v.bagsTotalSlots or 0,
+          bankText,
+          type(v.items) == "table" and #v.items or 0,
+          type(v.currencies) == "table" and #v.currencies or 0,
+          type(v.professions) == "table" and #v.professions or 0,
+          type(v.reputations) == "table" and #v.reputations or 0,
+          type(v.lockouts) == "table" and #v.lockouts or 0
+        )
+      )
+    else
+      HT.Print("Vault scanner is not loaded.")
+    end
   elseif cmd == "prune-synced" or cmd == "prune" then
     local entry = HT.GetCharacterEntry()
     local totalEvents = #entry.events

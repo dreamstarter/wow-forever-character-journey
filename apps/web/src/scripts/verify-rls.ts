@@ -15,12 +15,14 @@ function assertCondition(condition: boolean, message: string): void {
 }
 
 async function expectPostgresRejected(
-  promise: Promise<unknown>,
+  tx: Sql,
+  fn: () => PromiseLike<unknown>,
   message: string,
 ): Promise<void> {
   let failed = false;
+  await tx.unsafe("SAVEPOINT rls_expected_fail");
   try {
-    await promise;
+    await fn();
   } catch (err) {
     const code =
       typeof err === "object" && err !== null && "code" in err
@@ -30,6 +32,9 @@ async function expectPostgresRejected(
     if (code === "42501" || err instanceof Error) {
       failed = true;
     }
+  } finally {
+    await tx.unsafe("ROLLBACK TO SAVEPOINT rls_expected_fail");
+    await tx.unsafe("RELEASE SAVEPOINT rls_expected_fail");
   }
   if (!failed) {
     throw new Error(`RLS assertion failed (expected rejection): ${message}`);
@@ -96,7 +101,7 @@ async function main() {
         WHERE schemaname = 'public'
         ORDER BY tablename
       `;
-      assertCondition(rlsTables.length >= 10, `Expected >= 10 public tables, found ${rlsTables.length}`);
+      assertCondition(rlsTables.length >= 15, `Expected >= 15 public tables, found ${rlsTables.length}`);
       for (const row of rlsTables) {
         assertCondition(
           row.rowsecurity === true,
@@ -180,6 +185,53 @@ async function main() {
           (${charPrivateA}::uuid, ${eventPrivateA}::uuid, ${`${userA}/${charPrivateA}/${randomUUID()}.webp`}, 'WoWScrnShot_121526_120100.jpg', now())
       `;
 
+      // Seed strictly owner-only v0.7.0 Account Vault tables for BOTH charPublicA (is_public=true) and charPrivateA
+      await tx`
+        INSERT INTO public.character_inventory_snapshots (
+          user_id, character_id, snapshot_hash, captured_at,
+          bags_total_slots, bags_used_slots, bank_total_slots, bank_used_slots
+        )
+        VALUES
+          (${userA}::uuid, ${charPublicA}::uuid, ${"vault_pub_" + randomUUID()}, now(), 64, 18, 84, 30),
+          (${userA}::uuid, ${charPrivateA}::uuid, ${"vault_priv_" + randomUUID()}, now(), 48, 12, 0, 0)
+      `;
+
+      await tx`
+        INSERT INTO public.character_currencies (
+          user_id, character_id, currency_id, name, quantity, captured_at
+        )
+        VALUES
+          (${userA}::uuid, ${charPublicA}::uuid, 1901, 'Honor Points', 2400, now()),
+          (${userA}::uuid, ${charPrivateA}::uuid, 1901, 'Honor Points', 800, now())
+      `;
+
+      await tx`
+        INSERT INTO public.character_lockouts (
+          user_id, character_id, instance_name, difficulty_name, reset_at, locked, captured_at
+        )
+        VALUES
+          (${userA}::uuid, ${charPublicA}::uuid, 'Molten Core', '40 Player', now() + interval '2 days', true, now()),
+          (${userA}::uuid, ${charPrivateA}::uuid, 'Zul''Gurub', '20 Player', now() + interval '1 day', true, now())
+      `;
+
+      await tx`
+        INSERT INTO public.character_account_professions (
+          user_id, character_id, profession_name, category, skill_points, max_skill_points, source, captured_at
+        )
+        VALUES
+          (${userA}::uuid, ${charPublicA}::uuid, 'Blacksmithing', 'primary', 285, 300, 'addon', now()),
+          (${userA}::uuid, ${charPrivateA}::uuid, 'Alchemy', 'primary', 210, 225, 'addon', now())
+      `;
+
+      await tx`
+        INSERT INTO public.character_reputations (
+          user_id, character_id, faction_key, faction_name, standing_id, standing_name, current_value, max_value, captured_at
+        )
+        VALUES
+          (${userA}::uuid, ${charPublicA}::uuid, 'argent-dawn', 'Argent Dawn', 6, 'Honored', 4200, 12000, now()),
+          (${userA}::uuid, ${charPrivateA}::uuid, 'thorium-brotherhood', 'Thorium Brotherhood', 5, 'Friendly', 1500, 6000, now())
+      `;
+
       // 4. Verify `anon` role isolation
       await runAsRole(tx, "anon", null, async () => {
         const profCount = await queryMayFailOrBeEmpty(
@@ -236,8 +288,44 @@ async function main() {
         `;
         assertCondition(rulesets.length >= 1, "anon should read public static_rulesets");
 
+        const anonInvCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.character_inventory_snapshots WHERE user_id = ${userA}::uuid`,
+        );
+        const anonCurrCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.character_currencies WHERE user_id = ${userA}::uuid`,
+        );
+        const anonLockCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.character_lockouts WHERE user_id = ${userA}::uuid`,
+        );
+        const anonProfCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.character_account_professions WHERE user_id = ${userA}::uuid`,
+        );
+        const anonRepCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.character_reputations WHERE user_id = ${userA}::uuid`,
+        );
+        assertCondition(
+          anonInvCount === 0 &&
+            anonCurrCount === 0 &&
+            anonLockCount === 0 &&
+            anonProfCount === 0 &&
+            anonRepCount === 0,
+          "anon must read 0 rows from all Account Vault tables even for is_public=true characters",
+        );
+
         await expectPostgresRejected(
-          tx`
+          tx,
+          () => tx`
+            INSERT INTO public.character_inventory_snapshots (
+              user_id, character_id, snapshot_hash, captured_at
+            )
+            VALUES (${userA}::uuid, ${charPublicA}::uuid, ${"anon_forged_" + randomUUID()}, now())
+          `,
+          "anon cannot insert character_inventory_snapshots",
+        );
+
+        await expectPostgresRejected(
+          tx,
+          () => tx`
             INSERT INTO public.characters (
               user_id, region, first_name, surname, slug, class_file, race_file, faction
             )
@@ -295,11 +383,49 @@ async function main() {
         assertCondition(deleteOtherToken.length === 0, "userB cannot delete userA sync_tokens");
 
         await expectPostgresRejected(
-          tx`
+          tx,
+          () => tx`
             INSERT INTO public.journey_events (character_id, event_hash, event_type, occurred_at, level)
             VALUES (${charPublicA}::uuid, ${"forged_" + randomUUID()}, 'LEVEL_UP', now(), 99)
           `,
           "userB cannot insert journey_events for userA character",
+        );
+
+        // userB must read 0 rows from userA's Account Vault tables even when charPublicA has is_public=true
+        const otherInv = await tx`SELECT id FROM public.character_inventory_snapshots WHERE user_id = ${userA}::uuid`;
+        const otherCurr = await tx`SELECT id FROM public.character_currencies WHERE user_id = ${userA}::uuid`;
+        const otherLock = await tx`SELECT id FROM public.character_lockouts WHERE user_id = ${userA}::uuid`;
+        const otherProf = await tx`SELECT id FROM public.character_account_professions WHERE user_id = ${userA}::uuid`;
+        const otherRep = await tx`SELECT id FROM public.character_reputations WHERE user_id = ${userA}::uuid`;
+        assertCondition(
+          otherInv.length === 0 &&
+            otherCurr.length === 0 &&
+            otherLock.length === 0 &&
+            otherProf.length === 0 &&
+            otherRep.length === 0,
+          "userB must never read userA Account Vault tables even for is_public=true characters",
+        );
+
+        const updateOtherVault = await tx`
+          UPDATE public.character_currencies SET quantity = 999999 WHERE user_id = ${userA}::uuid RETURNING id
+        `;
+        const deleteOtherVault = await tx`
+          DELETE FROM public.character_lockouts WHERE user_id = ${userA}::uuid RETURNING id
+        `;
+        assertCondition(
+          updateOtherVault.length === 0 && deleteOtherVault.length === 0,
+          "userB cannot update or delete userA Account Vault rows",
+        );
+
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.character_inventory_snapshots (
+              user_id, character_id, snapshot_hash, captured_at
+            )
+            VALUES (${userB}::uuid, ${charPublicA}::uuid, ${"cross_tenant_" + randomUUID()}, now())
+          `,
+          "userB cannot insert vault snapshot referencing userA character",
         );
       });
       passedChecks.push("Cross-tenant authenticated isolation verified (userB blocked from userA private data & mutations)");
@@ -327,6 +453,34 @@ async function main() {
           RETURNING id
         `;
         assertCondition(insertedOwnEvent.length === 1, "userA can insert journey_events for own character");
+
+        const ownInv = await tx`SELECT id FROM public.character_inventory_snapshots WHERE user_id = ${userA}::uuid`;
+        const ownCurr = await tx`SELECT id FROM public.character_currencies WHERE user_id = ${userA}::uuid`;
+        const ownLock = await tx`SELECT id FROM public.character_lockouts WHERE user_id = ${userA}::uuid`;
+        const ownProf = await tx`SELECT id FROM public.character_account_professions WHERE user_id = ${userA}::uuid`;
+        const ownRep = await tx`SELECT id FROM public.character_reputations WHERE user_id = ${userA}::uuid`;
+        assertCondition(
+          ownInv.length === 2 &&
+            ownCurr.length === 2 &&
+            ownLock.length === 2 &&
+            ownProf.length === 2 &&
+            ownRep.length === 2,
+          "userA must see all own seeded Account Vault rows",
+        );
+
+        const insertedOwnVault = await tx`
+          INSERT INTO public.character_inventory_snapshots (
+            user_id, character_id, snapshot_hash, captured_at, bags_total_slots, bags_used_slots
+          )
+          VALUES (${userA}::uuid, ${charPrivateA}::uuid, ${"own_vault_" + randomUUID()}, now(), 56, 20)
+          RETURNING id
+        `;
+        assertCondition(insertedOwnVault.length === 1, "userA can insert own vault snapshot");
+
+        const deletedOwnVault = await tx`
+          DELETE FROM public.character_inventory_snapshots WHERE id = ${insertedOwnVault[0]!.id}::uuid RETURNING id
+        `;
+        assertCondition(deletedOwnVault.length === 1, "userA can delete own vault snapshot");
       });
       passedChecks.push("Owner CRUD verified for userA (with full transaction rollback)");
 
@@ -334,7 +488,7 @@ async function main() {
     });
   } catch (err) {
     if (!(err instanceof RollbackSentinel)) {
-      console.error("[verify-rls] FAIL:", err instanceof Error ? err.message : String(err));
+      console.error("[verify-rls] FAIL:", err instanceof Error ? err.stack ?? err.message : String(err));
       process.exitCode = 1;
     }
   } finally {
