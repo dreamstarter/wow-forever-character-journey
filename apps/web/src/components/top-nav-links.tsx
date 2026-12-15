@@ -1,0 +1,125 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Compass,
+  GitCompareArrows,
+  RefreshCw,
+  ScrollText,
+  Settings,
+  Skull,
+} from "lucide-react";
+
+interface TopNavLinksProps {
+  isAuthenticated: boolean;
+}
+
+export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
+  const pathname = usePathname() ?? "/";
+
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+
+  const linkClass = (href: string, tone: "gold" | "crimson" = "gold") => {
+    const active = isActive(href);
+    const base =
+      "relative inline-flex h-14 shrink-0 items-center gap-1.5 whitespace-nowrap px-1 transition";
+    if (tone === "crimson") {
+      return `${base} ${
+        active
+          ? "text-red-300"
+          : "text-[var(--text-secondary)] hover:text-red-300"
+      }`;
+    }
+    return `${base} ${
+      active
+        ? "text-[var(--accent-gold)]"
+        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+    }`;
+  };
+
+  const indicator = (href: string, tone: "gold" | "crimson" = "gold") => {
+    if (!isActive(href)) return null;
+    return (
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-0 bottom-0 h-0.5 rounded-full ${
+          tone === "crimson"
+            ? "bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.65)]"
+            : "bg-[var(--accent-gold)] shadow-[0_0_8px_rgba(229,184,92,0.55)]"
+        }`}
+      />
+    );
+  };
+
+  return (
+    <nav
+      aria-label="Primary Navigation"
+      className="flex items-center gap-3 overflow-x-auto text-xs font-medium sm:gap-4"
+    >
+      <Link
+        href="/"
+        aria-current={isActive("/") ? "page" : undefined}
+        className={linkClass("/")}
+      >
+        <Compass className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
+        <span>Roster</span>
+        {indicator("/")}
+      </Link>
+
+      <Link
+        href="/hall-of-the-fallen"
+        aria-current={isActive("/hall-of-the-fallen") ? "page" : undefined}
+        className={linkClass("/hall-of-the-fallen", "crimson")}
+      >
+        <Skull className="h-3.5 w-3.5 text-red-400" />
+        <span>Hall of the Fallen</span>
+        {indicator("/hall-of-the-fallen", "crimson")}
+      </Link>
+
+      <Link
+        href="/compare"
+        aria-current={isActive("/compare") ? "page" : undefined}
+        className={linkClass("/compare")}
+      >
+        <GitCompareArrows className="h-3.5 w-3.5" />
+        <span className="hidden md:inline">Compare</span>
+        {indicator("/compare")}
+      </Link>
+
+      <Link
+        href="/combat-logs"
+        aria-current={isActive("/combat-logs") ? "page" : undefined}
+        className={linkClass("/combat-logs")}
+      >
+        <ScrollText className="h-3.5 w-3.5" />
+        <span className="hidden md:inline">Logs</span>
+        {indicator("/combat-logs")}
+      </Link>
+
+      <Link
+        href="/sync"
+        aria-current={isActive("/sync") ? "page" : undefined}
+        className={linkClass("/sync")}
+      >
+        <RefreshCw className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">Sync Center</span>
+        <span className="sm:hidden">Sync</span>
+        {indicator("/sync")}
+      </Link>
+
+      {isAuthenticated && (
+        <Link
+          href="/settings"
+          aria-current={isActive("/settings") ? "page" : undefined}
+          className={linkClass("/settings")}
+        >
+          <Settings className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Settings</span>
+          {indicator("/settings")}
+        </Link>
+      )}
+    </nav>
+  );
+}

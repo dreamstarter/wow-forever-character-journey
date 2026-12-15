@@ -1,14 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  Compass,
-  GitCompareArrows,
-  RefreshCw,
-  ScrollText,
-  Settings,
-  Skull,
-} from "lucide-react";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import { TopNavLinks } from "./top-nav-links";
 
 export async function TopNav() {
   let user: { userId: string; email?: string } | null = null;
@@ -19,7 +12,7 @@ export async function TopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/92 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)]/90 bg-[var(--bg-canvas)]/88 shadow-[0_4px_20px_rgba(0,0,0,0.35)] backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <Link
@@ -37,53 +30,7 @@ export async function TopNav() {
             <span className="font-display tracking-wider">Hearth &amp; Trail</span>
           </Link>
 
-          <nav className="flex items-center gap-3 overflow-x-auto text-xs font-medium text-[var(--text-secondary)] sm:gap-4">
-            <Link
-              href="/"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--text-primary)]"
-            >
-              <Compass className="h-3.5 w-3.5 text-[var(--accent-gold)]/80" />
-              <span>Roster</span>
-            </Link>
-            <Link
-              href="/hall-of-the-fallen"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-red-300"
-            >
-              <Skull className="h-3.5 w-3.5 text-red-400" />
-              <span>Hall of the Fallen</span>
-            </Link>
-            <Link
-              href="/compare"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
-            >
-              <GitCompareArrows className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Compare</span>
-            </Link>
-            <Link
-              href="/combat-logs"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
-            >
-              <ScrollText className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Logs</span>
-            </Link>
-            <Link
-              href="/sync"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sync Center</span>
-              <span className="sm:hidden">Sync</span>
-            </Link>
-            {user && (
-              <Link
-                href="/settings"
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition hover:text-[var(--accent-gold)]"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Settings</span>
-              </Link>
-            )}
-          </nav>
+          <TopNavLinks isAuthenticated={Boolean(user)} />
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5 text-xs">

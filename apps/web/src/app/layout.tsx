@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Cinzel, Inter, JetBrains_Mono } from "next/font/google";
+import { SiteFooter } from "@/components/site-footer";
 import { TopNav } from "@/components/top-nav";
 import "./globals.css";
 
@@ -40,9 +41,10 @@ export default function RootLayout({
       lang="en"
       className={`dark ${cinzel.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen overflow-x-clip font-sans antialiased">
+      <body className="flex min-h-screen flex-col overflow-x-clip font-sans antialiased">
         <TopNav />
-        {children}
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );
