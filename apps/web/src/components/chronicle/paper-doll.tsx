@@ -225,7 +225,7 @@ export function PaperDoll({
           <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">
             19-Slot Classic Paper-Doll
           </h2>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+          <p suppressHydrationWarning className="mt-0.5 text-xs text-[var(--text-secondary)]">
             {snapshot
               ? `Snapshot at Level ${snapshot.level} (${snapshot.reason ?? snapshot.source}) • ${
                   snapshot.zoneName ?? "Azeroth"
@@ -279,7 +279,7 @@ export function PaperDoll({
             </div>
           </div>
 
-          <div className="relative my-4 flex h-72 w-full items-center justify-center overflow-hidden rounded-xl border border-[var(--border-brass)]/35 bg-[#090d14]">
+          <div className="relative my-4 flex h-72 w-full items-center justify-center overflow-hidden rounded-md border border-[var(--border-brass)]/35 bg-[#090d14]">
             <CornerBrackets
               tone={character.isHardcore ? "crimson" : "gold"}
               size="sm"

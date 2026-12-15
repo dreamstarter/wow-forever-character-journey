@@ -115,10 +115,12 @@ export function TimeMachineDock({
 
           {/* Snapshot Readout & Paper-Doll Button */}
           <div className="flex items-center gap-2.5 text-xs lg:order-3 lg:shrink-0">
-            <span className="inline-flex max-w-[230px] items-center gap-1.5 truncate font-mono-tabular text-[var(--text-primary)]">
+            <span className="inline-flex max-w-[260px] items-center gap-1.5 font-mono-tabular text-[var(--text-primary)] lg:max-w-[320px] xl:max-w-[380px]">
               <History className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]" />
-              <strong className="shrink-0">{formatScrubberBadge()}</strong>
-              <span className="truncate text-[var(--text-secondary)]">
+              <strong suppressHydrationWarning className="shrink-0">
+                {formatScrubberBadge()}
+              </strong>
+              <span className="max-w-[140px] truncate text-[var(--text-secondary)] xl:max-w-[180px]">
                 • {current.zoneName ?? current.instanceName ?? "Azeroth"}
               </span>
               {current.moneyCopper !== null && (
@@ -134,6 +136,7 @@ export function TimeMachineDock({
             <button
               type="button"
               onClick={onOpenPaperDoll}
+              aria-label="Open Paper-Doll"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-brass)] hover:text-[var(--accent-gold)]"
             >
               <Shield className="h-3.5 w-3.5 text-[var(--accent-gold)]" />

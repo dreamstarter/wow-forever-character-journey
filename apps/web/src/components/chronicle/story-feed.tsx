@@ -349,7 +349,7 @@ export function StoryFeed({
         </div>
       </div>
 
-      <div className="max-h-[540px] space-y-4 overflow-y-auto p-4">
+      <div className="max-h-[540px] space-y-4 overflow-y-auto p-4 hat-scrollbar-dark">
         {chapters.length === 0 ? (
           <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-secondary)]">
             No chronicle entries match the selected filter.
@@ -435,7 +435,10 @@ export function StoryFeed({
                               </div>
                             </div>
 
-                            <span className="shrink-0 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+                            <span
+                              suppressHydrationWarning
+                              className="shrink-0 font-mono-tabular text-[10px] text-[var(--text-secondary)]"
+                            >
                               {new Date(ev.occurredAt).toLocaleDateString("en-US", {
                                 month: "short",
                                 day: "numeric",

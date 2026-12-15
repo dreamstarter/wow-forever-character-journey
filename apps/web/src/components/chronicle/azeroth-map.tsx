@@ -174,6 +174,9 @@ export function AzerothMap({
     INSTANCE: true,
     SCREENSHOT: true,
   });
+  const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+
+  const activeLayerCount = LAYER_LABELS.filter((l) => layers[l.key]).length;
 
   const activeZoneDef = useMemo(() => {
     if (!activeZoneMapId) return null;
@@ -867,8 +870,24 @@ export function AzerothMap({
         )}
 
         {/* Floating Translucent Frosted-Glass Layer HUD */}
-        <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-[450] flex flex-wrap items-end justify-between gap-2">
-          <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[var(--border-brass)]/45 bg-[#0b0e14]/82 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md">
+        <div className="pointer-events-none absolute right-2.5 bottom-2.5 left-2.5 z-[450] flex flex-col items-start gap-1.5 sm:flex-row sm:items-end sm:justify-between sm:gap-2">
+          <button
+            type="button"
+            aria-expanded={mobileLayersOpen}
+            onClick={() => setMobileLayersOpen((prev) => !prev)}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-brass)]/55 bg-[#0b0e14]/86 px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-primary)] shadow-[0_8px_20px_rgba(0,0,0,0.6)] backdrop-blur-md sm:hidden"
+          >
+            <Layers className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+            <span>
+              Layers ({activeLayerCount}/{LAYER_LABELS.length})
+            </span>
+          </button>
+
+          <div
+            className={`pointer-events-auto max-w-full flex-wrap items-center gap-1 rounded-xl border border-[var(--border-brass)]/45 bg-[#0b0e14]/82 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md ${
+              mobileLayersOpen ? "inline-flex" : "hidden"
+            } sm:inline-flex`}
+          >
             <Layers className="mx-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]/85" />
             {LAYER_LABELS.map((layer) => {
               const active = layers[layer.key];

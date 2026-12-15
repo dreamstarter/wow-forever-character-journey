@@ -564,13 +564,13 @@ export function RosterHubClient({
                         </div>
                       </dl>
 
-                      <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)]/80 pt-3 text-xs">
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)]/80 pt-3 text-xs">
                         <span className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                           {featuredShowcase.counts.events} milestones • {featuredShowcase.counts.snapshots} gear scans
                         </span>
                         <Link
                           href={featPath}
-                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent-gold)] transition hover:underline"
+                          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-semibold text-[var(--accent-gold)] transition hover:underline"
                         >
                           <span>Open this Chronicle</span>
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -723,7 +723,7 @@ export function RosterHubClient({
 
       {/* Public Chronicles Showcase */}
       <section>
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">
               Public Community Chronicles
@@ -734,7 +734,7 @@ export function RosterHubClient({
           </div>
           <Link
             href="/hall-of-the-fallen"
-            className="text-xs font-medium text-red-300 hover:underline"
+            className="shrink-0 whitespace-nowrap text-xs font-medium text-red-300 hover:underline"
           >
             Browse Fallen Hardcore Memorials →
           </Link>

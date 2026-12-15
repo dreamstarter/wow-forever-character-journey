@@ -130,3 +130,35 @@ body {
 .hat-beacon-ring {
   animation: hat-beacon-pulse 1.8s ease-in-out infinite;
 }
+
+.hat-scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hat-scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.hat-scrollbar-dark {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(166, 130, 70, 0.38) rgba(11, 14, 20, 0.45);
+}
+
+.hat-scrollbar-dark::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.hat-scrollbar-dark::-webkit-scrollbar-track {
+  background: rgba(11, 14, 20, 0.45);
+}
+
+.hat-scrollbar-dark::-webkit-scrollbar-thumb {
+  background: rgba(166, 130, 70, 0.38);
+  border-radius: 9999px;
+}
+
+.hat-scrollbar-dark::-webkit-scrollbar-thumb:hover {
+  background: rgba(229, 184, 92, 0.58);
+}

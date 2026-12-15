@@ -56,10 +56,11 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
   return (
     <nav
       aria-label="Primary Navigation"
-      className="flex items-center gap-3 overflow-x-auto text-xs font-medium sm:gap-4"
+      className="hat-scrollbar-none flex items-center gap-2.5 overflow-x-auto text-xs font-medium sm:gap-4"
     >
       <Link
         href="/"
+        aria-label="Roster"
         aria-current={isActive("/") ? "page" : undefined}
         className={linkClass("/")}
       >
@@ -70,16 +71,21 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
 
       <Link
         href="/hall-of-the-fallen"
+        aria-label="Hall of the Fallen"
+        title="Hall of the Fallen"
         aria-current={isActive("/hall-of-the-fallen") ? "page" : undefined}
         className={linkClass("/hall-of-the-fallen", "crimson")}
       >
         <Skull className="h-3.5 w-3.5 text-red-400" />
-        <span>Hall of the Fallen</span>
+        <span className="hidden sm:inline">Hall of the Fallen</span>
+        <span className="sm:hidden">Fallen</span>
         {indicator("/hall-of-the-fallen", "crimson")}
       </Link>
 
       <Link
         href="/compare"
+        aria-label="Compare Alts"
+        title="Compare Alts"
         aria-current={isActive("/compare") ? "page" : undefined}
         className={linkClass("/compare")}
       >
@@ -90,6 +96,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
 
       <Link
         href="/combat-logs"
+        aria-label="Combat Logs"
+        title="Combat Logs"
         aria-current={isActive("/combat-logs") ? "page" : undefined}
         className={linkClass("/combat-logs")}
       >
@@ -100,6 +108,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
 
       <Link
         href="/sync"
+        aria-label="Sync Center"
+        title="Sync Center"
         aria-current={isActive("/sync") ? "page" : undefined}
         className={linkClass("/sync")}
       >
@@ -112,6 +122,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
       {isAuthenticated && (
         <Link
           href="/settings"
+          aria-label="Account Settings"
+          title="Account Settings"
           aria-current={isActive("/settings") ? "page" : undefined}
           className={linkClass("/settings")}
         >
