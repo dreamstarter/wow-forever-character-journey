@@ -3,6 +3,8 @@
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
 > **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, **v0.4.0 Pre-Guild-Share Polish**, and **v0.5.0 Visual Redesign & Beautification** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.0` + standalone `HearthAndTrail-SyncWatcher-win64.zip` released on GitHub).
+>
+> **Next Horizon (`v0.6.0`–`v1.1.0`):** Active post-`v0.5.0` expansion is tracked in [COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md) (derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md) and audited against the codebase).
 
 ---
 
@@ -161,6 +163,17 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * **Batch A (Foundation & Global Chrome):** Added layered hearth/slate radial glows and coordinate dot grid (`globals.css`), `.hat-btn-gold` primary CTA tokens, `<CornerBrackets />` and `<SectionDivider />` ornamental primitives (`ornaments.tsx`), active route underline indicator (`TopNavLinks`), and a 3-column `SiteFooter` with compass watermark and Blizzard disclaimer.
   * **Batch B (Landing Hub, Cards & Chronicle Header):** Built the 2-column atmospheric `/` hero with a `<CornerBrackets />`-framed live Featured Chronicle card, single-row gold CTA hierarchy, signed-out Roman numeral `I — II — III` quick-start strip & 4-card feature bento, single-line `truncate` roster names with `2px` class/Hardcore top accent bars and telemetry pills, and ambient radial portrait lighting in `ChronicleHeader`.
   * **Batch C (Map HUD, Time Machine & Paper-Doll):** Consolidated `AzerothMap` into a single slim top bar with a floating frosted-glass layer HUD overlay, warm archival zoom framing eliminating side pillarboxes, condensed `TimeMachineDock` onto a single slim desktop strip, added `<CornerBrackets />` + pedestal backlight + quality hover glow to `PaperDoll`, and added `findPreviousPopulatedEquipmentSnapshot()` to skip empty teardown snapshots during diff computation.
+
+### Post-v0.5.0: Competitive Companion Roadmap (`v0.6.0`–`v1.1.0`) — 📋 Planned
+
+See **[COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md)** for the full codebase overlap audit, pre-flight guardrails, RLS/WoW 1.60.1 constraints, and release exit criteria derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md):
+
+1. **`v0.6.0` — Adoption & Sync Trust:** 5-minute guided web setup flow, all 7 Sync Center diagnostic states, `.bak` restore UX + `--restore-latest`, prominent warning-first empty/partial SV states, and enriched `/hat status` signals.
+2. **`v0.7.0` — Account-Data Hub (Account Vault):** Strictly owner-only inventory/bank/currency/lockout/profession tables + RLS, addon `v0.4.0` capture, and multi-alt `/vault` search & timelines.
+3. **`v0.8.0` — Quest, Route & Progression Depth:** Semantic zone/dungeon route chapters, `/played`-based zone dwell time, gold/hr, zone/level death exposure, Hardcore survival percentiles, and enhanced `/compare` presets + data-quality notes.
+4. **`v0.9.0` — Guild & Community Loop:** Decoupled directory/guild/leaderboard privacy controls, realmless Guild Chronicles & public user rosters, milestone-specific OG cards with cache-busting, and verified/moderated leaderboards.
+5. **`v1.0.0` — Combat-Log Integration:** Chronicle-linked local `WoWCombatLog.txt` analysis (zones, deaths, closest gear snapshot, correlated screenshots), dungeon vs. raid grouping, non-encounter wipe detection, and DPS/HPS confidence guards.
+6. **`v1.1.0` — Distribution & Compatibility Operations:** Single-source compatibility matrix (`/api/health` + client warnings), PR CI + real Postgres RLS tests, Battle.net static namespace fallback, CurseForge storefront polish, and the 6-target release smoke suite.
 
 ---
 

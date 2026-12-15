@@ -2,9 +2,16 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { HashedSyncBatch } from "@hearth-and-trail/shared";
 
+export interface EmptyFileNoticePayload {
+  accountName: string;
+  warnings: string[];
+}
+
 export interface QueuedSyncItem {
   id: string;
-  batch: HashedSyncBatch;
+  kind?: "batch" | "empty_file";
+  batch?: HashedSyncBatch;
+  emptyFileNotice?: EmptyFileNoticePayload;
   attempts: number;
   nextAttemptAt: number;
   lastError?: string;
@@ -44,13 +51,19 @@ export class OfflineSyncQueue {
       const raw = await readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
-        this.items = parsed.filter(
-          (entry): entry is QueuedSyncItem =>
-            Boolean(entry) &&
-            typeof entry === "object" &&
-            typeof (entry as QueuedSyncItem).id === "string" &&
-            Boolean((entry as QueuedSyncItem).batch),
-        );
+        this.items = parsed.filter((entry): entry is QueuedSyncItem => {
+          if (!entry || typeof entry !== "object") return false;
+          const candidate = entry as QueuedSyncItem;
+          if (typeof candidate.id !== "string") return false;
+          if (candidate.kind === "empty_file") {
+            return Boolean(
+              candidate.emptyFileNotice &&
+                typeof candidate.emptyFileNotice.accountName === "string" &&
+                Array.isArray(candidate.emptyFileNotice.warnings),
+            );
+          }
+          return Boolean(candidate.batch);
+        });
       }
     } catch {
       this.items = [];
@@ -67,13 +80,19 @@ export class OfflineSyncQueue {
     return this.items.length;
   }
 
-  async enqueue(batch: HashedSyncBatch, errorMessage: string, nowMs = Date.now()): Promise<QueuedSyncItem> {
+  private async upsertQueuedItem(
+    id: string,
+    payload: Pick<QueuedSyncItem, "kind" | "batch" | "emptyFileNotice">,
+    errorMessage: string,
+    nowMs = Date.now(),
+  ): Promise<QueuedSyncItem> {
     await this.load();
-    const id = `${batch.characterKey}:${batch.events[0]?.eventHash ?? batch.snapshots[0]?.snapshotHash ?? nowMs}`;
     const existing = this.items.find((item) => item.id === id);
 
     if (existing) {
-      existing.batch = batch;
+      existing.kind = payload.kind;
+      existing.batch = payload.batch;
+      existing.emptyFileNotice = payload.emptyFileNotice;
       existing.attempts += 1;
       existing.lastError = errorMessage;
       existing.nextAttemptAt = nowMs + computeBackoffMs(existing.attempts);
@@ -83,7 +102,7 @@ export class OfflineSyncQueue {
 
     const nextItem: QueuedSyncItem = {
       id,
-      batch,
+      ...payload,
       attempts: 1,
       nextAttemptAt: nowMs + computeBackoffMs(1),
       lastError: errorMessage,
@@ -92,6 +111,26 @@ export class OfflineSyncQueue {
     this.items.push(nextItem);
     await this.persist();
     return nextItem;
+  }
+
+  async enqueue(batch: HashedSyncBatch, errorMessage: string, nowMs = Date.now()): Promise<QueuedSyncItem> {
+    const id = `${batch.characterKey}:${batch.events[0]?.eventHash ?? batch.snapshots[0]?.snapshotHash ?? nowMs}`;
+    return this.upsertQueuedItem(id, { kind: "batch", batch }, errorMessage, nowMs);
+  }
+
+  async enqueueEmptyFileNotice(
+    accountName: string,
+    warnings: string[],
+    errorMessage: string,
+    nowMs = Date.now(),
+  ): Promise<QueuedSyncItem> {
+    const id = `empty_file:${accountName}`;
+    return this.upsertQueuedItem(
+      id,
+      { kind: "empty_file", emptyFileNotice: { accountName, warnings } },
+      errorMessage,
+      nowMs,
+    );
   }
 
   async getDueItems(nowMs = Date.now()): Promise<QueuedSyncItem[]> {

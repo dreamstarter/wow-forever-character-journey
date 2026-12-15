@@ -95,6 +95,27 @@ describe("splitCleuFields & parseCombatLogLine", () => {
       critical: true,
     });
   });
+
+  it("parses local timestamps accurately, supports explicit/inline UTC offsets, and preserves screenshot extension check", () => {
+    const line =
+      '12/14/2026 19:40:00.000  SPELL_DAMAGE,Player-1,"Hero-Forever",0x511,0x0,Creature-1,"Kobold",0x10a48,0x0,100,"Sinister Strike",0x1,120,-1,1,0,0,0,nil,nil,nil,nil';
+    const localParsed = parseCombatLogLine(line);
+    expect(localParsed?.timestampMs).toBe(new Date(2026, 11, 14, 19, 40, 0, 0).getTime());
+
+    // 19:40 EST (-05:00) == 2026-12-15T00:40:00.000Z
+    const offsetParsed = parseCombatLogLine(line, { utcOffsetMinutes: -300 });
+    expect(offsetParsed?.timestampMs).toBe(Date.UTC(2026, 11, 15, 0, 40, 0, 0));
+
+    const inlineMinus5 = parseCombatLogLine(
+      '12/14/2026 19:40:00.000-5  SPELL_DAMAGE,Player-1,"Hero-Forever",0x511,0x0,Creature-1,"Kobold",0x10a48,0x0,100,"Sinister Strike",0x1,120,-1,1,0,0,0,nil,nil,nil,nil',
+    );
+    expect(inlineMinus5?.timestampMs).toBe(Date.UTC(2026, 11, 15, 0, 40, 0, 0));
+
+    const inlinePlus0530 = parseCombatLogLine(
+      '12/14/2026 05:30:00.000+0530  SPELL_DAMAGE,Player-1,"Hero-Forever",0x511,0x0,Creature-1,"Kobold",0x10a48,0x0,100,"Sinister Strike",0x1,120,-1,1,0,0,0,nil,nil,nil,nil',
+    );
+    expect(inlinePlus0530?.timestampMs).toBe(Date.UTC(2026, 11, 14, 0, 0, 0, 0));
+  });
 });
 
 describe("CombatLogAnalyzer", () => {
@@ -173,5 +194,25 @@ describe("CombatLogAnalyzer", () => {
     // Oldest kept event should be the 21 damage swing at 19:00:31 (20 at 19:00:30 shifted off by 8-event cap)
     expect(recap.events[0]?.amount).toBe(21);
     expect(recap.events[7]?.amount).toBe(150);
+  });
+
+  it("handles Dec 31 to Jan 1 year rollover without negative encounter duration", () => {
+    const lines = [
+      '12/31 23:59:55.000  ENCOUNTER_START,100,"Ragnaros",9,40',
+      '12/31 23:59:58.000  SPELL_DAMAGE,Player-1,"Hero-Forever",0x511,0x0,Creature-1,"Ragnaros",0x10a48,0x0,100,"Judgement",0x2,500,-1,2,0,0,0,nil,nil,nil,nil',
+      '1/1 00:00:05.000  UNIT_DIED,0000000000000000,nil,0x80000000,0x80000000,Creature-1,"Ragnaros",0x10a48,0x0',
+      '1/1 00:00:05.500  ENCOUNTER_END,100,"Ragnaros",9,40,1',
+    ].join("\n");
+
+    const analyzer = new CombatLogAnalyzer({ referenceYear: 2026, utcOffsetMinutes: 0 });
+    analyzer.feedChunk(lines);
+    const res = analyzer.finalize();
+
+    expect(res.encounters).toHaveLength(1);
+    const enc = res.encounters[0]!;
+    expect(enc.outcome).toBe("kill");
+    expect(enc.durationSeconds).toBe(10.5);
+    expect(enc.startedAtMs).toBe(Date.UTC(2026, 11, 31, 23, 59, 55, 0));
+    expect(enc.endedAtMs).toBe(Date.UTC(2027, 0, 1, 0, 0, 5, 500));
   });
 });

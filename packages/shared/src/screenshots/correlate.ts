@@ -52,6 +52,14 @@ const WOW_SCREENSHOT_FILENAME_RE =
   /^WoWScrnShot_(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.(jpg|jpeg|png|tga)$/i;
 
 /**
+ * Returns true if `filename` (or full path) matches WoW's screenshot naming pattern.
+ */
+export function isWowScreenshotFilename(filename: string): boolean {
+  const basename = filename.split(/[\\/]/).pop() ?? "";
+  return WOW_SCREENSHOT_FILENAME_RE.test(basename);
+}
+
+/**
  * Parses a WoW screenshot filename (`WoWScrnShot_MMDDYY_HHMMSS.<ext>`) into
  * a validated local Date and UTC epoch seconds. Browser & Web-Worker safe.
  */

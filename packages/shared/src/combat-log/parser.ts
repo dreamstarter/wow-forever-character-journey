@@ -1,7 +1,12 @@
 import type { CombatLogSubevent, ParsedCombatLogEvent } from "./types";
 
 const CLEU_LINE_RE =
-  /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(?:[+-]\d+)?\s+([A-Z0-9_]+),(.*)$/;
+  /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?([+-]\d{1,2}(?::?\d{2})?)?\s+([A-Z0-9_]+),(.*)$/;
+
+export interface ParseCombatLogOptions {
+  referenceYear?: number;
+  utcOffsetMinutes?: number;
+}
 
 const SUPPORTED_SUBEVENTS = new Set<string>([
   "SWING_DAMAGE",
@@ -132,6 +137,23 @@ function detectAdvancedBlockLength(
   return 0;
 }
 
+function parseInlineUtcOffsetMinutes(tzOffsetRaw: string | undefined): number | null {
+  if (!tzOffsetRaw) {
+    return null;
+  }
+  const match = /^([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(tzOffsetRaw.trim());
+  if (!match) {
+    return null;
+  }
+  const sign = match[1] === "-" ? -1 : 1;
+  const hours = Number.parseInt(match[2]!, 10);
+  const mins = match[3] ? Number.parseInt(match[3], 10) : 0;
+  if (!Number.isFinite(hours) || !Number.isFinite(mins) || hours > 14 || mins >= 60) {
+    return null;
+  }
+  return sign * (hours * 60 + mins);
+}
+
 function parseCleuTimestampMs(
   month: number,
   day: number,
@@ -140,14 +162,33 @@ function parseCleuTimestampMs(
   minute: number,
   second: number,
   millis: number,
-  referenceYear: number,
+  tzOffsetRaw: string | undefined,
+  options: ParseCombatLogOptions,
 ): number {
-  let year = referenceYear;
+  let year = options.referenceYear ?? new Date().getFullYear();
   if (yearRaw) {
     const parsedYear = Number.parseInt(yearRaw, 10);
     year = yearRaw.length === 2 ? 2000 + parsedYear : parsedYear;
   }
-  return Date.UTC(year, month - 1, day, hour, minute, second, millis);
+
+  const inlineOffsetMinutes = parseInlineUtcOffsetMinutes(tzOffsetRaw);
+  const explicitOffsetMinutes =
+    inlineOffsetMinutes !== null
+      ? inlineOffsetMinutes
+      : typeof options.utcOffsetMinutes === "number" &&
+          Number.isFinite(options.utcOffsetMinutes)
+        ? options.utcOffsetMinutes
+        : null;
+
+  if (explicitOffsetMinutes !== null) {
+    return (
+      Date.UTC(year, month - 1, day, hour, minute, second, millis) -
+      explicitOffsetMinutes * 60_000
+    );
+  }
+
+  // WoW combat logs without an inline timezone offset record local wall-clock time.
+  return new Date(year, month - 1, day, hour, minute, second, millis).getTime();
 }
 
 /**
@@ -156,7 +197,7 @@ function parseCleuTimestampMs(
  */
 export function parseCombatLogLine(
   line: string,
-  referenceYear = 2026,
+  optionsOrYear?: number | ParseCombatLogOptions,
 ): ParsedCombatLogEvent | null {
   const trimmed = line.trim();
   if (!trimmed) {
@@ -168,6 +209,11 @@ export function parseCombatLogLine(
     return null;
   }
 
+  const options: ParseCombatLogOptions =
+    typeof optionsOrYear === "number"
+      ? { referenceYear: optionsOrYear }
+      : (optionsOrYear ?? {});
+
   const month = Number.parseInt(match[1]!, 10);
   const day = Number.parseInt(match[2]!, 10);
   const yearRaw = match[3];
@@ -176,7 +222,8 @@ export function parseCombatLogLine(
   const second = Number.parseInt(match[6]!, 10);
   const millisRaw = match[7] ?? "0";
   const millis = Number.parseInt(millisRaw.padEnd(3, "0").slice(0, 3), 10);
-  const subevent = match[8]! as CombatLogSubevent;
+  const tzOffsetRaw = match[8];
+  const subevent = match[9]! as CombatLogSubevent;
 
   if (!SUPPORTED_SUBEVENTS.has(subevent)) {
     return null;
@@ -190,11 +237,12 @@ export function parseCombatLogLine(
     minute,
     second,
     millis,
-    referenceYear,
+    tzOffsetRaw,
+    options,
   );
   const timestampStr = `${month}/${day} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
 
-  const fields = splitCleuFields(match[9]!);
+  const fields = splitCleuFields(match[10]!);
 
   if (subevent === "ENCOUNTER_START") {
     if (fields.length < 4) {

@@ -265,4 +265,160 @@ describe("sync-watcher HearthTrailSyncClient", () => {
       emptyFile: true,
     });
   });
+
+  it("transcodes .tga WoW screenshots to WebP and uploads them cleanly", async () => {
+    const { wowDir, luaPath, screenshotsDir } = await makeWowDir();
+    const localDate = new Date(2026, 11, 14, 20, 0, 0);
+    const ts = Math.floor(localDate.getTime() / 1000);
+    await writeFile(luaPath, makeSampleLua(ts), "utf8");
+
+    // 2x2 uncompressed 24-bit TGA screenshot
+    const header = Buffer.alloc(18, 0);
+    header[2] = 2;
+    header.writeUInt16LE(2, 12);
+    header.writeUInt16LE(2, 14);
+    header[16] = 24;
+    const tgaPayload = Buffer.from([
+      0, 0, 255,
+      255, 0, 0,
+      0, 255, 0,
+      255, 255, 255,
+    ]);
+    await writeFile(
+      path.join(screenshotsDir, "WoWScrnShot_121426_200001.tga"),
+      Buffer.concat([header, tgaPayload]),
+    );
+
+    const signedContentTypes: string[] = [];
+    const mockFetch: FetchLike = async (url, init) => {
+      if (url.endsWith("/api/sync/events")) {
+        const body = JSON.parse(String(init?.body)) as {
+          events: Array<{ eventHash: string; ts: number }>;
+        };
+        return new Response(
+          JSON.stringify({
+            status: "success",
+            preservedCloudData: false,
+            syncRunId: "11111111-1111-4111-8111-111111111111",
+            character: {
+              id: "22222222-2222-4222-8222-222222222222",
+              firstName: "Lunicide",
+              surname: "Moonweaver",
+              currentLevel: 52,
+              hcStatus: "alive",
+            },
+            eventsInserted: 1,
+            eventsSkipped: 0,
+            snapshotsInserted: 0,
+            snapshotsSkipped: 0,
+            warnings: [],
+            eventRefs: [
+              {
+                eventId: "33333333-3333-4333-8333-333333333333",
+                eventHash: body.events[0]!.eventHash,
+                type: "LEVEL_UP",
+                ts: body.events[0]!.ts,
+                screenshotRequestedAt: body.events[0]!.ts,
+                level: 52,
+              },
+            ],
+            hcTransitionedToFallen: false,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/api/sync/screenshots/sign")) {
+        const body = JSON.parse(String(init?.body)) as { contentType: string };
+        signedContentTypes.push(body.contentType);
+        return new Response(
+          JSON.stringify({
+            storagePath: "user/char/tga-hash.webp",
+            signedUrl: "https://storage.example.test/upload-tga",
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "https://storage.example.test/upload-tga") {
+        return new Response(null, { status: 200 });
+      }
+      if (url.endsWith("/api/sync/screenshots/commit")) {
+        return new Response(
+          JSON.stringify({ screenshot: { id: "55555555-5555-4555-8555-555555555555" } }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const backupRoot = path.join(wowDir, ".hearth-and-trail-backups");
+    const client = new HearthTrailSyncClient({
+      config: makeConfig(wowDir),
+      queue: new OfflineSyncQueue(backupRoot),
+      shotTracker: new UploadedScreenshotTracker(backupRoot),
+      fetchImpl: mockFetch,
+    });
+
+    const result = await client.processLuaFile(luaPath);
+    expect(result.screenshotsUploaded).toBe(1);
+    expect(signedContentTypes).toEqual(["image/webp"]);
+  });
+
+  it("queues empty-file cold-start warnings when offline and delivers them on recovery", async () => {
+    const { wowDir, luaPath } = await makeWowDir();
+    await writeFile(luaPath, "HearthAndTrailDB = {}", "utf8");
+
+    const backupRoot = path.join(wowDir, ".hearth-and-trail-backups");
+    const queue = new OfflineSyncQueue(backupRoot);
+    const shotTracker = new UploadedScreenshotTracker(backupRoot);
+
+    const offlineClient = new HearthTrailSyncClient({
+      config: makeConfig(wowDir, { uploadScreenshots: false }),
+      queue,
+      shotTracker,
+      fetchImpl: async () =>
+        new Response(JSON.stringify({ error: "Service Unavailable" }), { status: 503 }),
+    });
+
+    const offlineRes = await offlineClient.processLuaFile(luaPath);
+    expect(offlineRes.queuedCount).toBe(1);
+    expect(offlineRes.warnings.some((w) => w.includes("Could not deliver"))).toBe(true);
+    expect(queue.size()).toBe(1);
+
+    // Move queued item nextAttemptAt into the past to simulate retry backoff elapsed
+    const loaded = await queue.load();
+    loaded[0]!.nextAttemptAt = Date.now() - 1_000;
+
+    const delivered: unknown[] = [];
+    const recoveredClient = new HearthTrailSyncClient({
+      config: makeConfig(wowDir, { uploadScreenshots: false }),
+      queue,
+      shotTracker,
+      fetchImpl: async (_url, init) => {
+        delivered.push(JSON.parse(String(init?.body)));
+        return new Response(
+          JSON.stringify({
+            status: "warning",
+            preservedCloudData: true,
+            syncRunId: "66666666-6666-4666-8666-666666666666",
+            character: null,
+            eventsInserted: 0,
+            eventsSkipped: 0,
+            snapshotsInserted: 0,
+            snapshotsSkipped: 0,
+            warnings: ["empty"],
+            eventRefs: [],
+            hcTransitionedToFallen: false,
+          }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const flushed = await recoveredClient.flushOfflineQueue();
+    expect(flushed).toEqual({ succeeded: 1, remaining: 0 });
+    expect(delivered[0]).toMatchObject({
+      source: "node_watcher",
+      emptyFile: true,
+    });
+  });
 });

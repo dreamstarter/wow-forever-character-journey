@@ -1,3 +1,4 @@
+import { PLATFORM_COMPAT } from "@hearth-and-trail/shared/compat";
 import { z } from "zod";
 
 const PLACEHOLDER_PATTERNS = [
@@ -81,10 +82,18 @@ export function getBattleNetEnv(): BattleNetEnvConfig {
 
   z.string().url().parse(redirectUri);
 
-  const us = process.env.BNET_FOREVER_STATIC_NAMESPACE_US?.trim() || "static-1.60.1_70399-forever-us";
-  const eu = process.env.BNET_FOREVER_STATIC_NAMESPACE_EU?.trim() || "static-1.60.1_70399-forever-eu";
-  const kr = process.env.BNET_FOREVER_STATIC_NAMESPACE_KR?.trim() || "static-1.60.1_70399-forever-kr";
-  const tw = process.env.BNET_FOREVER_STATIC_NAMESPACE_TW?.trim() || "static-1.60.1_70399-forever-tw";
+  const us =
+    process.env.BNET_FOREVER_STATIC_NAMESPACE_US?.trim() ||
+    PLATFORM_COMPAT.defaultStaticNamespaces.us;
+  const eu =
+    process.env.BNET_FOREVER_STATIC_NAMESPACE_EU?.trim() ||
+    PLATFORM_COMPAT.defaultStaticNamespaces.eu;
+  const kr =
+    process.env.BNET_FOREVER_STATIC_NAMESPACE_KR?.trim() ||
+    PLATFORM_COMPAT.defaultStaticNamespaces.kr;
+  const tw =
+    process.env.BNET_FOREVER_STATIC_NAMESPACE_TW?.trim() ||
+    PLATFORM_COMPAT.defaultStaticNamespaces.tw;
 
   return {
     clientId,

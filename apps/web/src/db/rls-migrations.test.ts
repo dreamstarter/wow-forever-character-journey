@@ -1,0 +1,86 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const MIGRATIONS_DIR = path.resolve(__dirname, "migrations");
+
+function loadCombinedMigrations(): Array<{ filename: string; sql: string }> {
+  const files = readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith(".sql"))
+    .sort();
+  return files.map((filename) => ({
+    filename,
+    sql: readFileSync(path.join(MIGRATIONS_DIR, filename), "utf8"),
+  }));
+}
+
+describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
+  it("enables RLS on every table created in public schema", () => {
+    const migrations = loadCombinedMigrations();
+    expect(migrations.length).toBeGreaterThan(0);
+
+    const allSql = migrations.map((m) => m.sql).join("\n");
+    const createdTables = new Set<string>();
+    const createTableRe =
+      /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?public\.([a-zA-Z_][a-zA-Z0-9_]*)/gi;
+
+    for (const match of allSql.matchAll(createTableRe)) {
+      createdTables.add(match[1]!.toLowerCase());
+    }
+
+    expect(createdTables.size).toBeGreaterThan(0);
+
+    for (const table of createdTables) {
+      const enableRlsRe = new RegExp(
+        `ALTER\\s+TABLE\\s+public\\.${table}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`,
+        "i",
+      );
+      expect(
+        enableRlsRe.test(allSql),
+        `Expected public.${table} to enable ROW LEVEL SECURITY`,
+      ).toBe(true);
+    }
+  });
+
+  it("never uses auth.role() and wraps every policy auth.uid() lookup as (select auth.uid())", () => {
+    const migrations = loadCombinedMigrations();
+
+    for (const { filename, sql } of migrations) {
+      expect(
+        /\bauth\.role\s*\(\s*\)/i.test(sql),
+        `${filename} must not call deprecated/unindexed auth.role()`,
+      ).toBe(false);
+
+      const stripped = sql.replace(
+        /\(\s*select\s+auth\.uid\s*\(\s*\)\s*\)/gi,
+        "",
+      );
+      expect(
+        /\bauth\.uid\s*\(\s*\)/i.test(stripped),
+        `${filename} contains unwrapped auth.uid() — wrap as (select auth.uid())`,
+      ).toBe(false);
+    }
+  });
+
+  it("isolates SECURITY DEFINER functions inside non-exposed private schema with empty search_path", () => {
+    const migrations = loadCombinedMigrations();
+    const allSql = migrations.map((m) => m.sql).join("\n");
+    const fnBlocks = allSql.match(
+      /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+[\s\S]*?\$\$[\s\S]*?\$\$;/gi,
+    );
+
+    expect(fnBlocks).not.toBeNull();
+    for (const fnSql of fnBlocks ?? []) {
+      if (/SECURITY\s+DEFINER/i.test(fnSql)) {
+        expect(
+          /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+private\./i.test(fnSql),
+          "SECURITY DEFINER function must live in `private` schema",
+        ).toBe(true);
+        expect(
+          /SET\s+search_path\s*=\s*''/i.test(fnSql),
+          "SECURITY DEFINER function must set search_path = ''",
+        ).toBe(true);
+      }
+    }
+  });
+});

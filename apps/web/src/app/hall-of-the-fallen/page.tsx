@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   HallOfTheFallenClient,
@@ -6,6 +7,24 @@ import {
 import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+
+export const metadata: Metadata = {
+  title: "Hall of the Fallen — Hearth and Trail",
+  description:
+    "Hardcore memorials honoring fallen World of Warcraft: Forever heroes, their final moments, killer attributions, and level milestones.",
+  openGraph: {
+    title: "Hall of the Fallen — Hearth and Trail",
+    description:
+      "Hardcore memorials honoring fallen World of Warcraft: Forever heroes, their final moments, and survival journeys.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Hall of the Fallen — Hearth and Trail",
+    description:
+      "Hardcore memorials honoring fallen World of Warcraft: Forever heroes and their final moments.",
+  },
+};
 
 export const dynamic = "force-dynamic";
 

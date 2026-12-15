@@ -2,6 +2,14 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.5.0] - 2026-12-15 (Visual Redesign & Pre-Flight Guardrails)
+
+### Web Companion & Platform Guardrails
+- **Illuminated Cartographer's Tome Redesign:** Atmospheric `/` hero, `<CornerBrackets />` & `<SectionDivider />` ornamental framing, consolidated single-bar Azeroth Map HUD with parallax-free 3:2 framing, slimmer Time Machine dock, Paper-Doll pedestal lighting & smart snapshot diffing, and responsive mobile polish.
+- **Shared Compatibility Manifest:** Added `@hearth-and-trail/shared/compat` (`PLATFORM_COMPAT`) and surfaced unified web/addon/watcher/WoW Forever `1.60.1` (`16001`)/schema metadata on `/api/health`.
+- **PR CI & Postgres RLS Test Harness:** Added GitHub Actions PR CI (`typecheck`, `test`, `lint`, `build`, `luac5.1 -p`), static SQL migration RLS checks, and a rolled-back live Postgres RLS verification script (`pnpm test:rls`).
+- **Pre-Flight Reliability Fixes:** Fixed local-vs-UTC combat-log timestamp conversion & New Year rollover in `@hearth-and-trail/shared/combat-log`, added `.tga` screenshot decoding & upload parity in `@hearth-and-trail/sync-watcher`, queued offline empty-file warnings cleanly, and added Open Graph metadata on `/hall-of-the-fallen`.
+
 ## [0.4.0] - 2026-12-15 (Web Companion & Pre-Guild-Share Polish)
 
 ### Web Companion

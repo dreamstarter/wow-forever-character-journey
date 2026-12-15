@@ -1,0 +1,73 @@
+name: CI Verification
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-monorepo:
+    name: Typecheck, Test, Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Workspace typecheck
+        run: pnpm -r typecheck
+
+      - name: Workspace unit tests
+        run: pnpm -r test
+
+      - name: Web lint
+        run: pnpm --filter @hearth-and-trail/web lint
+
+      - name: Web production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          NEXT_PUBLIC_APP_URL: https://hearth-and-trail.vercel.app
+        run: pnpm --filter @hearth-and-trail/web build
+
+  validate-addon-lua:
+    name: Addon Lua Syntax & Packaging Guardrail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1 compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+
+      - name: Validate Lua syntax and TOC integrity
+        run: |
+          luac5.1 -p addon/HearthAndTrail/*.lua
+          grep -E '\.lua\s*$' addon/HearthAndTrail/HearthAndTrail.toc | tr -d '\r' | while read -r file; do
+            test -f "addon/HearthAndTrail/$file" || { echo "Missing TOC Lua file: $file"; exit 1; }
+          done
+          if find addon/HearthAndTrail -type f \( -iname '*.exe' -o -iname '*.bat' -o -iname '*.ps1' \) | grep -q .; then
+            echo "Executable or script file found inside addon/HearthAndTrail/"
+            exit 1
+          fi

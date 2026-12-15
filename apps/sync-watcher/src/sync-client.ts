@@ -3,7 +3,9 @@ import path from "node:path";
 import {
   buildHashedSyncBatches,
   correlateScreenshotsToEvents,
+  isWowScreenshotFilename,
   parseHearthAndTrailLua,
+  PLATFORM_COMPAT,
   type HashedSyncBatch,
 } from "@hearth-and-trail/shared";
 import {
@@ -14,6 +16,7 @@ import {
 } from "./backup";
 import type { WatcherConfig } from "./config";
 import type { OfflineSyncQueue, UploadedScreenshotTracker } from "./queue";
+import { decodeTgaToRgba } from "./tga";
 
 export interface SyncedEventRef {
   eventId: string;
@@ -74,37 +77,52 @@ interface EncodedScreenshot {
   height?: number;
 }
 
-const IMAGE_EXT_RE = /\.(jpg|jpeg|png)$/i;
+type SharpPipelineFactory = (
+  input: Buffer,
+  options?: { raw: { width: number; height: number; channels: 4 } },
+) => {
+  rotate: () => SharpChain;
+  resize: (opts: { width: number; withoutEnlargement: boolean }) => SharpChain;
+};
+
+interface SharpChain {
+  resize: (opts: { width: number; withoutEnlargement: boolean }) => SharpChain;
+  webp: (opts: { quality: number }) => {
+    toBuffer: (opts: {
+      resolveWithObject: true;
+    }) => Promise<{ data: Buffer; info: { width: number; height: number } }>;
+  };
+}
 
 async function encodeScreenshotForUpload(
   fullPath: string,
-): Promise<EncodedScreenshot> {
+  log?: (msg: string) => void,
+): Promise<EncodedScreenshot | null> {
   const rawBuffer = await readFile(fullPath);
   const ext = path.extname(fullPath).toLowerCase();
-  const fallbackContentType: "image/jpeg" | "image/png" =
-    ext === ".png" ? "image/png" : "image/jpeg";
 
   try {
     const sharpPkg = "sharp";
-    const sharpModule = (await import(sharpPkg)) as {
-      default: (buf: Buffer) => {
-        rotate: () => {
-          resize: (opts: { width: number; withoutEnlargement: boolean }) => {
-            webp: (opts: { quality: number }) => {
-              toBuffer: (opts: {
-                resolveWithObject: true;
-              }) => Promise<{ data: Buffer; info: { width: number; height: number } }>;
-            };
-          };
-        };
-      };
-    };
+    const sharpModule = (await import(sharpPkg)) as { default: SharpPipelineFactory };
     const sharpFn = sharpModule.default;
-    const pipeline = sharpFn(rawBuffer).rotate().resize({
-      width: 1920,
-      withoutEnlargement: true,
-    });
-    const { data, info } = await pipeline
+
+    let chain: SharpChain;
+    if (ext === ".tga") {
+      const decoded = decodeTgaToRgba(rawBuffer);
+      chain = sharpFn(decoded.data, {
+        raw: { width: decoded.width, height: decoded.height, channels: 4 },
+      }).resize({
+        width: 1920,
+        withoutEnlargement: true,
+      });
+    } else {
+      chain = sharpFn(rawBuffer).rotate().resize({
+        width: 1920,
+        withoutEnlargement: true,
+      });
+    }
+
+    const { data, info } = await chain
       .webp({ quality: 82 })
       .toBuffer({ resolveWithObject: true });
 
@@ -114,7 +132,16 @@ async function encodeScreenshotForUpload(
       width: info.width,
       height: info.height,
     };
-  } catch {
+  } catch (err) {
+    if (ext === ".tga") {
+      log?.(
+        `[sync-watcher] Skipping TGA screenshot ${path.basename(fullPath)}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    }
+
+    const fallbackContentType: "image/jpeg" | "image/png" =
+      ext === ".png" ? "image/png" : "image/jpeg";
     return {
       buffer: rawBuffer,
       contentType: fallbackContentType,
@@ -129,10 +156,7 @@ async function listLocalScreenshots(
     const entries = await readdir(screenshotsDir, { withFileTypes: true });
     const candidates: LocalScreenshotCandidate[] = [];
     for (const entry of entries) {
-      if (!entry.isFile() || !IMAGE_EXT_RE.test(entry.name)) {
-        continue;
-      }
-      if (!/^WoWScrnShot_/i.test(entry.name)) {
+      if (!entry.isFile() || !isWowScreenshotFilename(entry.name)) {
         continue;
       }
       const fullPath = path.join(screenshotsDir, entry.name);
@@ -175,6 +199,8 @@ async function postJson<T>(
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
+        "User-Agent": `HearthAndTrail-SyncWatcher/${PLATFORM_COMPAT.watcherVersion}`,
+        "X-HAT-Watcher-Version": PLATFORM_COMPAT.watcherVersion,
       },
       body: JSON.stringify(body),
     });
@@ -307,7 +333,10 @@ export class HearthTrailSyncClient {
         continue;
       }
 
-      const encoded = await encodeScreenshotForUpload(match.file.fullPath);
+      const encoded = await encodeScreenshotForUpload(match.file.fullPath, this.log);
+      if (!encoded) {
+        continue;
+      }
 
       const signRes = await postJson<{
         storagePath: string;
@@ -378,13 +407,34 @@ export class HearthTrailSyncClient {
 
     for (const item of dueItems) {
       try {
-        await this.sendBatchAndScreenshots(item.batch);
-        await this.queue.markSucceeded(item.id);
-        succeeded += 1;
+        if (item.kind === "empty_file" && item.emptyFileNotice) {
+          await postJson<ApiSyncEventsResponse>(
+            this.fetchImpl,
+            `${this.config.apiUrl}/api/sync/events`,
+            this.config.token,
+            {
+              source: "node_watcher",
+              emptyFile: true,
+              warnings: item.emptyFileNotice.warnings,
+            },
+          );
+          await this.queue.markSucceeded(item.id);
+          succeeded += 1;
+        } else if (item.batch) {
+          await this.sendBatchAndScreenshots(item.batch);
+          await this.queue.markSucceeded(item.id);
+          succeeded += 1;
+        } else {
+          await this.queue.markSucceeded(item.id);
+        }
       } catch (err) {
+        const label =
+          item.kind === "empty_file"
+            ? `empty-file warning (${item.emptyFileNotice?.accountName ?? "unknown"})`
+            : `batch ${item.batch?.characterKey ?? item.id}`;
         if (err instanceof SyncHttpError && !err.retryable) {
           this.log(
-            `[sync-watcher] Dropping non-retryable batch ${item.batch.characterKey} (HTTP ${err.statusCode}): ${err.message}`,
+            `[sync-watcher] Dropping non-retryable ${label} (HTTP ${err.statusCode}): ${err.message}`,
           );
           await this.queue.markSucceeded(item.id);
         } else {
@@ -431,17 +481,29 @@ export class HearthTrailSyncClient {
         );
       }
 
+      let queuedEmptyNoticeCount = 0;
       if (!this.config.dryRun && this.config.token) {
-        await postJson<ApiSyncEventsResponse>(
-          this.fetchImpl,
-          `${this.config.apiUrl}/api/sync/events`,
-          this.config.token,
-          {
-            source: "node_watcher",
-            emptyFile: true,
-            warnings,
-          },
-        ).catch(() => undefined);
+        try {
+          await postJson<ApiSyncEventsResponse>(
+            this.fetchImpl,
+            `${this.config.apiUrl}/api/sync/events`,
+            this.config.token,
+            {
+              source: "node_watcher",
+              emptyFile: true,
+              warnings,
+            },
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          const offlineWarn = `Could not deliver empty/cold-start SavedVariables warning (${msg}).`;
+          warnings.push(offlineWarn);
+          this.log(`[sync-watcher] WARN: ${offlineWarn}`);
+          if (!(err instanceof SyncHttpError) || err.retryable) {
+            await this.queue.enqueueEmptyFileNotice(accountName, [...warnings], msg);
+            queuedEmptyNoticeCount = 1;
+          }
+        }
       }
 
       return {
@@ -453,7 +515,7 @@ export class HearthTrailSyncClient {
         eventsSkipped: 0,
         snapshotsInserted: 0,
         screenshotsUploaded: 0,
-        queuedCount: 0,
+        queuedCount: queuedEmptyNoticeCount,
         warnings,
       };
     }

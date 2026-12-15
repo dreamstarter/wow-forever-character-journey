@@ -88,8 +88,13 @@ interface ActiveEncounter {
  * Segments encounters and aggregates combatant metrics, 5s timelines, and
  * bounded 10s/8-event death recaps without retaining raw log lines.
  */
+const ROLLOVER_BACKWARD_THRESHOLD_MS = 180 * 86_400_000;
+const LINE_EXPLICIT_YEAR_RE = /^\d{1,2}\/\d{1,2}\/\d{2,4}\s/;
+
 export class CombatLogAnalyzer {
-  private readonly referenceYear: number;
+  private referenceYear: number;
+  private readonly utcOffsetMinutes?: number;
+  private lastObservedTimestampMs: number | null = null;
   private trailingLine = "";
   private linesParsed = 0;
   private eventsRecognized = 0;
@@ -97,8 +102,9 @@ export class CombatLogAnalyzer {
   private activeEncounter: ActiveEncounter | null = null;
   private readonly completedEncounters: EncounterSummary[] = [];
 
-  constructor(options?: { referenceYear?: number }) {
-    this.referenceYear = options?.referenceYear ?? 2026;
+  constructor(options?: { referenceYear?: number; utcOffsetMinutes?: number }) {
+    this.referenceYear = options?.referenceYear ?? new Date().getFullYear();
+    this.utcOffsetMinutes = options?.utcOffsetMinutes;
   }
 
   getLinesParsed(): number {
@@ -157,11 +163,29 @@ export class CombatLogAnalyzer {
     }
 
     this.linesParsed += 1;
-    const parsed = parseCombatLogLine(trimmed, this.referenceYear);
+    let parsed = parseCombatLogLine(trimmed, {
+      referenceYear: this.referenceYear,
+      utcOffsetMinutes: this.utcOffsetMinutes,
+    });
     if (!parsed) {
       return;
     }
 
+    // Handle Dec 31 -> Jan 1 year rollover when lines omit explicit year.
+    if (
+      !LINE_EXPLICIT_YEAR_RE.test(trimmed) &&
+      this.lastObservedTimestampMs !== null &&
+      parsed.timestampMs < this.lastObservedTimestampMs - ROLLOVER_BACKWARD_THRESHOLD_MS
+    ) {
+      this.referenceYear += 1;
+      parsed =
+        parseCombatLogLine(trimmed, {
+          referenceYear: this.referenceYear,
+          utcOffsetMinutes: this.utcOffsetMinutes,
+        }) ?? parsed;
+    }
+
+    this.lastObservedTimestampMs = parsed.timestampMs;
     this.eventsRecognized += 1;
     this.handleEvent(parsed);
   }

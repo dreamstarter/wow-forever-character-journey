@@ -8,6 +8,8 @@
 * **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — System topology, Lua addon spec, Drizzle/PostgreSQL schema, RLS, and API contracts
 * **[docs/DESIGN.md](docs/DESIGN.md)** — Visual identity, Leaflet Azeroth map, Time Machine paper-doll, Hardcore Hall of the Fallen, and accessibility
 * **[docs/ROADMAP.md](docs/ROADMAP.md)** — Five-phase execution roadmap, risks, and testing matrix
+* **[docs/COMPETITIVE_PLAN.md](docs/COMPETITIVE_PLAN.md)** — Competitive addon analysis and prioritized product recommendations
+* **[docs/COMPETITIVE_ROADMAP.md](docs/COMPETITIVE_ROADMAP.md)** — Post-v0.5.0 development roadmap (v0.6.0–v1.1.0) and codebase overlap audit
 
 ## Monorepo Structure
 

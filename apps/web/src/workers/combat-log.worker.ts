@@ -22,9 +22,8 @@ const CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB slices
 
 self.addEventListener("message", async (event: MessageEvent<WorkerInputMessage>) => {
   try {
-    const analyzer = new CombatLogAnalyzer();
-
     if (event.data.type === "analyze-text") {
+      const analyzer = new CombatLogAnalyzer();
       const text = event.data.text;
       analyzer.feedChunk(text);
       const result = analyzer.finalize();
@@ -34,6 +33,11 @@ self.addEventListener("message", async (event: MessageEvent<WorkerInputMessage>)
     }
 
     const file = event.data.file;
+    const referenceYear =
+      typeof file.lastModified === "number" && file.lastModified > 0
+        ? new Date(file.lastModified).getFullYear()
+        : undefined;
+    const analyzer = new CombatLogAnalyzer({ referenceYear });
     const totalBytes = file.size;
     let offset = 0;
 

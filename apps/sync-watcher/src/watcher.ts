@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isWowScreenshotFilename } from "@hearth-and-trail/shared";
 import chokidar from "chokidar";
 import { maskToken, type WatcherConfig } from "./config";
 import { OfflineSyncQueue, UploadedScreenshotTracker } from "./queue";
@@ -173,7 +174,7 @@ export async function startContinuousWatcher(
       handleLuaEvent(addedPath);
       return;
     }
-    if (/WoWScrnShot_.+\.(jpg|jpeg|png)$/i.test(path.basename(addedPath))) {
+    if (isWowScreenshotFilename(path.basename(addedPath))) {
       const luaFiles = await findSavedVariablesFiles(config.wowDir);
       for (const luaFile of luaFiles) {
         scheduleSync(luaFile, `screenshot ${path.basename(addedPath)}`);
