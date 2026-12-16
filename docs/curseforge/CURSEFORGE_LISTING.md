@@ -20,6 +20,7 @@ This document contains copy-pasteable store text, moderation notes, and step-by-
 
 ## 2. CurseForge Project Form Fields
 
+* **Live CurseForge URL:** https://www.curseforge.com/wow/addons/hearth-and-trail (Project ID `1877080`)
 * **Game:** `World of Warcraft`
 * **Game Flavor (File Release):** `Forever` (`1.60.1` / Interface `16001`)
 * **Project Name:** `Hearth and Trail`
@@ -58,6 +59,7 @@ Every time you level up, cross a zone border, enter a dungeon, turn in a quest, 
 - **Notable Loot & Quest Turn-Ins:** Logs configurable loot quality drops (`Uncommon+` by default) and resolved quest titles (`QUEST_TURN_IN`).
 - **Hardcore Mode Emphasis:** Auto-detects Hardcore characters, triggers a final `Screenshot()` on `PLAYER_DEAD` (with combat-lockdown-safe `pcall` killer capture), and records a dedicated `DEATH` snapshot for Memorial cards.
 - **Monotonic Sync Sequences:** Safe against empty/cold-start `SavedVariables` overwrites, with built-in pruning (`/hat prune-synced`) that keeps sequence numbers continuous.
+- **Guild Metadata (`v0.4.1`):** Safely reads player guild name and rank via `PLAYER_GUILD_UPDATE` for opt-in Guild Chronicles and `<Guild>` display in `/hat status`.
 - **Account Vault Telemetry (`v0.4.0`):** Safely records equipped bags, cached bank contents (when visiting a bank), currencies, professions, faction standings, dungeon/raid lockouts, and mount/pet counts for the private cross-alt Account Vault on the web companion.
 
 ---
@@ -81,11 +83,12 @@ Every time you level up, cross a zone border, enter a dungeon, turn in a quest, 
 ## Optional Web Chronicle Companion
 
 Visit **[hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app)** to turn your local `SavedVariables\HearthAndTrail.lua` and `_forever_\Screenshots\` into:
-- An interactive **Azeroth Trail Map** color-coded by level bracket
-- A **Milestone Story Feed** with correlated Screenshot Lightbox & personal journal notes
-- A **Time Machine** gear & treasury scrubber across every level
+- An interactive **Azeroth Trail Map** color-coded by level bracket with 1-click zone/route **Locate**
+- A **Semantic Route & Story Feed** with quest rewards, correlated Screenshot Lightbox, and shareable milestone cards
+- A **Time Machine** gear & treasury scrubber across every level plus `/played` Gold/hr and Progression analytics
 - Battle.net Forever Armory enrichment (Professions, Talents, Reputations, Achievements)
-- A dedicated **Hall of the Fallen** Memorial gallery for Hardcore heroes
+- A private, owner-only **Account Vault** (`/vault`) across all of your WoW: Forever alts
+- A dedicated **Hall of the Fallen** Memorial gallery, opt-in **Guild Chronicles**, **Public Rosters**, and **Leaderboards**
 
 ---
 
@@ -99,26 +102,22 @@ Visit **[hearth-and-trail.vercel.app](https://hearth-and-trail.vercel.app)** to 
 
 ## 4. Recommended Screenshot Gallery (Upload 3–4 Shots)
 
-1. **In-Game `/hat status` Chat Output:** Clean screenshot showing `[Hearth & Trail] v0.4.0 | US:Character-Surname [Ruleset] (Lv ...)` and sync telemetry in WoW: Forever.
+1. **In-Game `/hat status` Chat Output:** Clean screenshot showing `[Hearth & Trail] v0.4.1 | US:Character-Surname <Guild> [Ruleset] (Lv ...)` and sync telemetry in WoW: Forever.
 2. **Chronicle Split View (Azeroth Map + Story Feed):** Show your traveled route pins alongside milestone cards and screenshot thumbnails.
 3. **19-Slot Paper-Doll & Character Sheet Tab:** Showcase equipped Forever items, Armory talents, professions, and reputations.
 4. **Hardcore Memorial Card / Hall of the Fallen** *(optional if showcasing Hardcore support)*.
 
 ---
 
-## 5. Step-by-Step CurseForge Portal & CI Setup
+## 5. Automated Publishing Setup (Active — Project ID `1877080`)
 
-### Initial Submission
+### Initial Portal Checklist (Complete)
 
-1. Sign in at `https://authors.curseforge.com/` and click **Start a Project** → **World of Warcraft** → **Addons**.
-2. Paste the fields and description above, upload [`icon-512.png`](./icon-512.png), and set License to **MIT License**.
-3. Upload **`dist/HearthAndTrail.zip`** (built by `pnpm addon:package`, containing **only** `.toc`, `.lua`, and `LICENSE`).
-4. Under **Game Versions**, select **WoW: Forever (`1.60.1`)**.
-5. Paste the `v0.4.0` / `v0.7.0` section from [`CHANGELOG.md`](../../CHANGELOG.md) as the file changelog and submit for moderation review.
+1. Published under **World of Warcraft** → **Addons** → **Forever (`1.60.1`)** at https://www.curseforge.com/wow/addons/hearth-and-trail with [`icon-512.png`](./icon-512.png) and **MIT License**.
+2. Tagged addon releases via `git tag -a v0.x.y ... && git push origin v0.x.y` automatically upload cleanly packaged zips (`HearthAndTrail-<tag>-forever.zip`).
 
-### Enable One-Click Auto-Publishing (Approved Project ID: `1877080`)
-The project has been approved on CurseForge with numeric **Project ID `1877080`**:
-1. [`addon/HearthAndTrail/HearthAndTrail.toc`](../../addon/HearthAndTrail/HearthAndTrail.toc) is wired with `## X-Curse-Project-ID: 1877080`.
-2. GitHub repository variable `CURSEFORGE_PROJECT_ID` is configured as `1877080`.
-3. Generate a CurseForge API Token in your CurseForge Account Settings → API Tokens and add it as GitHub repository secret **`CF_API_KEY`** (via `gh secret set CF_API_KEY` or **Settings → Secrets and variables → Actions**).
-4. Any future `git tag v0.x.y && git push origin v0.x.y` will automatically publish the addon zip to **CurseForge** (`.github/workflows/release-curseforge.yml`) alongside the standalone Windows Sync Watcher release on **GitHub Releases** (`.github/workflows/release-watcher.yml`).
+### Automated Release Pipeline (Verified Live on `v0.9.0`)
+1. [`addon/HearthAndTrail/HearthAndTrail.toc`](../../addon/HearthAndTrail/HearthAndTrail.toc) specifies `## X-Curse-Project-ID: 1877080` and `## Interface: 16001`.
+2. Repository-root [`.pkgmeta`](../../.pkgmeta) maps `HearthAndTrail/addon/HearthAndTrail: HearthAndTrail` while ignoring non-addon monorepo directories and preserving `LICENSE`.
+3. GitHub Actions repository variable `CURSEFORGE_PROJECT_ID=1877080` and secret `CF_API_KEY` are configured.
+4. Pushing any `v*` tag triggers [`.github/workflows/release-curseforge.yml`](../../.github/workflows/release-curseforge.yml) (`BigWigsMods/packager@v2` -> `HearthAndTrail-v0.9.0-forever.zip` uploaded to CurseForge) alongside [`.github/workflows/release-watcher.yml`](../../.github/workflows/release-watcher.yml) (`HearthAndTrail-SyncWatcher-win64.zip` + `HearthAndTrail.zip` on GitHub Releases).

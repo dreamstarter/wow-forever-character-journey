@@ -14,6 +14,7 @@
 - **`pnpm` PATH:** Always prepend `$env:PATH = "$env:APPDATA\npm;$env:PATH";` before `pnpm` commands.
 - **WoW: Forever Install Path:** User's client lives at `G:\World of Warcraft\_forever_` (addons at `G:\World of Warcraft\_forever_\Interface\AddOns\HearthAndTrail`, `SavedVariables` at `G:\World of Warcraft\_forever_\WTF\Account\DREAMSTARTER\SavedVariables\HearthAndTrail.lua`). Use `scripts/install-addon.ps1` to install addon changes.
 - **Standalone Sync Watcher (`apps/sync-watcher`):** Active Windows background daemon + interactive Setup Wizard (`HearthAndTrail-SyncWatcher.exe`). Use `pnpm watcher:package` (`scripts/build-watcher-release.ps1`) to bundle the standalone release zip (`dist/HearthAndTrail-SyncWatcher-win64.zip`).
+- **CurseForge & Package Manager:** Live CurseForge addon at `https://www.curseforge.com/wow/addons/hearth-and-trail` (Project `#1877080`), packaged automatically on `v*` tags via root `.pkgmeta` and `.github/workflows/release-curseforge.yml`. Root `package.json` pins `"packageManager": "pnpm@12.29.0"` — run `pnpm install --lockfile-only` if updating `packageManager` so CI `--frozen-lockfile` stays in sync.
 - **Vercel CLI:** Run Vercel CLI via `Push-Location apps/web; npx --yes vercel@latest ...; Pop-Location`.
 
 ## Next.js & Monorepo Guardrails
@@ -24,6 +25,8 @@
   - `@hearth-and-trail/shared/screenshots`
   - `@hearth-and-trail/shared/coords`
   - `@hearth-and-trail/shared/combat-log`
+  - `@hearth-and-trail/shared/compat`
+  - `@hearth-and-trail/shared/vault`
 - **Next.js Dynamic Route Segments:** Under `apps/web/src/app/api/characters/`, always use `[region]/[slug]/...` (`refresh`, `timeline`, `snapshots`). Never add sibling dynamic routes with a different slug name such as `[id]`.
 - **Stale `.next` Types:** If you remove or rename Next.js routes, delete `apps/web/.next` before running `tsc --noEmit`.
 
@@ -43,3 +46,4 @@ Before committing or pushing code changes, verify:
 4. `pnpm --filter @hearth-and-trail/web build`
 5. `pnpm addon:package` (whenever `addon/` files change; automatically syncs both `dist/HearthAndTrail.zip` and `apps/web/public/downloads/HearthAndTrail.zip`, and run `luac -p addon/HearthAndTrail/*.lua` if Lua is installed or test load in WoW: Forever)
 6. `pnpm watcher:package` (whenever `apps/sync-watcher/` or bundled `addon/` files change)
+7. `pnpm test:rls` (whenever database schema, migrations, or Supabase RLS policies change)

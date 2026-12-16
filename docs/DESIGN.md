@@ -57,19 +57,25 @@ The interface should feel like a living cartographer's ledger paired with crisp,
 
 | Route | View Name | Primary Purpose |
 | :--- | :--- | :--- |
-| `/` | **Roster & Chronicle Hub** | Grid of synced & Battle.net-discovered characters (name + surname, ruleset badge, Hardcore alive/fallen status, level, `/played`, last zone, quick "Open Chronicle", "Share", & "Sync" CTAs, plus a **Hardcore Only** filter toggle). |
-| `/c/[region]/[slug]` | **Character Chronicle Workspace** | Core experience combining the **Interactive Azeroth Map**, **Milestone Story Feed**, **Telemetry Charts**, **Sticky Time Machine Scrubber + Paper-Doll**, and (for fallen Hardcore heroes) the **Final Moments Memorial Card**. Supports both owner mode and clean public read-only visitor mode. |
+| `/` | **Roster & Chronicle Hub** | Grid of synced & Battle.net-discovered characters (name + surname, ruleset badge, Hardcore alive/fallen status, level, `/played`, last zone, quick "Open Chronicle", "Share", & "Sync" CTAs, plus a **Hardcore Only** filter toggle) and opted-in community showcase. |
+| `/c/[region]/[slug]` | **Character Chronicle Workspace** | Core experience combining the **Interactive Azeroth Map**, **Semantic Route & Story Feed**, **Progression & Velocity Charts**, **Sticky Time Machine Scrubber + 19-Slot Paper-Doll & Armory Sheet**, Shareable Milestone Cards, and (for fallen Hardcore heroes) the **Final Moments Memorial Card**. |
 | `/c/s/[share_id]` | **Unverified / `< Level 10` Public Chronicle** | Read-only shareable route using an unguessable `share_id` for characters under Level 10 or not yet Battle.net-verified, preventing canonical slug squatting in a multi-user environment. |
-| `/hall-of-the-fallen` | **Hall of the Fallen (Hardcore Memorial)** | Dedicated memorial gallery of fallen Hardcore heroes (personal + public opt-in chronicles) displaying final level, zone, killer, survival `/played`, final moments screenshot, and epitaphs. |
-| `/compare` | **Alt Velocity Comparator** | Overlay `/played` vs Level curves, death counts, and gold accumulation across 2–6 selected characters. |
-| `/sync` | **Sync Center & Setup Wizard** | Browser File System Access folder connector, Drag-and-Drop fallback, screenshot matching preview, sync run history, and Node.js watcher token setup. |
-| `/settings` | **Account & Privacy Settings** | Battle.net OAuth link/unlink, Personal Sync Token management (`hat_sync_...`), public/private toggle per character, and addon download instructions. |
+| `/u/[handle]` | **Public Player Roster** | Permanent public profile and directory-listed alt showcase at a user's opted-in handle with custom bio. |
+| `/g/[region]/[faction]/[guild_slug]` | **Guild Chronicle** | Realmless region+faction guild hub showing opted-in living members, class breakdown, Hardcore fallen guild memorials, and shared guild milestones. |
+| `/leaderboards` | **Community Leaderboards** | Opt-in Battle.net-verified progression & Hardcore survival rankings (`Fastest 1–60`, `Fastest Pace 20+`, `Longest Hardcore Survival`, `Active Hardcore Streaks`) with anomaly reporting. |
+| `/hall-of-the-fallen` | **Hall of the Fallen (Hardcore Memorial)** | Dedicated memorial gallery of fallen Hardcore heroes (personal + opted-in public chronicles) displaying final level, zone, killer, survival `/played`, final moments screenshot, survival percentiles, and epitaphs. |
+| `/compare` | **Alt Velocity Comparator** | Overlay `/played` vs Level curves, death counts, `Gold/hr`, saved comparison presets, and optional `k`-anonymous public cohort medians across multiple selected characters. |
+| `/vault` | **Owner-Only Account Vault** | Authenticated private cross-alt hub for bags, cached bank tabs, cross-alt item search, duplicate gear finder, bag/bank capacity gap alerts, currencies, professions, reputations, and raid/dungeon lockouts. |
+| `/combat-logs` | **Local Combat Log Analyzer** | Client-side streaming `WoWCombatLog.txt` Web Worker extracting encounter durations, boss kills/wipes, DPS/HPS timelines, and death recaps without uploading raw files. |
+| `/sync` | **Sync Center & Setup Wizard** | Five-minute guided setup checklist, Browser File System Access folder connector, Drag-and-Drop & `.bak` recovery fallback, 7-state sync diagnostics, screenshot matching preview, sync run history, and CurseForge / Windows Sync Watcher links. |
+| `/settings` | **Account & Privacy Settings** | Battle.net OAuth link/unlink, public handle/roster settings, decoupled per-character privacy controls (`is_public`, directory listing, guild & leaderboard opt-ins), Personal Sync Token management (`hat_sync_...`), and CurseForge / addon download links. |
+| `/login` | **Sign In / Create Account** | Email/password sign-in plus Battle.net, Google, and Discord SSO buttons. |
 
 ### Public Read-Only Visitor Mode (`/c/[region]/[slug]` & `/c/s/[share_id]`)
 
 * **Clean Spectator Chrome:** Unauthenticated visitors (and non-owners) viewing a character with `is_public = true` see the full interactive Map, Time Machine Scrubber, Paper-Doll, Charts, Story Feed, and Lightbox in read-only mode.
 * **Owner-Only Controls Hidden:** Journal `"Add Note"` editors, Battle.net `"Refresh"` buttons, privacy toggles, and Sync Center alerts are hidden from visitors.
-* **Visitor Header Actions:** Displays a **"Copy Chronicle Link"** button and a subtle **"Track your own journey with Hearth and Trail"** CTA linking to `/sync`.
+* **Visitor Header & CTA Actions:** Displays a **"Copy Chronicle Link"** button, shareable milestone card actions, and the **`PublicChronicleCta`** banner offering **Install via CurseForge**, **Download Windows Sync Watcher + Addon (.zip)**, **Addon Only (.zip)**, and **Open Sync Center**.
 
 ### Character Workspace Layout (`/c/[region]/[slug]`)
 

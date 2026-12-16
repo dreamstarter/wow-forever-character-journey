@@ -30,6 +30,7 @@ pnpm typecheck                   # All workspace packages
 pnpm test                        # All workspace test suites
 pnpm lint                        # Web ESLint only
 pnpm verify:env                  # Verify web environment and service connections
+pnpm test:rls                    # Live rolled-back Postgres RLS isolation tests
 pnpm db:generate                 # Generate Drizzle migrations
 pnpm db:migrate                  # Apply migrations
 pnpm db:studio                   # Open Drizzle Studio
@@ -55,6 +56,7 @@ Before committing or pushing:
 4. `pnpm --filter @hearth-and-trail/web build`
 5. `pnpm addon:package` for changes under `addon/`
 6. `pnpm watcher:package` for changes under `apps/sync-watcher/` or when bundled addon files change
+7. `pnpm test:rls` when schema, migrations, or RLS policies change
 
 When a Lua addon file changes, package with `pnpm addon:package`. If `luac` is available, syntax-check with `luac -p addon/HearthAndTrail/*.lua`. The active local client and SavedVariables paths are documented in `AGENTS.md`.
 
@@ -78,6 +80,7 @@ The data flow is: Lua SavedVariables and screenshots -> shared parser/correlatio
 - Drizzle configuration is in `apps/web/src/db/index.ts` and the table definitions are in `apps/web/src/db/schema.ts`. PostgreSQL access uses `postgres(connectionString, { prepare: false })` for Supabase Transaction Pooler compatibility.
 - Schema migrations are SQL files under `apps/web/src/db/migrations/`.
 - Public Chronicle routes use `apps/web/src/app/c/[region]/[slug]/` for verified public characters and `apps/web/src/app/c/s/[share_id]/` for sub-Level-10 or unverified sharing.
+- Community & owner-only routes include `/vault` (strictly owner-only Account Vault), `/u/[handle]` (opted-in public rosters), `/g/[region]/[faction]/[guild_slug]` (realmless Guild Chronicles), `/leaderboards` (moderated opt-in boards), `/combat-logs`, and `/api/og/milestone`.
 - API character routes are nested under `apps/web/src/app/api/characters/[region]/[slug]/`; do not introduce sibling routes using `[id]` or another slug parameter name.
 
 ### Battle.net and character identity
@@ -95,7 +98,9 @@ The data flow is: Lua SavedVariables and screenshots -> shared parser/correlatio
   - `@hearth-and-trail/shared/screenshots`
   - `@hearth-and-trail/shared/coords`
   - `@hearth-and-trail/shared/combat-log`
-- Public Chronicle behavior is gated by `is_public`, Battle.net owner verification, region/slug uniqueness, and share IDs. Spectator views must not expose owner-only editing, refresh/hydration, privacy, or sync controls.
+  - `@hearth-and-trail/shared/compat`
+  - `@hearth-and-trail/shared/vault`
+- Public Chronicle & directory behavior is gated by decoupled privacy flags (`is_public` for direct links, plus `allow_directory_listing`, `guild_opt_in`, and `leaderboard_opt_in`), Battle.net owner verification, region/slug uniqueness, and share IDs. Spectator views must not expose owner-only editing, refresh/hydration, privacy, or sync controls.
 - Hardcore is represented by `is_hardcore`, `hc_status` (`alive | fallen`), and `fallen_*` metadata. A `DEATH` event on a Hardcore character is first-death metadata and must not overwrite an existing death record.
 - Supabase RLS is required on public tables. Server auth must use `supabase.auth.getClaims()`; do not use `getSession()` as an authentication check. Auth lookups should use `(select auth.uid())`; never use `auth.role()`.
 - Any `SECURITY DEFINER` function or trigger belongs in `private`, with `SET search_path = ''`, revoked execution, and explicit non-exposed schema placement.

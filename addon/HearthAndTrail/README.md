@@ -1,10 +1,15 @@
-# HearthAndTrail (WoW: Forever Addon)
+# HearthAndTrail (WoW: Forever Addon — v0.4.1 / Interface 16001)
 
-Zero-UI chronological journey recorder for **World of Warcraft: Forever**. Captures leveling milestones, zone transitions, quest turn-ins, Uncommon+ loot, gold changes, deaths (with automatic Hardcore `DEATH` snapshots and `Screenshot()` triggers), and 19-slot gear/talent snapshots into `SavedVariables\HearthAndTrail.lua`.
+Zero-UI chronological journey recorder for **World of Warcraft: Forever (`1.60.1`)**. Captures leveling milestones, zone transitions, quest turn-ins, Uncommon+ loot, gold changes, guild name/rank (`PLAYER_GUILD_UPDATE`), deaths (with automatic Hardcore `DEATH` snapshots and `Screenshot()` triggers), 19-slot gear/talent snapshots, and Account Vault telemetry (equipped bags, cached bank tabs, currencies, professions, reputations, lockouts, and mount/pet counts) into `SavedVariables\HearthAndTrail.lua`.
 
-## Local Installation
+## Installation
 
-### Option 1 — PowerShell Helper (Windows)
+### Option 1 — CurseForge App or Website (Recommended)
+
+Install and keep updated directly from CurseForge (Project `#1877080`):
+- **CurseForge:** https://www.curseforge.com/wow/addons/hearth-and-trail
+
+### Option 2 — PowerShell Helper (Windows)
 
 From the repository root:
 
@@ -19,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File scripts/install-addon.ps1 -WowPath "C:\
 pnpm addon:package
 ```
 
-### Option 2 — Manual Copy
+### Option 3 — Manual Copy
 
 Copy this `HearthAndTrail` folder into:
 
@@ -27,7 +32,7 @@ Copy this `HearthAndTrail` folder into:
 <World of Warcraft>\_forever_\Interface\AddOns\HearthAndTrail\
 ```
 
-Verify the folder directly contains `HearthAndTrail.toc`, `Utils.lua`, `Snapshot.lua`, `Events.lua`, and `Core.lua`.
+Verify the folder directly contains `HearthAndTrail.toc`, `Utils.lua`, `Snapshot.lua`, `Vault.lua`, `Events.lua`, and `Core.lua`.
 
 If the client flags out-of-date interface versions on patch day, enable **Load out of date AddOns** on the character select AddOns screen.
 
@@ -35,7 +40,8 @@ If the client flags out-of-date interface versions on patch day, enable **Load o
 
 | Command | Action |
 | :--- | :--- |
-| `/hat` or `/hat status` | Print version, `{REGION}:{FirstName}-{Surname}`, ruleset tag, level, gold, `/played`, and counts. |
+| `/hat` or `/hat status` | Print version, `{REGION}:{FirstName}-{Surname}`, `<Guild>`, ruleset tag, level, gold, `/played`, pending screenshots, last `SavedVariables` write time, Vault summary, and cold-start warnings. |
+| `/hat vault` | Immediately scan equipped bags, cached bank (when open), currencies, professions, reputations, and lockouts. |
 | `/hat screenshot [note]` | Trigger `Screenshot()` and record a timestamped anchor event for cloud correlation. |
 | `/hat autoshot [on\|off]` | Toggle or set automatic `Screenshot()` on level-up (default: `ON`). |
 | `/hat loot [2\|3\|4\|uncommon\|rare\|epic]` | Set minimum loot quality recorded in `SavedVariables` (default: `Uncommon+`). |

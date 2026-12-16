@@ -7,6 +7,10 @@ All notable changes to the **HearthAndTrail** WoW: Forever addon and companion p
 ### HearthAndTrail Addon (`v0.4.1` — Interface `16001`)
 - **Guild Capture ([Utils.lua](addon/HearthAndTrail/Utils.lua), [Core.lua](addon/HearthAndTrail/Core.lua), [Events.lua](addon/HearthAndTrail/Events.lua)):** Safely captures `GetGuildInfo("player")` via `HT.SafeCall` + `HT.SafeString` on login, reload, and `PLAYER_GUILD_UPDATE`, preserving guild metadata without touching restricted 12.0 APIs and displaying `<Guild>` in `/hat status`.
 
+### Distribution & CI Polish
+- **Live CurseForge Integration ([downloads.ts](apps/web/src/lib/downloads.ts)):** Added **Install via CurseForge** buttons and links pointing to `https://www.curseforge.com/wow/addons/hearth-and-trail` (Project `#1877080`) across `/sync`, `/settings`, public Chronicles, the home page showcase, and the site footer.
+- **Automated Release & CI Pipelines ([.pkgmeta](.pkgmeta), [.github/workflows/release-curseforge.yml](.github/workflows/release-curseforge.yml)):** Moved `.pkgmeta` to repository root with `move-folders` for `BigWigsMods/packager@v2` monorepo uploads and pinned `packageManager: pnpm@12.29.0` in [package.json](package.json) + [pnpm-lock.yaml](pnpm-lock.yaml), verifying green runs across `CI Verification`, `Build & Publish Watcher + Addon Release`, and `Publish Addon to CurseForge` (`HearthAndTrail-v0.9.0-forever.zip`).
+
 ### Web Companion & Database (`v0.9.0` — Migration `0008_guild_and_community_privacy`)
 - **Decoupled Privacy & Public Roster Handles (`/settings`, `/api/profile`, `/u/[handle]`):** Separated unlisted Chronicle sharing (`is_public`) from `allow_directory_listing`, `guild_opt_in`, and `leaderboard_opt_in`, added opt-in public account handles with custom bios, and gated homepage showcase, cohort benchmarks, and Hall of the Fallen community discovery behind explicit directory opt-in.
 - **Realmless Guild Chronicles (`/g/[region]/[faction]/[guild_slug]`):** Hydrates guild names/ranks from both Addon `v0.4.1` and Battle.net Forever Armory `profile.guild`, presenting living member rosters, class composition, Guild Hall of the Fallen memorials, and shared guild milestones.

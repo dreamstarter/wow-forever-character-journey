@@ -2,6 +2,8 @@
 
 This document defines the technical architecture, data contracts, storage model, and platform workarounds for **Hearth and Trail** (the multi-user *WoW: Forever* character journey platform).
 
+> **As-Built Revision (`v0.9.0`):** Deployed live at `https://hearth-and-trail.vercel.app` (`web v0.9.0`, `addon v0.4.1` / Interface `16001`, `watcher v0.4.0`), backed by `17` RLS-protected PostgreSQL tables across migrations `0001`–`0008` (`0008_guild_and_community_privacy`), Battle.net + Google + Discord SSO, and automated CurseForge publishing (`#1877080`).
+
 ---
 
 ## 1. System Overview & Topology
@@ -45,33 +47,48 @@ A clean pnpm workspace keeps shared parsing logic, Zod schemas, and coordinate m
 
 ```text
 hearth-and-trail/
-├── BLUEPRINT.md
+├── .pkgmeta                         # Root BigWigsMods/packager manifest for CurseForge (#1877080)
+├── .github/workflows/               # ci.yml, release-watcher.yml, release-curseforge.yml
 ├── docs/
 │   ├── ARCHITECTURE.md
+│   ├── BLUEPRINT.md
+│   ├── COMPETITIVE_PLAN.md
+│   ├── COMPETITIVE_ROADMAP.md
 │   ├── DESIGN.md
-│   └── ROADMAP.md
+│   ├── ROADMAP.md
+│   ├── TODO.md
+│   ├── VISUAL_POLISH_PLAN_V05.md
+│   └── curseforge/
 ├── addon/
 │   └── HearthAndTrail/
 │       ├── HearthAndTrail.toc
 │       ├── Core.lua
 │       ├── Events.lua
 │       ├── Snapshot.lua
+│       ├── Vault.lua                # Account Vault scanner (/hat vault, bags, bank, currencies, profs, reps, lockouts)
 │       └── Utils.lua
 ├── packages/
 │   └── shared/                      # @hearth-and-trail/shared
 │       ├── package.json
 │       └── src/
-│           ├── lua-parser/          # Deterministic SavedVariables lexer & AST parser
-│           ├── schemas/             # Zod contracts for sync payloads & API responses
+│           ├── compat.ts            # Single-source PLATFORM_COMPAT matrix (/api/health)
+│           ├── combat-log/          # Streaming WoWCombatLog.txt analyzer
 │           ├── coords/              # Zone 0-100 to continent pixel transforms
-│           └── hash/                # Canonical eventHash generator
+│           ├── hash/                # Canonical eventHash generator
+│           ├── lua-parser/          # Deterministic SavedVariables lexer & AST parser
+│           ├── schemas/             # Zod contracts for sync, vault & API responses
+│           ├── screenshots/         # Timestamp correlation & .tga/.jpg helpers
+│           └── sync/                # Deterministic hashed batch builder
 ├── apps/
-│   ├── web/                         # Next.js (App Router, TypeScript, Tailwind, Drizzle)
-│   │   ├── src/app/
-│   │   ├── src/components/
-│   │   ├── src/db/                  # Drizzle schema, migrations, RLS SQL
-│   │   └── src/lib/                 # Battle.net client, Supabase server helpers
-│   └── sync-watcher/                # Phase 4: Optional Node.js chokidar CLI daemon
+│   ├── web/                         # Next.js 15 (App Router, TypeScript, Tailwind, Drizzle)
+│   │   ├── public/downloads/        # Synced HearthAndTrail.zip direct download
+│   │   └── src/
+│   │       ├── app/
+│   │       ├── components/
+│   │       ├── db/                  # Drizzle schema, migrations (0001-0008), RLS verification
+│   │       ├── lib/                 # Battle.net client, Supabase auth, OG cards, community/chronicle loaders
+│   │       └── workers/             # Web Worker for WoWCombatLog.txt
+│   └── sync-watcher/                # Standalone Windows Sync Watcher + Setup Wizard (HearthAndTrail-SyncWatcher.exe)
 │       └── src/
 └── pnpm-workspace.yaml
 ```
@@ -83,15 +100,20 @@ hearth-and-trail/
 ### 3.1 `.toc` Metadata & `SavedVariables`
 
 ```ini
-## Interface: 11507
+## Interface: 16001
 ## Title: Hearth and Trail
 ## Notes: Zero-UI chronological journey recorder for WoW: Forever
-## Author: Hearth and Trail
-## Version: 0.1.0
+## Author: Dreamstarter
+## Version: 0.4.1
 ## SavedVariables: HearthAndTrailDB
+## X-Category: Map & Minimap
+## X-License: MIT
+## X-Website: https://hearth-and-trail.vercel.app
+## X-Curse-Project-ID: 1877080
 
 Utils.lua
 Snapshot.lua
+Vault.lua
 Events.lua
 Core.lua
 ```
@@ -504,15 +526,26 @@ Child tables (`journey_events`, `character_snapshots`, `screenshots`) check owne
 
 | Route | Method | Auth | Purpose |
 | :--- | :--- | :--- | :--- |
-| `/api/sync/events` | `POST` | Session cookie OR `Bearer hat_sync_...` | Validates Zod batch, resolves/upserts character (updating Hardcore `hc_status = 'fallen'` and `fallen_*` metadata when a Hardcore `DEATH` event arrives), inserts events & snapshots idempotently (`ON CONFLICT DO NOTHING`), triggers async static item hydration for unknown `item_id`s, logs `sync_runs`. |
+| `/api/health` | `GET` | Public | Returns service health and `PLATFORM_COMPAT` matrix (`webVersion`, `addonVersion`, `watcherVersion`, `wowForeverBuild`, `dbSchemaRevision`). |
+| `/api/sync/events` | `POST` | Session cookie OR `Bearer hat_sync_...` | Validates Zod batch, resolves/upserts character (updating Hardcore `hc_status = 'fallen'`, `fallen_*`, and guild metadata), inserts events & snapshots idempotently (`ON CONFLICT DO NOTHING`), schedules static item hydration via Next.js `after()`, logs `sync_runs`. |
+| `/api/sync/vault` | `POST` | Session cookie OR `Bearer hat_sync_...` | Validates and stores owner-only `AccountVaultBatch` inventory, bank, currencies, professions, reputations, and lockouts. |
 | `/api/sync/screenshots/sign` | `POST` | Session cookie OR `Bearer hat_sync_...` | Validates screenshot metadata & event ownership, returns a short-lived signed Supabase Storage upload URL. |
 | `/api/sync/screenshots/commit` | `POST` | Session cookie OR `Bearer hat_sync_...` | Records finalized WebP dimensions and links `screenshots` row to `journey_events`. |
+| `/api/vault` | `GET` | Owner session | Aggregates strictly owner-only cross-alt inventory, duplicate search, bag/bank gaps, currencies, professions, lockouts, and reputations. |
+| `/api/profile` | `GET` / `PATCH` | Session cookie | Manages `public_handle`, `public_roster_enabled`, and `public_bio` for `/u/[handle]`. |
 | `/api/characters` | `GET` | Session cookie | Lists user's tracked characters + Battle.net discovered characters. |
+| `/api/characters/[region]/[slug]` | `PATCH` / `DELETE` | Owner session | Updates decoupled privacy flags (`is_public`, `allow_directory_listing`, `guild_opt_in`, `leaderboard_opt_in`, `leaveGuild`) or deletes a character from the roster. |
 | `/api/characters/[region]/[slug]/timeline` | `GET` | Session OR `is_public` | Paginated `journey_events`, `screenshots`, and chart series (leveling & gold curves). Also supports lookup via `share_id` for `/c/s/[share_id]`. |
 | `/api/characters/[region]/[slug]/snapshots` | `GET` | Session OR `is_public` | Returns time-ordered `character_snapshots` + hydrated `static_items` map for Time Machine scrubbing. |
 | `/api/characters/[region]/[slug]/refresh` | `POST` | Owner session | Pulls fresh Battle.net `profile-forever-{region}` data, stores a `blizzard_api` snapshot if newer, and handles `< Level 10` / `404` gracefully. |
-| `/api/hall-of-the-fallen` | `GET` | Public / Session | Returns paginated Hardcore fallen heroes (`is_public = true` for public gallery, plus owner's private fallen characters when authenticated) with final level, zone, killer, and death screenshot URL. |
-| `/api/auth/battlenet/connect` & `callback` | `GET` | Session cookie | OAuth2 PKCE/state flow linking Battle.net account, importing character roster, and setting `bnet_verified_owner = true`. |
+| `/api/events/[id]/note` | `PATCH` | Owner session | Saves or edits journal notes attached to Chronicle milestone events. |
+| `/api/compare` | `GET` | Public / Session | Returns normalized multi-alt leveling pace, `/played` benchmarks, and gold trajectories across selected character IDs. |
+| `/api/compare/presets` & `[id]` | `GET` / `POST` / `DELETE` | Owner session | Manages owner-only `compare_presets` saved comparison sets. |
+| `/api/hall-of-the-fallen` | `GET` | Public / Session | Returns paginated Hardcore fallen heroes (`is_public = true` + `allow_directory_listing = true` for public gallery, plus owner's private fallen characters when authenticated). |
+| `/api/leaderboards/report` | `POST` | Session cookie | Submits anomaly/moderation reports (`leaderboard_reports`) for moderated community leaderboard entries. |
+| `/api/og/milestone` | `GET` | Public / `is_public` | Renders dynamic `next/og` milestone, Hardcore survival, and Fallen Memorial share cards with cache headers. |
+| `/api/auth/battlenet/login`, `connect` & `callback` | `GET` | Public / Session | Battle.net OAuth2 SSO login + account linking, automatic BattleTag matching, character roster discovery, and `bnet_verified_owner = true`. |
+| `/auth/callback` | `GET` | Public | Supabase PKCE OAuth callback handling Google & Discord SSO redirects and session exchange. |
 | `/api/tokens` | `GET` / `POST` / `DELETE` | Session cookie | Creates or revokes Personal Sync Tokens for `apps/sync-watcher`. |
 
 ### 7.2 Security Controls
@@ -531,11 +564,13 @@ Child tables (`journey_events`, `character_snapshots`, `screenshots`) check owne
 * **Web & API:** Deployed on **Vercel** (Next.js App Router).
 * **Database, Auth & Storage:** Hosted on **Supabase**.
 * **Required Environment Variables:**
-  * `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+  * `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`), `SUPABASE_SERVICE_ROLE_KEY`
+  * `NEXT_PUBLIC_APP_URL` (canonical web origin, e.g., `https://hearth-and-trail.vercel.app`)
   * `DATABASE_URL` (Supabase pooled Postgres connection string for Drizzle)
   * `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`, `BNET_REDIRECT_URI`
   * `BNET_FOREVER_STATIC_NAMESPACE_US`, `BNET_FOREVER_STATIC_NAMESPACE_EU` (version-pinned namespaces)
   * `TOKEN_ENCRYPTION_KEY` (32-byte key for encrypting stored Battle.net OAuth tokens)
+  * GitHub Actions Secrets/Variables: `CF_API_KEY`, `CURSEFORGE_PROJECT_ID=1877080`
 
 ### 8.2 Phase 4: Local-Chunked Combat Log Architecture (`WoWCombatLog.txt`)
 

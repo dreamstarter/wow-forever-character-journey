@@ -2,9 +2,9 @@
 
 This roadmap breaks **Hearth and Trail** into five sequential phases—starting from repo scaffolding and in-game data capture, moving through a multi-user sync + Battle.net + Hardcore/public-sharing MVP, and concluding with background automation and deep combat analytics.
 
-> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0 Paper-Doll & Addon Capture Fixes**, **v0.4.0 Pre-Guild-Share Polish**, **v0.5.0 Visual Redesign & Beautification**, **Milestone 0.5 Pre-Flight Guardrails**, and **v0.6.0 Adoption & Sync Trust** are complete and live at `https://hearth-and-trail.vercel.app` (addon `v0.3.1` + standalone `HearthAndTrail-SyncWatcher.exe` `v0.3.0`).
+> **Current Status:** Phases 0–4, Post-Phase 4 Follow-Ups 1–2, **v0.3.0–v0.5.0**, **Milestone 0.5 Pre-Flight Guardrails**, **v0.6.0 Adoption & Sync Trust**, **v0.7.0 Account-Data Hub (Account Vault)**, Battle.net / Google / Discord SSO, **v0.8.0 Quest, Route & Progression Depth**, and **v0.9.0 Guild & Community Loop** are complete and live at `https://hearth-and-trail.vercel.app` (`web v0.9.0`, `addon v0.4.1`, `watcher v0.4.0`, DB schema `0008_guild_and_community_privacy`). Automated releases publish to GitHub Releases and **CurseForge** (`https://www.curseforge.com/wow/addons/hearth-and-trail`, Project `#1877080`).
 >
-> **Next Horizon (`v0.6.0`–`v1.1.0`):** Active post-`v0.5.0` expansion is tracked in [COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md) (derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md) and audited against the codebase).
+> **Next Horizon (`v1.0.0`–`v1.1.0`):** Tracked in [COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md) (derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md) and audited against the codebase).
 
 ---
 
@@ -164,14 +164,14 @@ This roadmap breaks **Hearth and Trail** into five sequential phases—starting 
   * **Batch B (Landing Hub, Cards & Chronicle Header):** Built the 2-column atmospheric `/` hero with a `<CornerBrackets />`-framed live Featured Chronicle card, single-row gold CTA hierarchy, signed-out Roman numeral `I — II — III` quick-start strip & 4-card feature bento, single-line `truncate` roster names with `2px` class/Hardcore top accent bars and telemetry pills, and ambient radial portrait lighting in `ChronicleHeader`.
   * **Batch C (Map HUD, Time Machine & Paper-Doll):** Consolidated `AzerothMap` into a single slim top bar with a floating frosted-glass layer HUD overlay, warm archival zoom framing eliminating side pillarboxes, condensed `TimeMachineDock` onto a single slim desktop strip, added `<CornerBrackets />` + pedestal backlight + quality hover glow to `PaperDoll`, and added `findPreviousPopulatedEquipmentSnapshot()` to skip empty teardown snapshots during diff computation.
 
-### Post-v0.5.0: Competitive Companion Roadmap (`v0.6.0`–`v1.1.0`) — 📋 Planned
+### Post-v0.5.0: Competitive Companion Roadmap (`v0.6.0`–`v1.1.0`) — 🚧 In Progress (`v0.6.0`–`v0.9.0` Complete)
 
 See **[COMPETITIVE_ROADMAP.md](./COMPETITIVE_ROADMAP.md)** for the full codebase overlap audit, pre-flight guardrails, RLS/WoW 1.60.1 constraints, and release exit criteria derived from [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md):
 
 1. **`v0.6.0` — Adoption & Sync Trust — ✅ Complete:** 5-minute guided web setup flow, all 7 Sync Center diagnostic states, `.bak` preview/restore UX + `--restore-latest`, prominent warning-first empty/partial SV states, and enriched `/hat status` signals (`v0.3.1` addon).
-2. **`v0.7.0` — Account-Data Hub (Account Vault) — ✅ Complete:** Strictly owner-only inventory/bank/currency/lockout/profession/reputation tables (`0005_account_vault_owner_only.sql`) + live RLS isolation tests, addon `v0.4.0` capture (`Vault.lua`, `/hat vault`), watcher `v0.4.0` vault sync, and multi-alt `/vault` search, duplicate finder, capacity gaps, and timelines.
-3. **`v0.8.0` — Quest, Route & Progression Depth:** Semantic zone/dungeon route chapters, `/played`-based zone dwell time, gold/hr, zone/level death exposure, Hardcore survival percentiles, and enhanced `/compare` presets + data-quality notes.
-4. **`v0.9.0` — Guild & Community Loop:** Decoupled directory/guild/leaderboard privacy controls, realmless Guild Chronicles & public user rosters, milestone-specific OG cards with cache-busting, and verified/moderated leaderboards.
+2. **`v0.7.0` — Account-Data Hub (Account Vault) — ✅ Complete:** Strictly owner-only inventory/bank/currency/lockout/profession/reputation tables (`0005_account_vault_owner_only.sql`) + live RLS isolation tests, addon `v0.4.0` capture (`Vault.lua`, `/hat vault`), watcher `v0.4.0` vault sync, Wowhead Forever links, multi-alt `/vault` UI, and Battle.net/Google/Discord SSO (`0006_profiles_bnet_account_id.sql`).
+3. **`v0.8.0` — Quest, Route & Progression Depth — ✅ Complete:** Semantic zone/dungeon route chapters with quest reward pills & Atlas **Locate**, `/played`-first zone dwell time, Gold/hr curves, zone & level death exposure, `k`-anonymous (`n >= 5`) public cohort benchmarks & Hardcore survival percentiles, and owner-only `/compare` presets (`0007_progression_benchmarks.sql`) + data-quality notes.
+4. **`v0.9.0` — Guild & Community Loop — ✅ Complete:** Decoupled directory/guild/leaderboard privacy controls (`0008_guild_and_community_privacy.sql`), Addon `v0.4.1` guild capture, realmless Guild Chronicles (`/g/[region]/[faction]/[guild_slug]`), public player rosters (`/u/[handle]`), moderated opt-in `/leaderboards`, milestone-specific `/api/og/milestone` cards with cache-busting, and live CurseForge publishing (`#1877080`).
 5. **`v1.0.0` — Combat-Log Integration:** Chronicle-linked local `WoWCombatLog.txt` analysis (zones, deaths, closest gear snapshot, correlated screenshots), dungeon vs. raid grouping, non-encounter wipe detection, and DPS/HPS confidence guards.
 6. **`v1.1.0` — Distribution & Compatibility Operations:** Single-source compatibility matrix (`/api/health` + client warnings), PR CI + real Postgres RLS tests, Battle.net static namespace fallback, CurseForge storefront polish, and the 6-target release smoke suite.
 
