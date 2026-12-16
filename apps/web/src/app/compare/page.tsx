@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { CompareClient } from "@/components/compare/compare-client";
+import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import { loadComparisonForCharacterIds } from "@/lib/chronicle/compare-loader";
+import {
+  CompareNormalizeModeSchema,
+  type ComparePresetDto,
+} from "@/lib/chronicle/compare-presets-schema";
 import {
   loadOwnedRosterCharacters,
   loadPublicShowcaseCharacters,
@@ -22,14 +28,25 @@ const UUID_SCHEMA = z.string().uuid();
 export default async function ComparePage({
   searchParams,
 }: {
-  searchParams: Promise<{ ids?: string }>;
+  searchParams: Promise<{ ids?: string; normalize?: string }>;
 }) {
   const params = await searchParams;
   const user = await getOptionalSessionUser().catch(() => null);
 
-  const [owned, showcase] = await Promise.all([
+  const parsedNormalize = CompareNormalizeModeSchema.safeParse(params.normalize);
+  const initialNormalizeMode = parsedNormalize.success ? parsedNormalize.data : "none";
+
+  const [owned, showcase, presetRows] = await Promise.all([
     user ? loadOwnedRosterCharacters(user.userId).catch(() => []) : Promise.resolve([]),
     loadPublicShowcaseCharacters(12).catch(() => []),
+    user
+      ? getDb()
+          .select()
+          .from(schema.comparePresets)
+          .where(eq(schema.comparePresets.userId, user.userId))
+          .orderBy(desc(schema.comparePresets.updatedAt))
+          .catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   // Merge own roster first + deduplicated public showcase characters
@@ -56,15 +73,31 @@ export default async function ComparePage({
   const initialDataset = await loadComparisonForCharacterIds(
     defaultIds,
     user?.userId ?? null,
+    { normalizeMode: initialNormalizeMode },
   );
 
   const resolvedSelectedIds = initialDataset.summaries.map((s) => s.character.id);
+  const initialPresets: ComparePresetDto[] = presetRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    characterIds: row.characterIds,
+    normalizeMode: CompareNormalizeModeSchema.safeParse(row.normalizeMode).success
+      ? (row.normalizeMode as ComparePresetDto["normalizeMode"])
+      : "none",
+    showCohortMedian: row.showCohortMedian,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }));
 
   return (
     <CompareClient
       availableCharacters={availableCharacters}
       initialSelectedIds={resolvedSelectedIds}
       initialDataset={initialDataset}
+      initialNormalizeMode={initialNormalizeMode}
+      initialHasQueryIds={requestedIds.length > 0}
+      isAuthenticated={Boolean(user)}
+      initialPresets={initialPresets}
     />
   );
 }

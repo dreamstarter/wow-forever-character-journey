@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, Clock, ExternalLink, MapPin, Skull, Swords, X } from "lucide-react";
+import { Calendar, Clock, ExternalLink, MapPin, Shield, Skull, Swords, X } from "lucide-react";
+import type { HardcoreSurvivalBenchmark } from "@/lib/chronicle/benchmarks";
 import {
   formatClassName,
   formatPlayed,
@@ -38,11 +39,13 @@ export interface FallenEntryDto {
 interface HallOfTheFallenClientProps {
   isAuthenticated: boolean;
   initialEntries: FallenEntryDto[];
+  cohortOverview?: HardcoreSurvivalBenchmark | null;
 }
 
 export function HallOfTheFallenClient({
   isAuthenticated,
   initialEntries,
+  cohortOverview = null,
 }: HallOfTheFallenClientProps) {
   const [scope, setScope] = useState<"all" | "public" | "mine">(
     isAuthenticated ? "all" : "public",
@@ -93,6 +96,43 @@ export function HallOfTheFallenClient({
           zone, killer attribution, survival <code className="text-red-200">/played</code>, and
           captured death-moment screenshot.
         </p>
+
+        {cohortOverview && (
+          <div className="mt-5 rounded-xl border border-red-900/45 bg-[var(--bg-canvas)]/65 px-4 py-3 text-xs">
+            {cohortOverview.sufficient ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-red-200">
+                    <Shield className="h-3.5 w-3.5 text-red-400" />
+                    Public Hardcore Survival (n={cohortOverview.sampleSize})
+                  </span>
+                  <span className="font-mono-tabular text-[var(--text-secondary)]">
+                    {cohortOverview.aliveCount} alive · {cohortOverview.fallenCount} fallen
+                    {cohortOverview.medianFallenLevel !== null
+                      ? ` · Median fall Lv ${cohortOverview.medianFallenLevel}`
+                      : ""}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {cohortOverview.milestones.map((m) => (
+                    <span
+                      key={m.level}
+                      className="rounded border border-red-900/45 bg-[var(--bg-surface)] px-2 py-0.5 font-mono-tabular text-[11px] text-[var(--text-primary)]"
+                    >
+                      L{m.level}: <strong className="text-red-200">{m.reachedPct}%</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <span className="text-[var(--text-secondary)]">
+                Public Hardcore cohort survival benchmarks unlock once at least{" "}
+                {cohortOverview.minSampleSize} public Hardcore characters are opted in (currently{" "}
+                {cohortOverview.sampleSize}).
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mt-6 flex flex-col gap-3 border-t border-red-900/40 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">

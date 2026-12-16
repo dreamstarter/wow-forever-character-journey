@@ -270,6 +270,8 @@ export function ChronicleWorkspaceClient({
         <ChronicleHeader
           character={character}
           isOwner={initialData.isOwner}
+          hardcoreStanding={initialData.benchmarks?.hardcoreSurvival?.characterStanding ?? null}
+          hardcoreSampleSize={initialData.benchmarks?.hardcoreSurvival?.sampleSize ?? 0}
           onCharacterUpdated={(patch) =>
             setCharacter((prev) => ({ ...prev, ...patch }))
           }
@@ -387,7 +389,13 @@ export function ChronicleWorkspaceClient({
           />
         )}
 
-        {activeTab === "analytics" && <VelocityCharts analytics={initialData.analytics} />}
+        {activeTab === "analytics" && (
+          <VelocityCharts
+            analytics={initialData.analytics}
+            benchmarks={initialData.benchmarks}
+            isHardcore={character.isHardcore}
+          />
+        )}
 
         {activeTab === "gear" && (
           <div className="space-y-6">

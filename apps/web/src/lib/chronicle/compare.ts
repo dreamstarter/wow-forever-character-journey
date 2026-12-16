@@ -2,7 +2,9 @@ import {
   buildChronicleAnalytics,
   type AnalyticsEventInput,
   type AnalyticsSnapshotInput,
+  type ZoneTimeSource,
 } from "./analytics";
+import type { LevelingCohortBenchmark } from "./benchmarks";
 
 export const COMPARE_SERIES_COLORS = [
   "#d4af37",
@@ -12,6 +14,10 @@ export const COMPARE_SERIES_COLORS = [
   "#f97316",
   "#f43f5e",
 ] as const;
+
+export const COHORT_MEDIAN_SERIES_KEY = "__cohort_median__";
+
+export type CompareNormalizeMode = "none" | "class" | "ruleset" | "class_ruleset";
 
 export interface CompareCharacterMeta {
   id: string;
@@ -52,24 +58,31 @@ export interface CompareCharacterSummary {
   deathCount: number;
   deathsPer10Levels: number;
   peakGoldCopper: number;
+  earnedGoldPerHour: number | null;
   fastestLevel: { level: number; hours: number } | null;
   slowestLevel: { level: number; hours: number } | null;
   topZone: string | null;
+  topZoneTimeSource: ZoneTimeSource | null;
   trackedLevelsCount: number;
+  playedCoveragePct: number;
+  hasSparsePlayed: boolean;
 }
 
 export interface ComparisonDataset {
   summaries: CompareCharacterSummary[];
   levelingOverlay: CompareSeriesPoint[];
   goldOverlay: CompareSeriesPoint[];
+  cohortBenchmark?: LevelingCohortBenchmark | null;
 }
 
 /**
- * Builds unified Level-indexed leveling velocity & gold progression overlays plus
- * head-to-head metrics across 1..6 characters.
+ * Builds unified Level-indexed leveling velocity & gold progression overlays,
+ * data-quality metadata, optional public cohort medians, and head-to-head metrics
+ * across 1..6 characters.
  */
 export function buildComparisonDataset(
   entries: CompareCharacterInput[],
+  cohortBenchmark: LevelingCohortBenchmark | null = null,
 ): ComparisonDataset {
   const summaries: CompareCharacterSummary[] = [];
   const allLevels = new Set<number>();
@@ -145,12 +158,24 @@ export function buildComparisonDataset(
       deathCount,
       deathsPer10Levels,
       peakGoldCopper,
+      earnedGoldPerHour: analytics.goldRates.earnedGoldPerHour,
       fastestLevel,
       slowestLevel,
       topZone: analytics.zoneBreakdown[0]?.zone ?? null,
+      topZoneTimeSource: analytics.zoneBreakdown[0]?.timeSource ?? null,
       trackedLevelsCount: analytics.levelingCurve.length,
+      playedCoveragePct: analytics.dataQuality.playedCoveragePct,
+      hasSparsePlayed: analytics.dataQuality.hasSparsePlayed,
     });
   });
+
+  const cohortByLevel = new Map<number, number>();
+  if (cohortBenchmark?.sufficient) {
+    for (const pt of cohortBenchmark.curve) {
+      cohortByLevel.set(pt.level, pt.medianHours);
+      allLevels.add(pt.level);
+    }
+  }
 
   const sortedLevels = Array.from(allLevels).sort((a, b) => a - b);
   const levelingOverlay: CompareSeriesPoint[] = sortedLevels.map((level) => {
@@ -160,6 +185,10 @@ export function buildComparisonDataset(
       if (val !== undefined) {
         point[entry.character.id] = val;
       }
+    }
+    const cohortMedian = cohortByLevel.get(level);
+    if (cohortMedian !== undefined) {
+      point[COHORT_MEDIAN_SERIES_KEY] = cohortMedian;
     }
     return point;
   });
@@ -180,5 +209,6 @@ export function buildComparisonDataset(
     summaries,
     levelingOverlay,
     goldOverlay,
+    ...(cohortBenchmark ? { cohortBenchmark } : {}),
   };
 }

@@ -6,6 +6,7 @@ import {
 } from "@/components/hall/hall-of-the-fallen-client";
 import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import { loadHardcoreCohortOverview } from "@/lib/chronicle/benchmarks-loader";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = {
@@ -36,18 +37,21 @@ export default async function HallOfTheFallenPage() {
     ? or(eq(schema.characters.isPublic, true), eq(schema.characters.userId, user.userId))!
     : eq(schema.characters.isPublic, true);
 
-  const fallenRows = await db
-    .select()
-    .from(schema.characters)
-    .where(
-      and(
-        eq(schema.characters.isHardcore, true),
-        eq(schema.characters.hcStatus, "fallen"),
-        visibilityPredicate,
-      ),
-    )
-    .orderBy(sql`${schema.characters.fallenAt} DESC NULLS LAST`, desc(schema.characters.createdAt))
-    .limit(24);
+  const [fallenRows, cohortOverview] = await Promise.all([
+    db
+      .select()
+      .from(schema.characters)
+      .where(
+        and(
+          eq(schema.characters.isHardcore, true),
+          eq(schema.characters.hcStatus, "fallen"),
+          visibilityPredicate,
+        ),
+      )
+      .orderBy(sql`${schema.characters.fallenAt} DESC NULLS LAST`, desc(schema.characters.createdAt))
+      .limit(24),
+    loadHardcoreCohortOverview().catch(() => null),
+  ]);
 
   const eventIds = fallenRows
     .map((row) => row.fallenEventId)
@@ -122,6 +126,7 @@ export default async function HallOfTheFallenPage() {
     <HallOfTheFallenClient
       isAuthenticated={Boolean(user)}
       initialEntries={initialEntries}
+      cohortOverview={cohortOverview}
     />
   );
 }

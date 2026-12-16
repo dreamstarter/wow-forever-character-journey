@@ -98,6 +98,12 @@ export const characters = pgTable(
     index("characters_hardcore_fallen_idx")
       .on(table.fallenAt)
       .where(sql`${table.isHardcore} = true AND ${table.hcStatus} = 'fallen'`),
+    index("characters_public_cohort_idx")
+      .on(table.rulesetSlug, table.classFile, table.currentLevel)
+      .where(sql`${table.isPublic} = true`),
+    index("characters_public_hc_cohort_idx")
+      .on(table.currentLevel, table.totalPlayedSeconds, table.hcStatus)
+      .where(sql`${table.isPublic} = true AND ${table.isHardcore} = true`),
   ],
 );
 
@@ -412,5 +418,24 @@ export const characterReputations = pgTable(
       table.characterId,
       table.capturedAt,
     ),
+  ],
+);
+
+export const comparePresets = pgTable(
+  "compare_presets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    characterIds: uuid("character_ids").array().notNull(),
+    normalizeMode: text("normalize_mode").default("none").notNull(),
+    showCohortMedian: boolean("show_cohort_median").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("compare_presets_user_updated_idx").on(table.userId, table.updatedAt),
   ],
 );

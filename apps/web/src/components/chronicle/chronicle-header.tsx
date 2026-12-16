@@ -29,12 +29,16 @@ import {
 interface ChronicleHeaderProps {
   character: ChronicleCharacterDto;
   isOwner: boolean;
+  hardcoreStanding?: { levelPercentile: number; playedPercentile: number } | null;
+  hardcoreSampleSize?: number;
   onCharacterUpdated: (patch: Partial<ChronicleCharacterDto>) => void;
 }
 
 export function ChronicleHeader({
   character,
   isOwner,
+  hardcoreStanding = null,
+  hardcoreSampleSize = 0,
   onCharacterUpdated,
 }: ChronicleHeaderProps) {
   const [copied, setCopied] = useState(false);
@@ -202,6 +206,15 @@ export function ChronicleHeader({
                         character.fallenZone ? ` in ${character.fallenZone}` : ""
                       }`
                     : `Hardcore • Alive • ${formatPlayed(character.totalPlayedSeconds)} Survived`}
+                </span>
+              )}
+
+              {character.isHardcore && hardcoreStanding && hardcoreSampleSize >= 5 && (
+                <span
+                  title={`Survival percentile among ${hardcoreSampleSize} public Hardcore characters`}
+                  className="inline-flex items-center gap-1 rounded-full border border-red-700/45 bg-red-950/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium text-red-200"
+                >
+                  Top {Math.max(1, 100 - hardcoreStanding.levelPercentile)}% HC Survival • n={hardcoreSampleSize}
                 </span>
               )}
             </div>

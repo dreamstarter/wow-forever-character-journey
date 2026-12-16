@@ -162,21 +162,20 @@ Following the delivery sequence in [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md),
 
 ---
 
-### Milestone `v0.8.0`: Quest, Route & Progression Depth
+### Milestone `v0.8.0`: Quest, Route & Progression Depth — ✅ Complete
 
 * **Goal:** Transform raw chronological events and `/compare` tables into narrative route chapters and meaningful class/ruleset/Hardcore progression benchmarks.
 * **Dependencies:** Rich synced quest/zone/level data (`v0.1.0`–`v0.6.0`).
-* **Target Packages / Migrations / Addon:** `packages/shared`, `apps/web` (Migration `0007_progression_benchmarks.sql` for materialized cohort aggregates or saved compare presets).
-* **Concrete Tasks:**
-  * **Route Chapters (`StoryFeed` & Atlas):** Group adjacent events by zone run and dungeon visit (`ZONE_CHANGE` / `INSTANCE_ENTER` → `QUEST_TURN_IN` → linked `LOOT` / `MONEY_DELTA` → nearby `LEVEL_UP` / `screenshots` → zone exit); render `xpReward` and `moneyReward` already stored on `QUEST_TURN_IN` payloads; highlight dungeon entry/exit duration and loot highlights.
-  * **Progression Benchmarks:**
-    * Upgrade `buildZoneBreakdown` (`analytics.ts`) to prioritize `/played` deltas between zone changes rather than wall-clock `occurredAt` gaps (falling back clearly when `/played` anchors are sparse).
-    * Compute `goldPerHour` (overall and per level/zone) in `analytics.ts` and visualize in `VelocityCharts`.
-    * Add Death Exposure heatmap/table by **zone and level bracket** (deaths per `/played` hour in zone).
-    * Compute **Hardcore survival percentiles** and **class/ruleset leveling pace benchmarks** across opted-in public cohorts.
-  * **Alt Comparison (`/compare`):** Persist user character selections in `localStorage` + optional saved presets; add normalized ruleset/class comparison mode and cohort median overlay; render `fastestLevel`/`slowestLevel` already computed by `compare.ts`; display explicit sample-size & sparse-`/played` quality warnings.
+* **Shipped Packages / Migrations:** `packages/shared` (`v0.8.0`), `apps/web` (`v0.8.0`, Migration [0007_progression_benchmarks.sql](../apps/web/src/db/migrations/0007_progression_benchmarks.sql)).
+* **Completed Tasks:**
+  * **Route Chapters (`StoryFeed` & Atlas):** Implemented [route-chapters.ts](../apps/web/src/lib/chronicle/route-chapters.ts) + tests and upgraded [story-feed.tsx](../apps/web/src/components/chronicle/story-feed.tsx) to group events into semantic open-world zone runs and dungeon visits (preserving a classic Level Brackets toggle), summarize quest XP/copper rewards, display `ding`/`death`/loot/screenshot chips, and offer 1-click **"Locate"** Atlas focus.
+  * **Progression Benchmarks & Analytics:**
+    * Upgraded [analytics.ts](../apps/web/src/lib/chronicle/analytics.ts) `buildZoneBreakdown` to prioritize `/played` deltas over wall-clock gaps with explicit `/played` / `mixed` / `est.` data-source badges.
+    * Added overall and level-bracket **Gold/hour** (`earnedGoldPerHour`, `netGoldPerHour`) and **Death Exposure** (deaths/hr overall, by zone, and by level bracket), rendered in [velocity-charts.tsx](../apps/web/src/components/chronicle/velocity-charts.tsx).
+    * Built privacy-safe (`is_public = true`, `k`-anonymity `n >= 5`) cohort benchmarks in [benchmarks.ts](../apps/web/src/lib/chronicle/benchmarks.ts) & [benchmarks-loader.ts](../apps/web/src/lib/chronicle/benchmarks-loader.ts) for class/ruleset leveling medians, public zone lethality, and Hardcore survival percentiles (surfaced in `ChronicleHeader`, `VelocityCharts`, and `HallOfTheFallenClient`).
+  * **Alt Comparison (`/compare`):** Added owner-only `compare_presets` table & strict RLS (`0007` + `/api/compare/presets`), `localStorage` state persistence, class/ruleset normalization filters, toggleable public cohort median overlays, `fastestLevel`/`slowestLevel`/`Gold/hr` ledger columns, and explicit sparse-`/played`/cohort sample-size caveats in [compare.ts](../apps/web/src/lib/chronicle/compare.ts), [compare-loader.ts](../apps/web/src/lib/chronicle/compare-loader.ts), and [compare-client.tsx](../apps/web/src/components/compare/compare-client.tsx).
 * **Platform, Security & RLS Guardrails:**
-  * Aggregate cohort benchmarks (pace medians, zone lethality, Hardcore survival percentile) **only** over `is_public = true` (and directory-opted-in once `v0.9.0` lands) characters with a `k`-anonymity minimum cohort threshold (e.g., `n >= 5` characters) and clear `"Insufficient public cohort data (n < 5)"` badges rather than misleading single-player comparisons.
+  * Aggregated cohort benchmarks strictly over `is_public = true` characters with `COHORT_MIN_SAMPLE_SIZE = 5` gating (`sufficient: false` badges when `n < 5`), and verified `compare_presets` owner-only RLS in [rls-migrations.test.ts](../apps/web/src/db/rls-migrations.test.ts) & [verify-rls.ts](../apps/web/src/scripts/verify-rls.ts).
 * **Exit Criteria (Definition of Done):**
   * A Chronicle reads as linked quest, dungeon, and zone chapters with visible rewards and screenshots, without forcing users to interpret raw event tables.
   * Benchmarks and `/compare` views clearly state sample sizes, `/played` coverage quality, and cohort ruleset scope.

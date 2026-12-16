@@ -1,4 +1,5 @@
 import type { ChronicleAnalytics } from "./analytics";
+import type { ChronicleBenchmarks } from "./benchmarks";
 
 export interface ChronicleCharacterDto {
   id: string;
@@ -116,6 +117,7 @@ export interface ChronicleWorkspacePayload {
   snapshots: ChronicleSnapshotDto[];
   staticItems: Record<number, StaticItemDto>;
   analytics: ChronicleAnalytics;
+  benchmarks?: ChronicleBenchmarks;
 }
 
 export interface RosterCharacterSummary {

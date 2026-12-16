@@ -5,7 +5,7 @@
  */
 export const PLATFORM_COMPAT = {
   app: "hearth-and-trail",
-  webVersion: "0.7.0",
+  webVersion: "0.8.0",
   addonVersion: "0.4.0",
   minAddonVersion: "0.2.0",
   watcherVersion: "0.4.0",
@@ -13,7 +13,7 @@ export const PLATFORM_COMPAT = {
   wowForeverBuild: "1.60.1",
   wowInterface: 16001,
   savedVariablesSchemaVersion: 1,
-  dbSchemaRevision: "0006_profiles_bnet_account_id",
+  dbSchemaRevision: "0007_progression_benchmarks",
   defaultStaticNamespaces: {
     us: "static-1.60.1_70399-forever-us",
     eu: "static-1.60.1_70399-forever-eu",

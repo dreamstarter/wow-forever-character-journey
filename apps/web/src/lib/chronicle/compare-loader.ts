@@ -1,9 +1,11 @@
 import { asc, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { loadCompareCohortBenchmark } from "./benchmarks-loader";
 import {
   buildComparisonDataset,
   type CompareCharacterInput,
   type CompareCharacterMeta,
+  type CompareNormalizeMode,
   type ComparisonDataset,
 } from "./compare";
 
@@ -30,13 +32,43 @@ function toMeta(row: typeof schema.characters.$inferSelect): CompareCharacterMet
   };
 }
 
+function resolveCohortTarget(
+  permittedRows: Array<typeof schema.characters.$inferSelect>,
+  normalizeMode: CompareNormalizeMode,
+): { rulesetSlug: string | null; classFile: string | null } {
+  const anchor = permittedRows[0]!;
+  const sameRuleset = permittedRows.every((r) => r.rulesetSlug === anchor.rulesetSlug);
+  const sameClass = permittedRows.every((r) => r.classFile === anchor.classFile);
+
+  if (normalizeMode === "class_ruleset") {
+    return { rulesetSlug: anchor.rulesetSlug, classFile: anchor.classFile };
+  }
+  if (normalizeMode === "class") {
+    return {
+      rulesetSlug: sameRuleset ? anchor.rulesetSlug : null,
+      classFile: anchor.classFile,
+    };
+  }
+  if (normalizeMode === "ruleset") {
+    return {
+      rulesetSlug: anchor.rulesetSlug,
+      classFile: sameClass ? anchor.classFile : null,
+    };
+  }
+  return {
+    rulesetSlug: sameRuleset ? anchor.rulesetSlug : null,
+    classFile: sameClass ? anchor.classFile : null,
+  };
+}
+
 /**
  * Loads batched event & snapshot histories for permitted character IDs
- * (`owner === viewerUserId || isPublic === true`), avoiding N+1 queries.
+ * (`owner === viewerUserId || isPublic === true`), plus k-anonymous public cohort benchmarks.
  */
 export async function loadComparisonForCharacterIds(
   requestedIds: string[],
   viewerUserId: string | null,
+  options?: { normalizeMode?: CompareNormalizeMode },
 ): Promise<ComparisonDataset> {
   const uniqueIds = Array.from(new Set(requestedIds)).slice(0, 6);
   if (uniqueIds.length === 0) {
@@ -66,8 +98,12 @@ export async function loadComparisonForCharacterIds(
   }
 
   const permittedIds = permittedRows.map((r) => r.id);
+  const cohortTarget = resolveCohortTarget(
+    permittedRows,
+    options?.normalizeMode ?? "none",
+  );
 
-  const [eventRows, snapshotRows] = await Promise.all([
+  const [eventRows, snapshotRows, cohortBenchmark] = await Promise.all([
     db
       .select({
         characterId: schema.journeyEvents.characterId,
@@ -77,6 +113,7 @@ export async function loadComparisonForCharacterIds(
         playedSeconds: schema.journeyEvents.playedSeconds,
         moneyCopper: schema.journeyEvents.moneyCopper,
         zoneName: schema.journeyEvents.zoneName,
+        instanceName: schema.journeyEvents.instanceName,
       })
       .from(schema.journeyEvents)
       .where(inArray(schema.journeyEvents.characterId, permittedIds))
@@ -93,6 +130,7 @@ export async function loadComparisonForCharacterIds(
       .from(schema.characterSnapshots)
       .where(inArray(schema.characterSnapshots.characterId, permittedIds))
       .orderBy(asc(schema.characterSnapshots.capturedAt)),
+    loadCompareCohortBenchmark(cohortTarget).catch(() => null),
   ]);
 
   const eventsByChar = new Map<string, CompareCharacterInput["events"]>();
@@ -110,6 +148,7 @@ export async function loadComparisonForCharacterIds(
       playedSeconds: ev.playedSeconds,
       moneyCopper: ev.moneyCopper,
       zoneName: ev.zoneName,
+      instanceName: ev.instanceName,
     });
   }
 
@@ -129,5 +168,5 @@ export async function loadComparisonForCharacterIds(
     snapshots: snapsByChar.get(row.id) ?? [],
   }));
 
-  return buildComparisonDataset(inputs);
+  return buildComparisonDataset(inputs, cohortBenchmark);
 }

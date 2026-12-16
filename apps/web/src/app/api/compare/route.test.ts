@@ -44,13 +44,14 @@ describe("GET /api/compare", () => {
     });
 
     const res = await GET(
-      new Request(`https://app.test/api/compare?ids=${CHAR_1},${CHAR_2}`),
+      new Request(`https://app.test/api/compare?ids=${CHAR_1},${CHAR_2}&normalize=ruleset`),
     );
 
     expect(res.status).toBe(200);
     expect(mockLoadComparison).toHaveBeenCalledWith(
       [CHAR_1, CHAR_2],
       "viewer-user-1",
+      { normalizeMode: "ruleset" },
     );
     const body = (await res.json()) as { characters: Array<{ id: string }> };
     expect(body.characters).toHaveLength(2);
@@ -65,6 +66,8 @@ describe("GET /api/compare", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(mockLoadComparison).toHaveBeenCalledWith([CHAR_1], null);
+    expect(mockLoadComparison).toHaveBeenCalledWith([CHAR_1], null, {
+      normalizeMode: "none",
+    });
   });
 });

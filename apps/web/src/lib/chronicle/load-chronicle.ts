@@ -5,6 +5,7 @@ import { getDb, schema } from "@/db";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { buildChronicleAnalytics } from "./analytics";
+import { loadCharacterBenchmarks } from "./benchmarks-loader";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
@@ -393,6 +394,8 @@ const loadFullChronicleWorkspaceCached = cache(
         playedSeconds: ev.playedSeconds,
         moneyCopper: ev.moneyCopper,
         zoneName: ev.zoneName,
+        instanceName: ev.instanceName,
+        payload: ev.payload,
       })),
       snapshotData.snapshots.map((snap) => ({
         capturedAt: snap.capturedAt,
@@ -402,6 +405,15 @@ const loadFullChronicleWorkspaceCached = cache(
         zoneName: snap.zoneName,
       })),
     );
+
+    const benchmarks = await loadCharacterBenchmarks({
+      rulesetSlug: resolved.character.rulesetSlug,
+      classFile: resolved.character.classFile,
+      isHardcore: resolved.character.isHardcore,
+      currentLevel: resolved.character.currentLevel,
+      totalPlayedSeconds: resolved.character.totalPlayedSeconds,
+      zones: analytics.zoneBreakdown.map((z) => z.zone),
+    }).catch(() => undefined);
 
     return {
       character: resolved.character,
@@ -414,6 +426,7 @@ const loadFullChronicleWorkspaceCached = cache(
       snapshots: snapshotData.snapshots,
       staticItems: snapshotData.staticItems,
       analytics,
+      ...(benchmarks ? { benchmarks } : {}),
     };
   },
 );

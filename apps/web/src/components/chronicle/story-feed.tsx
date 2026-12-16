@@ -7,16 +7,21 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Coins,
   Compass,
   Edit3,
   ExternalLink,
+  Layers,
+  MapPin,
+  Route,
   ScrollText,
   Skull,
   Sparkles,
   Star,
   Swords,
 } from "lucide-react";
+import { buildRouteChapters } from "@/lib/chronicle/route-chapters";
 import {
   filterStoryFeedEvents,
   type StoryFeedFilterKey,
@@ -75,6 +80,7 @@ export function StoryFeed({
   onEventNoteSaved,
 }: StoryFeedProps) {
   const [filter, setFilter] = useState<StoryFeedFilterKey>("all");
+  const [viewMode, setViewMode] = useState<"route" | "brackets">("route");
   const [showSmallMoneyDeltas, setShowSmallMoneyDeltas] = useState(false);
   const [collapsedChapters, setCollapsedChapters] = useState<Record<string, boolean>>({});
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -99,6 +105,11 @@ export function StoryFeed({
         screenshotEventIds: new Set(screenshotByEventId.keys()),
       }),
     [events, filter, showSmallMoneyDeltas, screenshotByEventId],
+  );
+
+  const routeChapters = useMemo(
+    () => buildRouteChapters(filteredEvents, screenshots),
+    [filteredEvents, screenshots],
   );
 
   const chapters = useMemo(() => {
@@ -243,9 +254,26 @@ export function StoryFeed({
         const questTitle = rawTitle
           ? `“${rawTitle}”`
           : `Quest #${String(ev.payload?.questId ?? "?")}`;
+        const rawXp = Number(ev.payload?.xpReward ?? 0);
+        const xpReward = Number.isFinite(rawXp) && rawXp > 0 ? Math.round(rawXp) : 0;
+        const rawMoney = Number(ev.payload?.moneyReward ?? 0);
+        const moneyReward =
+          Number.isFinite(rawMoney) && rawMoney > 0 ? Math.round(rawMoney) : 0;
         return (
-          <span className="font-medium text-amber-200">
-            Completed {questTitle}
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-amber-200">
+              Completed {questTitle}
+            </span>
+            {xpReward > 0 && (
+              <span className="rounded border border-violet-500/35 bg-violet-950/40 px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-violet-200">
+                +{xpReward.toLocaleString()} XP
+              </span>
+            )}
+            {moneyReward > 0 && (
+              <span className="rounded border border-amber-600/35 bg-amber-950/35 px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-amber-200">
+                +{formatCopperText(moneyReward)}
+              </span>
+            )}
           </span>
         );
       }
@@ -295,23 +323,211 @@ export function StoryFeed({
     }
   }
 
+  function renderEventList(chapterEvents: ChronicleEventDto[]) {
+    return (
+      <ul className="divide-y divide-[var(--border-subtle)]/70">
+        {chapterEvents.map((ev) => {
+          const shot = screenshotByEventId.get(ev.id);
+          const evMs = Date.parse(ev.occurredAt) || 0;
+          const isFuture =
+            activeTimestampMs !== null && evMs > activeTimestampMs + 1000;
+          const isSelected = selectedEventId === ev.id;
+          const isEditing = editingEventId === ev.id;
+
+          return (
+            <li
+              key={ev.id}
+              onClick={() => onSelectEvent(ev.id)}
+              className={`cursor-pointer p-3.5 text-xs transition ${
+                isSelected
+                  ? "bg-[var(--bg-elevated)]/85 ring-1 ring-inset ring-[var(--border-brass)]"
+                  : "hover:bg-[var(--bg-surface)]/80"
+              } ${isFuture ? "opacity-55" : ""}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 shrink-0">{renderEventIcon(ev)}</div>
+                  <div>
+                    <div className="leading-snug">{renderEventHeadline(ev)}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                      <span>
+                        {ev.zoneName ?? ev.instanceName ?? "Azeroth"}
+                        {ev.subzoneName ? ` • ${ev.subzoneName}` : ""}
+                      </span>
+                      {ev.coordX !== null && ev.coordY !== null && (
+                        <span className="font-mono-tabular">
+                          ({ev.coordX.toFixed(1)}, {ev.coordY.toFixed(1)})
+                        </span>
+                      )}
+                      {ev.playedSeconds !== null && (
+                        <span className="font-mono-tabular">
+                          {formatPlayed(ev.playedSeconds)} /played
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <span
+                  suppressHydrationWarning
+                  className="shrink-0 font-mono-tabular text-[10px] text-[var(--text-secondary)]"
+                >
+                  {new Date(ev.occurredAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </span>
+              </div>
+
+              {/* Screenshot Thumbnail */}
+              {shot?.signedUrl && (
+                <div className="mt-2.5 pl-6">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenScreenshot(shot.id);
+                    }}
+                    className="group inline-flex items-center gap-2.5 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 transition hover:border-[var(--border-brass)]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={shot.signedUrl}
+                      alt={shot.caption ?? shot.originalFilename}
+                      className="h-14 w-24 rounded object-cover"
+                    />
+                    <div className="pr-2 text-left">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-gold)]">
+                        <Camera className="h-3 w-3" />
+                        View Screenshot
+                      </span>
+                      <div className="font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+                        {shot.originalFilename}
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              )}
+
+              {/* Journal Note Display / Owner Editor */}
+              {(ev.note || (isOwner && isEditing)) && (
+                <div
+                  className="mt-2.5 pl-6"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {isEditing ? (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        maxLength={500}
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                        placeholder="Write a memory from this moment..."
+                        className="flex-1 rounded-md border border-[var(--border-brass)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={savingNote}
+                          onClick={() => saveNote(ev.id)}
+                          className="inline-flex items-center gap-1 rounded bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-gold)]"
+                        >
+                          <Check className="h-3 w-3" />
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingEventId(null)}
+                          className="rounded px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border-l-2 border-[var(--border-brass)] bg-[var(--bg-surface)]/80 px-3 py-1.5 text-xs italic text-[var(--text-primary)]/90">
+                      “{ev.note}”
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isOwner && !isEditing && (
+                <div
+                  className="mt-1.5 pl-6"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingEventId(ev.id);
+                      setNoteDraft(ev.note ?? "");
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] transition hover:text-[var(--accent-gold)]"
+                  >
+                    <Edit3 className="h-3 w-3" />
+                    {ev.note ? "Edit Note" : "Add Note"}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <section className="flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
       <div className="border-b border-[var(--border-subtle)] p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
             Milestone Story Feed
           </h2>
-          <span
-            className="font-mono-tabular text-xs text-[var(--text-secondary)]"
-            title={
-              hiddenSmallMoneyCount > 0
-                ? `${hiddenSmallMoneyCount} micro coin delta(s) under 1g hidden from Story Feed (preserved in Gold Chart)`
-                : undefined
-            }
-          >
-            {filteredEvents.length} of {events.length} events
-          </span>
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Story feed grouping"
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === "route"}
+                onClick={() => setViewMode("route")}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                  viewMode === "route"
+                    ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Route className="h-3 w-3" />
+                Route Chapters
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "brackets"}
+                onClick={() => setViewMode("brackets")}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                  viewMode === "brackets"
+                    ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Layers className="h-3 w-3" />
+                Level Brackets
+              </button>
+            </div>
+            <span
+              className="font-mono-tabular text-xs text-[var(--text-secondary)]"
+              title={
+                hiddenSmallMoneyCount > 0
+                  ? `${hiddenSmallMoneyCount} micro coin delta(s) under 1g hidden from Story Feed (preserved in Gold Chart)`
+                  : undefined
+              }
+            >
+              {filteredEvents.length} of {events.length} events
+            </span>
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -350,10 +566,149 @@ export function StoryFeed({
       </div>
 
       <div className="max-h-[540px] space-y-4 overflow-y-auto p-4 hat-scrollbar-dark">
-        {chapters.length === 0 ? (
+        {filteredEvents.length === 0 ? (
           <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-secondary)]">
             No chronicle entries match the selected filter.
           </p>
+        ) : viewMode === "route" ? (
+          routeChapters.map((chapter) => {
+            const isCollapsed = Boolean(collapsedChapters[chapter.id]);
+            const levelText =
+              chapter.levelRange.min === chapter.levelRange.max
+                ? `Lv ${chapter.levelRange.min}`
+                : `Lv ${chapter.levelRange.min}–${chapter.levelRange.max}`;
+            const isDungeon = chapter.kind === "dungeon";
+
+            return (
+              <div
+                key={chapter.id}
+                className={`overflow-hidden rounded-xl border bg-[var(--bg-canvas)]/55 ${
+                  isDungeon ? "border-sky-800/60" : "border-[var(--border-subtle)]"
+                }`}
+              >
+                <div
+                  className={`border-b px-3.5 py-2.5 ${
+                    isDungeon
+                      ? "border-sky-900/50 bg-sky-950/25"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedChapters((prev) => ({
+                          ...prev,
+                          [chapter.id]: !prev[chapter.id],
+                        }))
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                      )}
+                      {isDungeon ? (
+                        <Swords className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                      ) : (
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: chapter.bracketColor }}
+                        />
+                      )}
+                      <span className="truncate font-display text-sm font-semibold text-[var(--text-primary)]">
+                        {chapter.title}
+                      </span>
+                      <span className="shrink-0 rounded bg-[var(--bg-canvas)]/80 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
+                        {levelText}
+                      </span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {chapter.durationMinutes !== null && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#38BDF8]"
+                          title={
+                            chapter.durationSource === "played"
+                              ? "Measured from /played anchors"
+                              : "Estimated from bounded wall-clock span"
+                          }
+                        >
+                          <Clock className="h-2.5 w-2.5" />
+                          {chapter.durationSource === "played"
+                            ? `${chapter.durationMinutes}m /played`
+                            : `~${chapter.durationMinutes}m est.`}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onSelectEvent(chapter.anchorEventId)}
+                        title="Focus this route chapter on the Azeroth Atlas"
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--accent-gold)]"
+                      >
+                        <MapPin className="h-2.5 w-2.5" />
+                        Locate
+                      </button>
+                      <span className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                        {chapter.events.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  {(chapter.questCount > 0 ||
+                    chapter.levelUps.length > 0 ||
+                    chapter.deathCount > 0 ||
+                    chapter.lootCount > 0 ||
+                    chapter.screenshots.length > 0) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-6 text-[10px]">
+                      {chapter.questCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-700/40 bg-amber-950/30 px-1.5 py-0.5 font-mono-tabular text-amber-200">
+                          <ScrollText className="h-2.5 w-2.5 text-amber-400" />
+                          {chapter.questCount} quest{chapter.questCount > 1 ? "s" : ""}
+                          {chapter.totalQuestXp > 0
+                            ? ` • +${chapter.totalQuestXp.toLocaleString()} XP`
+                            : ""}
+                          {chapter.totalQuestMoneyCopper > 0
+                            ? ` • +${formatCopperText(chapter.totalQuestMoneyCopper)}`
+                            : ""}
+                        </span>
+                      )}
+                      {chapter.levelUps.map((lvl) => (
+                        <span
+                          key={`ding-${chapter.id}-${lvl}`}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-brass)]/50 bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono-tabular font-semibold text-[var(--accent-gold)]"
+                        >
+                          <Star className="h-2.5 w-2.5" />
+                          Ding L{lvl}
+                        </span>
+                      ))}
+                      {chapter.lootCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-purple-700/40 bg-purple-950/30 px-1.5 py-0.5 font-mono-tabular text-purple-200">
+                          <Sparkles className="h-2.5 w-2.5 text-purple-300" />
+                          {chapter.lootCount} notable drop{chapter.lootCount > 1 ? "s" : ""}
+                        </span>
+                      )}
+                      {chapter.screenshots.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-700/40 bg-emerald-950/30 px-1.5 py-0.5 font-mono-tabular text-emerald-200">
+                          <Camera className="h-2.5 w-2.5" />
+                          {chapter.screenshots.length} shot{chapter.screenshots.length > 1 ? "s" : ""}
+                        </span>
+                      )}
+                      {chapter.deathCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded border border-red-700/50 bg-red-950/40 px-1.5 py-0.5 font-mono-tabular font-semibold text-red-300">
+                          <Skull className="h-2.5 w-2.5" />
+                          {chapter.deathCount} death{chapter.deathCount > 1 ? "s" : ""}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {!isCollapsed && renderEventList(chapter.events)}
+              </div>
+            );
+          })
         ) : (
           chapters.map((chapter) => {
             const isCollapsed = Boolean(collapsedChapters[chapter.key]);
@@ -391,157 +746,7 @@ export function StoryFeed({
                   </span>
                 </button>
 
-                {!isCollapsed && (
-                  <ul className="divide-y divide-[var(--border-subtle)]/70">
-                    {chapter.items.map((ev) => {
-                      const shot = screenshotByEventId.get(ev.id);
-                      const evMs = Date.parse(ev.occurredAt) || 0;
-                      const isFuture =
-                        activeTimestampMs !== null && evMs > activeTimestampMs + 1000;
-                      const isSelected = selectedEventId === ev.id;
-                      const isEditing = editingEventId === ev.id;
-
-                      return (
-                        <li
-                          key={ev.id}
-                          onClick={() => onSelectEvent(ev.id)}
-                          className={`cursor-pointer p-3.5 text-xs transition ${
-                            isSelected
-                              ? "bg-[var(--bg-elevated)]/85 ring-1 ring-inset ring-[var(--border-brass)]"
-                              : "hover:bg-[var(--bg-surface)]/80"
-                          } ${isFuture ? "opacity-55" : ""}`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-start gap-2.5">
-                              <div className="mt-0.5 shrink-0">{renderEventIcon(ev)}</div>
-                              <div>
-                                <div className="leading-snug">{renderEventHeadline(ev)}</div>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-[var(--text-secondary)]">
-                                  <span>
-                                    {ev.zoneName ?? ev.instanceName ?? "Azeroth"}
-                                    {ev.subzoneName ? ` • ${ev.subzoneName}` : ""}
-                                  </span>
-                                  {ev.coordX !== null && ev.coordY !== null && (
-                                    <span className="font-mono-tabular">
-                                      ({ev.coordX.toFixed(1)}, {ev.coordY.toFixed(1)})
-                                    </span>
-                                  )}
-                                  {ev.playedSeconds !== null && (
-                                    <span className="font-mono-tabular">
-                                      {formatPlayed(ev.playedSeconds)} /played
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <span
-                              suppressHydrationWarning
-                              className="shrink-0 font-mono-tabular text-[10px] text-[var(--text-secondary)]"
-                            >
-                              {new Date(ev.occurredAt).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                              })}
-                            </span>
-                          </div>
-
-                          {/* Screenshot Thumbnail */}
-                          {shot?.signedUrl && (
-                            <div className="mt-2.5 pl-6">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenScreenshot(shot.id);
-                                }}
-                                className="group inline-flex items-center gap-2.5 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 transition hover:border-[var(--border-brass)]"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={shot.signedUrl}
-                                  alt={shot.caption ?? shot.originalFilename}
-                                  className="h-14 w-24 rounded object-cover"
-                                />
-                                <div className="pr-2 text-left">
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-gold)]">
-                                    <Camera className="h-3 w-3" />
-                                    View Screenshot
-                                  </span>
-                                  <div className="font-mono-tabular text-[10px] text-[var(--text-secondary)]">
-                                    {shot.originalFilename}
-                                  </div>
-                                </div>
-                              </button>
-                            </div>
-                          )}
-
-                          {/* Journal Note Display / Owner Editor */}
-                          {(ev.note || (isOwner && isEditing)) && (
-                            <div
-                              className="mt-2.5 pl-6"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {isEditing ? (
-                                <div className="flex flex-col gap-2 sm:flex-row">
-                                  <input
-                                    type="text"
-                                    maxLength={500}
-                                    value={noteDraft}
-                                    onChange={(e) => setNoteDraft(e.target.value)}
-                                    placeholder="Write a memory from this moment..."
-                                    className="flex-1 rounded-md border border-[var(--border-brass)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus:outline-none"
-                                  />
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      disabled={savingNote}
-                                      onClick={() => saveNote(ev.id)}
-                                      className="inline-flex items-center gap-1 rounded bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-gold)]"
-                                    >
-                                      <Check className="h-3 w-3" />
-                                      Save
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingEventId(null)}
-                                      className="rounded px-2 py-1 text-[11px] text-[var(--text-secondary)]"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="rounded-md border-l-2 border-[var(--border-brass)] bg-[var(--bg-surface)]/80 px-3 py-1.5 text-xs italic text-[var(--text-primary)]/90">
-                                  “{ev.note}”
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          {isOwner && !isEditing && (
-                            <div
-                              className="mt-1.5 pl-6"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingEventId(ev.id);
-                                  setNoteDraft(ev.note ?? "");
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] transition hover:text-[var(--accent-gold)]"
-                              >
-                                <Edit3 className="h-3 w-3" />
-                                {ev.note ? "Edit Note" : "Add Note"}
-                              </button>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                {!isCollapsed && renderEventList(chapter.items)}
               </div>
             );
           })

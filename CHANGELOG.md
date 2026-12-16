@@ -2,6 +2,14 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.8.0] - 2026-12-15 (Quest, Route & Progression Depth)
+
+### Web Companion & Database (`v0.8.0` — Migration `0007_progression_benchmarks`)
+- **Semantic Route & Dungeon Chapters ([route-chapters.ts](apps/web/src/lib/chronicle/route-chapters.ts) & [story-feed.tsx](apps/web/src/components/chronicle/story-feed.tsx)):** Grouped Chronicle events into open-world zone runs and dungeon visits with quest XP/copper reward pills, ding/death/loot/screenshot badges, `/played` duration chips, 1-click **"Locate"** Atlas focus, and a toggle to classic Level Brackets view.
+- **`/played`-First Zone Dwell, Gold/Hour & Death Exposure ([analytics.ts](apps/web/src/lib/chronicle/analytics.ts) & [velocity-charts.tsx](apps/web/src/components/chronicle/velocity-charts.tsx)):** Upgraded zone breakdown from wall-clock gaps to `/played` deltas with explicit `/played` / `mixed` / `est.` source badges, added earned & net Gold/hour overall and by level bracket, and added Death Exposure metrics by zone and level bracket.
+- **Privacy-Safe Cohort Benchmarks ([benchmarks.ts](apps/web/src/lib/chronicle/benchmarks.ts) & [benchmarks-loader.ts](apps/web/src/lib/chronicle/benchmarks-loader.ts)):** Computed `k`-anonymous (`n >= 5`) public-only class/ruleset leveling pace medians, zone lethality averages, and Hardcore survival percentiles surfaced across Velocity Charts, Chronicle Header, and `/hall-of-the-fallen`.
+- **Comparator Presets & Normalization (`/compare` & `/api/compare/presets`):** Added owner-only `public.compare_presets` table + strict RLS (`0007`), `localStorage` persistence, Same Ruleset/Class normalization toggles, toggleable public cohort median overlays, `Fastest`/`Slowest Level` & `Gold/hr` ledger columns, and explicit sparse-`/played` sample-size notes.
+
 ## [0.7.0] - 2026-12-15 (Account-Data Hub / Owner-Only Account Vault)
 
 ### HearthAndTrail Addon (`v0.4.0` — Interface `16001`)

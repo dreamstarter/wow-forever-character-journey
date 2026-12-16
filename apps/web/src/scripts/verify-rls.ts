@@ -232,6 +232,19 @@ async function main() {
           (${userA}::uuid, ${charPrivateA}::uuid, 'thorium-brotherhood', 'Thorium Brotherhood', 5, 'Friendly', 1500, 6000, now())
       `;
 
+      await tx`
+        INSERT INTO public.compare_presets (
+          user_id, name, character_ids, normalize_mode, show_cohort_median
+        )
+        VALUES (
+          ${userA}::uuid,
+          'RLS Preset A',
+          ARRAY[${charPublicA}::uuid, ${charPrivateA}::uuid],
+          'ruleset',
+          true
+        )
+      `;
+
       // 4. Verify `anon` role isolation
       await runAsRole(tx, "anon", null, async () => {
         const profCount = await queryMayFailOrBeEmpty(
@@ -303,13 +316,26 @@ async function main() {
         const anonRepCount = await queryMayFailOrBeEmpty(
           () => tx`SELECT id FROM public.character_reputations WHERE user_id = ${userA}::uuid`,
         );
+        const anonPresetCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.compare_presets WHERE user_id = ${userA}::uuid`,
+        );
         assertCondition(
           anonInvCount === 0 &&
             anonCurrCount === 0 &&
             anonLockCount === 0 &&
             anonProfCount === 0 &&
-            anonRepCount === 0,
-          "anon must read 0 rows from all Account Vault tables even for is_public=true characters",
+            anonRepCount === 0 &&
+            anonPresetCount === 0,
+          "anon must read 0 rows from all Account Vault & compare_presets tables even for is_public=true characters",
+        );
+
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.compare_presets (user_id, name, character_ids)
+            VALUES (${userA}::uuid, 'Anon Forged', ARRAY[${charPublicA}::uuid])
+          `,
+          "anon cannot insert compare_presets",
         );
 
         await expectPostgresRejected(
@@ -397,13 +423,24 @@ async function main() {
         const otherLock = await tx`SELECT id FROM public.character_lockouts WHERE user_id = ${userA}::uuid`;
         const otherProf = await tx`SELECT id FROM public.character_account_professions WHERE user_id = ${userA}::uuid`;
         const otherRep = await tx`SELECT id FROM public.character_reputations WHERE user_id = ${userA}::uuid`;
+        const otherPreset = await tx`SELECT id FROM public.compare_presets WHERE user_id = ${userA}::uuid`;
         assertCondition(
           otherInv.length === 0 &&
             otherCurr.length === 0 &&
             otherLock.length === 0 &&
             otherProf.length === 0 &&
-            otherRep.length === 0,
-          "userB must never read userA Account Vault tables even for is_public=true characters",
+            otherRep.length === 0 &&
+            otherPreset.length === 0,
+          "userB must never read userA Account Vault or compare_presets tables even for is_public=true characters",
+        );
+
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.compare_presets (user_id, name, character_ids)
+            VALUES (${userA}::uuid, 'Cross-tenant Preset', ARRAY[${charPublicA}::uuid])
+          `,
+          "userB cannot insert compare_presets for userA",
         );
 
         const updateOtherVault = await tx`
@@ -481,6 +518,9 @@ async function main() {
           DELETE FROM public.character_inventory_snapshots WHERE id = ${insertedOwnVault[0]!.id}::uuid RETURNING id
         `;
         assertCondition(deletedOwnVault.length === 1, "userA can delete own vault snapshot");
+
+        const ownPresets = await tx`SELECT id FROM public.compare_presets WHERE user_id = ${userA}::uuid`;
+        assertCondition(ownPresets.length === 1, "userA must see own seeded compare_preset");
       });
       passedChecks.push("Owner CRUD verified for userA (with full transaction rollback)");
 
