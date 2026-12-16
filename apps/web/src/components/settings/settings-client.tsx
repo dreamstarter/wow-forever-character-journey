@@ -7,6 +7,7 @@ import {
   Compass,
   Copy,
   Download,
+  ExternalLink,
   Globe,
   KeyRound,
   Lock,
@@ -18,6 +19,7 @@ import {
   Users,
   UserSquare2,
 } from "lucide-react";
+import { ADDON_DIRECT_DOWNLOAD_URL, CURSEFORGE_ADDON_URL } from "@/lib/downloads";
 import { buildGuildChroniclePath } from "@/lib/community/slugs";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import {
@@ -358,7 +360,16 @@ export function SettingsClient({
             </p>
             <div className="mt-4 flex flex-wrap gap-2.5">
               <a
-                href="/downloads/HearthAndTrail.zip"
+                href={CURSEFORGE_ADDON_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg border border-[#f16436]/55 bg-[#f16436]/15 px-4 py-2 text-xs font-semibold text-[#ffbfa8] transition hover:border-[#f16436]/80 hover:bg-[#f16436]/25"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Install via CurseForge
+              </a>
+              <a
+                href={ADDON_DIRECT_DOWNLOAD_URL}
                 download="HearthAndTrail.zip"
                 className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
               >

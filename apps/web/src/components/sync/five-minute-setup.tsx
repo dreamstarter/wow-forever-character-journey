@@ -7,11 +7,17 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  ExternalLink,
   FolderSearch,
   KeyRound,
   Sparkles,
   Terminal,
 } from "lucide-react";
+import {
+  ADDON_DIRECT_DOWNLOAD_URL,
+  CURSEFORGE_ADDON_URL,
+  WATCHER_RELEASE_DOWNLOAD_URL,
+} from "@/lib/downloads";
 
 export interface FiveMinuteSetupCharacter {
   id: string;
@@ -208,14 +214,22 @@ export function FiveMinuteSetup({
             </div>
             <div className="mt-3 flex flex-col gap-1.5">
               <a
-                href="/downloads/HearthAndTrail.zip"
+                href={CURSEFORGE_ADDON_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded border border-[#f16436]/55 bg-[#f16436]/15 px-2 py-1 text-[11px] font-semibold text-[#ffbfa8] transition hover:border-[#f16436]/80 hover:bg-[#f16436]/25"
+              >
+                <ExternalLink className="h-3 w-3" /> Install via CurseForge
+              </a>
+              <a
+                href={ADDON_DIRECT_DOWNLOAD_URL}
                 download
                 className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--border-brass)]/50 bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--accent-gold)] hover:bg-[var(--bg-elevated)]"
               >
                 <Download className="h-3 w-3" /> Addon .zip
               </a>
               <a
-                href="https://github.com/dreamstarter/wow-forever-character-journey/releases/latest/download/HearthAndTrail-SyncWatcher-win64.zip"
+                href={WATCHER_RELEASE_DOWNLOAD_URL}
                 className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Terminal className="h-3 w-3" /> Watcher .zip

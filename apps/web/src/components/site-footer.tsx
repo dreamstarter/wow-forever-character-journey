@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Compass, ExternalLink } from "lucide-react";
 import {
   ADDON_DIRECT_DOWNLOAD_URL,
+  CURSEFORGE_ADDON_URL,
   WATCHER_RELEASE_DOWNLOAD_URL,
 } from "@/lib/downloads";
 
@@ -97,6 +98,17 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2 text-xs text-[var(--text-secondary)]">
               <li>
                 <a
+                  href={CURSEFORGE_ADDON_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-medium text-[#ffbfa8] transition hover:underline"
+                >
+                  <span>Install via CurseForge</span>
+                  <ExternalLink className="h-3 w-3 opacity-80" />
+                </a>
+              </li>
+              <li>
+                <a
                   href={WATCHER_RELEASE_DOWNLOAD_URL}
                   className="inline-flex items-center gap-1.5 text-[var(--accent-gold)] transition hover:underline"
                 >
@@ -143,7 +155,17 @@ export function SiteFooter() {
             Not affiliated with Blizzard Entertainment. World of Warcraft and Warcraft are
             trademarks of Blizzard Entertainment, Inc.
           </p>
-          <p className="font-mono-tabular">Hearth and Trail • CurseForge Project #1877080</p>
+          <p className="font-mono-tabular">
+            Hearth and Trail •{" "}
+            <a
+              href={CURSEFORGE_ADDON_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--accent-gold)] transition hover:underline"
+            >
+              CurseForge Project #1877080
+            </a>
+          </p>
         </div>
       </div>
     </footer>

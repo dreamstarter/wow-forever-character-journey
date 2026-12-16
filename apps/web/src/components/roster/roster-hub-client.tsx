@@ -26,7 +26,10 @@ import {
 } from "lucide-react";
 import { CornerBrackets, SectionDivider } from "@/components/ui/ornaments";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
-import { WATCHER_RELEASE_DOWNLOAD_URL } from "@/lib/downloads";
+import {
+  CURSEFORGE_ADDON_URL,
+  WATCHER_RELEASE_DOWNLOAD_URL,
+} from "@/lib/downloads";
 import {
   formatClassName,
   formatCopperText,
@@ -467,7 +470,15 @@ export function RosterHubClient({
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
-                <span className="text-[var(--accent-gold)]">CurseForge #1877080</span>
+                <a
+                  href={CURSEFORGE_ADDON_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[var(--accent-gold)] transition hover:underline"
+                >
+                  <span>CurseForge #1877080</span>
+                  <ExternalLink className="h-3 w-3 opacity-70" />
+                </a>
                 <span>•</span>
                 <span>Free &amp; MIT Open Source</span>
                 <span>•</span>
@@ -771,13 +782,24 @@ export function RosterHubClient({
                   Three effortless steps to preserve every hero&apos;s journey on WoW: Forever.
                 </p>
               </div>
-              <a
-                href={WATCHER_RELEASE_DOWNLOAD_URL}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-brass)]/70 bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download Windows Sync Watcher + Addon (.zip)</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={CURSEFORGE_ADDON_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#f16436]/55 bg-[#f16436]/15 px-3.5 py-2 text-xs font-semibold text-[#ffbfa8] transition hover:border-[#f16436]/80 hover:bg-[#f16436]/25"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Install via CurseForge</span>
+                </a>
+                <a
+                  href={WATCHER_RELEASE_DOWNLOAD_URL}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-brass)]/70 bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download Windows Sync Watcher + Addon (.zip)</span>
+                </a>
+              </div>
             </div>
 
             {/* Roman Numeral Progression Strip */}

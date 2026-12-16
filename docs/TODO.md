@@ -18,7 +18,7 @@ Automated publishing workflow: [`.github/workflows/release-curseforge.yml`](../.
 
   *(Or add it under GitHub Repo **Settings → Secrets and variables → Actions → Secrets**.)*
 - [x] Test/trigger **Publish Addon to CurseForge** on the next `v*` tag push (verified live on `v0.9.0` -> `HearthAndTrail-v0.9.0-forever.zip` uploaded to CurseForge project `1877080`).
-- [ ] *(Optional)* Paste your live CurseForge project URL so we can add **"Install via CurseForge"** buttons on `/sync`, `/settings`, and public Chronicles.
+- [x] Wired live CurseForge URL (`https://www.curseforge.com/wow/addons/hearth-and-trail`) into **"Install via CurseForge"** buttons across `/sync`, `/settings`, public Chronicles, home showcase, and footer.
 
 ---
 

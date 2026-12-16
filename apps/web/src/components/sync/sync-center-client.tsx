@@ -33,6 +33,10 @@ import {
   evaluateSyncDiagnostics,
   type SyncTokenHealthSummary,
 } from "@/lib/sync/diagnostics";
+import {
+  CURSEFORGE_ADDON_URL,
+  WATCHER_RELEASE_DOWNLOAD_URL,
+} from "@/lib/downloads";
 
 export interface SyncCharacterOverview {
   id: string;
@@ -753,7 +757,7 @@ export function SyncCenterClient({
             <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
               Want hands-free syncing on Windows without cloning anything?{" "}
               <a
-                href="https://github.com/dreamstarter/wow-forever-character-journey/releases/latest/download/HearthAndTrail-SyncWatcher-win64.zip"
+                href={WATCHER_RELEASE_DOWNLOAD_URL}
                 className="font-medium text-[var(--accent-gold)] underline"
               >
                 Download the standalone Windows Sync Watcher
@@ -762,7 +766,16 @@ export function SyncCenterClient({
               <Link href="/settings" className="text-[var(--accent-gold)] underline">
                 Settings
               </Link>
-              ).
+              ). Or{" "}
+              <a
+                href={CURSEFORGE_ADDON_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#ffbfa8] underline"
+              >
+                Install via CurseForge
+              </a>
+              .
             </p>
           </div>
 

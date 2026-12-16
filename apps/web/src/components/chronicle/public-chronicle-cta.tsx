@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Download } from "lucide-react";
+import { ArrowRight, Download, ExternalLink } from "lucide-react";
 import {
   ADDON_DIRECT_DOWNLOAD_URL,
+  CURSEFORGE_ADDON_URL,
   WATCHER_RELEASE_DOWNLOAD_URL,
 } from "@/lib/downloads";
 
@@ -33,6 +34,16 @@ export function PublicChronicleCta() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href={CURSEFORGE_ADDON_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#f16436]/55 bg-[#f16436]/15 px-3.5 py-2 text-xs font-semibold text-[#ffbfa8] transition hover:border-[#f16436]/80 hover:bg-[#f16436]/25"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>Install via CurseForge</span>
+          </a>
+
           <a
             href={WATCHER_RELEASE_DOWNLOAD_URL}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
