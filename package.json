@@ -1,8 +1,9 @@
 {
   "name": "hearth-and-trail",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "pnpm --filter @hearth-and-trail/web dev",
     "build": "pnpm --filter @hearth-and-trail/web build",

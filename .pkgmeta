@@ -1,0 +1,29 @@
+package-as: HearthAndTrail
+enable-nolib-creation: no
+
+move-folders:
+  HearthAndTrail/addon/HearthAndTrail: HearthAndTrail
+
+ignore:
+  - .agents
+  - .editorconfig
+  - .env.example
+  - .gitattributes
+  - .github
+  - .gitignore
+  - .prettierrc
+  - .vscode
+  - AGENTS.md
+  - CHANGELOG.md
+  - README.md
+  - addon/HearthAndTrail/README.md
+  - apps
+  - docs
+  - package-lock.json
+  - package.json
+  - packages
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - scripts
+  - supabase
+  - tsconfig.base.json

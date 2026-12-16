@@ -32,15 +32,10 @@ jobs:
             echo "Skipping CurseForge upload: set CF_API_KEY secret and CURSEFORGE_PROJECT_ID repository variable after CurseForge approval."
           fi
 
-      - name: Bundle LICENSE into addon directory
-        if: steps.cf-config.outputs.ready == 'true'
-        shell: bash
-        run: cp LICENSE addon/HearthAndTrail/LICENSE
-
       - name: Package & Upload to CurseForge
         if: steps.cf-config.outputs.ready == 'true'
         uses: BigWigsMods/packager@v2
         with:
-          args: -e -t addon/HearthAndTrail -p ${{ vars.CURSEFORGE_PROJECT_ID }}
+          args: -e -p ${{ vars.CURSEFORGE_PROJECT_ID }}
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
