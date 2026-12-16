@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { desc, eq } from "drizzle-orm";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { ChronicleWorkspaceClient } from "@/components/chronicle/chronicle-workspace-client";
+import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import {
   loadFullChronicleWorkspace,
   resolveChronicleCharacter,
 } from "@/lib/chronicle/load-chronicle";
-import { formatClassName } from "@/lib/format/wow";
+import { buildChronicleMetadata } from "@/lib/og/og-meta";
 
 export const dynamic = "force-dynamic";
 
@@ -37,24 +39,18 @@ export async function generateMetadata({
   }
 
   const c = resolved.character;
-  const fallenTag = c.isHardcore && c.hcStatus === "fallen" ? " [Fallen Hardcore]" : "";
-  const title = `${c.firstName} ${c.surname} (Lv ${c.currentLevel} ${formatClassName(c.classFile)})${fallenTag} — Hearth and Trail`;
-  const description = `Chronicle of ${c.firstName} ${c.surname} (${c.region.toUpperCase()} • ${c.rulesetSlug}) on World of Warcraft: Forever.`;
-  return {
-    title,
-    description,
-    openGraph: {
-      type: "website",
-      title,
-      description,
-      siteName: "Hearth and Trail",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  const [latestZone] = await getDb()
+    .select({ zoneName: schema.journeyEvents.zoneName })
+    .from(schema.journeyEvents)
+    .where(eq(schema.journeyEvents.characterId, c.id))
+    .orderBy(desc(schema.journeyEvents.occurredAt))
+    .limit(1)
+    .catch(() => []);
+
+  return buildChronicleMetadata(c, {
+    lastZone: latestZone?.zoneName ?? null,
+    canonicalPath: `/c/${c.region}/${c.slug}`,
+  });
 }
 
 export default async function CanonicalChroniclePage({

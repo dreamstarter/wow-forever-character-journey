@@ -50,6 +50,12 @@ function serializeCharacter(row: DbCharacterRow): ChronicleCharacterDto {
     currentMoneyCopper: row.currentMoneyCopper,
     totalPlayedSeconds: row.totalPlayedSeconds,
     isPublic: row.isPublic,
+    allowDirectoryListing: row.allowDirectoryListing,
+    guildOptIn: row.guildOptIn,
+    leaderboardOptIn: row.leaderboardOptIn,
+    guildName: row.guildName,
+    guildSlug: row.guildSlug,
+    guildRank: row.guildRank,
     bnetVerifiedOwner: row.bnetVerifiedOwner,
     avatarUrl: row.avatarUrl,
     renderUrl: row.renderUrl,
@@ -453,7 +459,7 @@ export async function loadFullChronicleWorkspace({
   return loadFullChronicleWorkspaceCached("share", "", lookup.shareId, viewerUserId);
 }
 
-async function enrichRosterRows(rows: DbCharacterRow[]): Promise<RosterCharacterSummary[]> {
+export async function enrichRosterRows(rows: DbCharacterRow[]): Promise<RosterCharacterSummary[]> {
   if (rows.length === 0) {
     return [];
   }
@@ -527,6 +533,12 @@ async function enrichRosterRows(rows: DbCharacterRow[]): Promise<RosterCharacter
     currentMoneyCopper: c.currentMoneyCopper,
     totalPlayedSeconds: c.totalPlayedSeconds,
     isPublic: c.isPublic,
+    allowDirectoryListing: c.allowDirectoryListing,
+    guildOptIn: c.guildOptIn,
+    leaderboardOptIn: c.leaderboardOptIn,
+    guildName: c.guildName,
+    guildSlug: c.guildSlug,
+    guildRank: c.guildRank,
     bnetVerifiedOwner: c.bnetVerifiedOwner,
     avatarUrl: c.avatarUrl,
     renderUrl: c.renderUrl,
@@ -562,7 +574,12 @@ export async function loadPublicShowcaseCharacters(limit = 6): Promise<RosterCha
   const rows = await db
     .select()
     .from(schema.characters)
-    .where(eq(schema.characters.isPublic, true))
+    .where(
+      and(
+        eq(schema.characters.isPublic, true),
+        eq(schema.characters.allowDirectoryListing, true),
+      ),
+    )
     .orderBy(desc(schema.characters.currentLevel), desc(schema.characters.lastAddonSyncAt))
     .limit(limit);
 

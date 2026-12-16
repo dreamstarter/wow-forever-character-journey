@@ -186,6 +186,8 @@ export const CharacterMetaSchema = z.object({
   classFile: z.string().min(1),
   raceFile: z.string().min(1),
   faction: z.string().min(1),
+  guildName: z.string().trim().min(1).max(100).optional(),
+  guildRank: z.string().trim().min(1).max(80).optional(),
   ruleset: z.union([
     RulesetSlugSchema,
     z.enum(["Normal", "PvP", "RP", "RP-PvP", "Hardcore"]),

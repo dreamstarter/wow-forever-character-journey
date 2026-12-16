@@ -14,7 +14,9 @@ import {
   ShieldCheck,
   Skull,
   Sparkles,
+  Users,
 } from "lucide-react";
+import { buildGuildChroniclePath } from "@/lib/community/slugs";
 import type { ChronicleCharacterDto } from "@/lib/chronicle/types";
 import {
   formatClassName,
@@ -245,6 +247,26 @@ export function ChronicleHeader({
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Battle.net Verified
                 </span>
+              )}
+              {character.guildName && (
+                character.isPublic && character.guildOptIn && character.guildSlug ? (
+                  <Link
+                    href={buildGuildChroniclePath(
+                      character.region,
+                      character.faction,
+                      character.guildSlug,
+                    )}
+                    className="inline-flex items-center gap-1 text-amber-200 hover:text-[var(--accent-gold)] hover:underline"
+                  >
+                    <Users className="h-3.5 w-3.5 text-amber-400" />
+                    &lt;{character.guildName}&gt;
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-amber-200/85">
+                    <Users className="h-3.5 w-3.5 text-amber-400" />
+                    &lt;{character.guildName}&gt;
+                  </span>
+                )
               )}
             </div>
           </div>

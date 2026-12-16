@@ -15,6 +15,9 @@ export default async function SettingsPage() {
         isAuthenticated={false}
         email={null}
         bnetBattletag={null}
+        initialPublicHandle={null}
+        initialPublicRosterEnabled={false}
+        initialPublicBio={null}
         initialCharacters={[]}
         initialTokens={[]}
       />
@@ -24,7 +27,12 @@ export default async function SettingsPage() {
   const db = getDb();
   const [[profile], ownedCharacters, tokenRows] = await Promise.all([
     db
-      .select({ bnetBattletag: schema.profiles.bnetBattletag })
+      .select({
+        bnetBattletag: schema.profiles.bnetBattletag,
+        publicHandle: schema.profiles.publicHandle,
+        publicRosterEnabled: schema.profiles.publicRosterEnabled,
+        publicBio: schema.profiles.publicBio,
+      })
       .from(schema.profiles)
       .where(eq(schema.profiles.id, user.userId))
       .limit(1),
@@ -55,6 +63,9 @@ export default async function SettingsPage() {
       isAuthenticated
       email={user.email ?? null}
       bnetBattletag={profile?.bnetBattletag ?? null}
+      initialPublicHandle={profile?.publicHandle ?? null}
+      initialPublicRosterEnabled={profile?.publicRosterEnabled ?? false}
+      initialPublicBio={profile?.publicBio ?? null}
       initialCharacters={ownedCharacters}
       initialTokens={initialTokens}
     />

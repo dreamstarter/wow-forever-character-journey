@@ -22,6 +22,9 @@ export const profiles = pgTable(
   {
     id: uuid("id").primaryKey(),
     displayName: text("display_name"),
+    publicHandle: text("public_handle"),
+    publicRosterEnabled: boolean("public_roster_enabled").default(false).notNull(),
+    publicBio: text("public_bio"),
     bnetAccountId: text("bnet_account_id"),
     bnetBattletag: text("bnet_battletag"),
     bnetTokenEncrypted: text("bnet_token_encrypted"),
@@ -31,6 +34,9 @@ export const profiles = pgTable(
     uniqueIndex("profiles_bnet_account_id_uidx")
       .on(table.bnetAccountId)
       .where(sql`${table.bnetAccountId} IS NOT NULL`),
+    uniqueIndex("profiles_public_handle_uidx")
+      .on(table.publicHandle)
+      .where(sql`${table.publicHandle} IS NOT NULL`),
   ],
 );
 
@@ -78,6 +84,14 @@ export const characters = pgTable(
     currentMoneyCopper: bigint("current_money_copper", { mode: "number" }).default(0).notNull(),
     totalPlayedSeconds: integer("total_played_seconds").default(0).notNull(),
     isPublic: boolean("is_public").default(false).notNull(),
+    allowDirectoryListing: boolean("allow_directory_listing").default(false).notNull(),
+    guildOptIn: boolean("guild_opt_in").default(false).notNull(),
+    leaderboardOptIn: boolean("leaderboard_opt_in").default(false).notNull(),
+    guildName: text("guild_name"),
+    guildSlug: text("guild_slug"),
+    guildRank: text("guild_rank"),
+    moderationStatus: text("moderation_status").default("active").notNull(),
+    moderationNote: text("moderation_note"),
     bnetVerifiedOwner: boolean("bnet_verified_owner").default(false).notNull(),
     avatarUrl: text("avatar_url"),
     renderUrl: text("render_url"),
@@ -104,6 +118,17 @@ export const characters = pgTable(
     index("characters_public_hc_cohort_idx")
       .on(table.currentLevel, table.totalPlayedSeconds, table.hcStatus)
       .where(sql`${table.isPublic} = true AND ${table.isHardcore} = true`),
+    index("characters_directory_idx")
+      .on(table.currentLevel, table.lastAddonSyncAt)
+      .where(sql`${table.isPublic} = true AND ${table.allowDirectoryListing} = true`),
+    index("characters_guild_discovery_idx")
+      .on(table.region, table.faction, table.guildSlug, table.currentLevel)
+      .where(sql`${table.isPublic} = true AND ${table.guildOptIn} = true AND ${table.guildSlug} IS NOT NULL`),
+    index("characters_leaderboard_idx")
+      .on(table.rulesetSlug, table.classFile, table.currentLevel, table.totalPlayedSeconds)
+      .where(
+        sql`${table.isPublic} = true AND ${table.bnetVerifiedOwner} = true AND ${table.leaderboardOptIn} = true AND ${table.moderationStatus} = 'active'`,
+      ),
   ],
 );
 
@@ -437,5 +462,28 @@ export const comparePresets = pgTable(
   },
   (table) => [
     index("compare_presets_user_updated_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const leaderboardReports = pgTable(
+  "leaderboard_reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    reporterUserId: uuid("reporter_user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    details: text("details"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("leaderboard_reports_char_reporter_uidx").on(
+      table.characterId,
+      table.reporterUserId,
+    ),
+    index("leaderboard_reports_char_idx").on(table.characterId, table.createdAt),
   ],
 );

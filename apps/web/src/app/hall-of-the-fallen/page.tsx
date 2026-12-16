@@ -33,9 +33,13 @@ export default async function HallOfTheFallenPage() {
   const user = await getOptionalSessionUser().catch(() => null);
   const db = getDb();
 
+  const publicDirectoryPredicate = and(
+    eq(schema.characters.isPublic, true),
+    eq(schema.characters.allowDirectoryListing, true),
+  )!;
   const visibilityPredicate = user
-    ? or(eq(schema.characters.isPublic, true), eq(schema.characters.userId, user.userId))!
-    : eq(schema.characters.isPublic, true);
+    ? or(publicDirectoryPredicate, eq(schema.characters.userId, user.userId))!
+    : publicDirectoryPredicate;
 
   const [fallenRows, cohortOverview] = await Promise.all([
     db

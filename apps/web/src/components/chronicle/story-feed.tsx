@@ -10,6 +10,8 @@ import {
   Clock,
   Coins,
   Compass,
+  Copy,
+  Download,
   Edit3,
   ExternalLink,
   Layers,
@@ -53,6 +55,8 @@ interface StoryFeedProps {
   screenshots: ChronicleScreenshotDto[];
   staticItems: Record<number, StaticItemDto>;
   isOwner: boolean;
+  characterShareId?: string;
+  characterIsPublic?: boolean;
   activeTimestampMs: number | null;
   selectedEventId: string | null;
   totalEvents?: number;
@@ -69,6 +73,8 @@ export function StoryFeed({
   screenshots,
   staticItems,
   isOwner,
+  characterShareId,
+  characterIsPublic = false,
   activeTimestampMs,
   selectedEventId,
   totalEvents,
@@ -86,6 +92,7 @@ export function StoryFeed({
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [copiedCardEventId, setCopiedCardEventId] = useState<string | null>(null);
 
   const screenshotByEventId = useMemo(() => {
     const map = new Map<string, ChronicleScreenshotDto>();
@@ -451,6 +458,56 @@ export function StoryFeed({
                   )}
                 </div>
               )}
+
+              {characterIsPublic &&
+                characterShareId &&
+                (ev.eventType === "LEVEL_UP" || ev.eventType === "DEATH") && (
+                  <div
+                    className="mt-1.5 flex flex-wrap items-center gap-3 pl-6"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <a
+                      href={`/api/og/milestone?shareId=${encodeURIComponent(characterShareId)}&kind=${
+                        ev.eventType === "DEATH" ? "fallen" : "level"
+                      }&eventId=${encodeURIComponent(ev.id)}&v=${ev.level}`}
+                      download={`milestone-lv${ev.level}.png`}
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-gold)]/90 hover:text-[var(--accent-gold)]"
+                    >
+                      <Download className="h-3 w-3" />
+                      Download Card
+                    </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (typeof window === "undefined") return;
+                        const cardUrl = `${window.location.origin}/api/og/milestone?shareId=${encodeURIComponent(
+                          characterShareId,
+                        )}&kind=${ev.eventType === "DEATH" ? "fallen" : "level"}&eventId=${encodeURIComponent(
+                          ev.id,
+                        )}&v=${ev.level}`;
+                        await navigator.clipboard.writeText(cardUrl).catch(() => undefined);
+                        setCopiedCardEventId(ev.id);
+                        setTimeout(
+                          () => setCopiedCardEventId((prev) => (prev === ev.id ? null : prev)),
+                          2000,
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      {copiedCardEventId === ev.id ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          Copied Card Link
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy Card Link
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
 
               {isOwner && !isEditing && (
                 <div

@@ -354,6 +354,8 @@ export function ChronicleWorkspaceClient({
                 screenshots={screenshots}
                 staticItems={initialData.staticItems}
                 isOwner={initialData.isOwner}
+                characterShareId={character.shareId}
+                characterIsPublic={character.isPublic}
                 activeTimestampMs={activeTimestampMs}
                 selectedEventId={selectedEventId}
                 totalEvents={totalEvents}

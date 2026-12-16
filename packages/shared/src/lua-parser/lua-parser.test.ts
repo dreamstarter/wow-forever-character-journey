@@ -494,4 +494,37 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(hash1).toBe(hash2);
     expect(hash1).toMatch(/^[a-f0-9]{64}$/);
   });
+
+  it("parses v0.4.1 guildName and guildRank metadata safely", () => {
+    const guildLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 1,
+        characters = {
+          ["US:Lunicide-Moonweaver"] = {
+            meta = {
+              region = "us",
+              firstName = "Lunicide",
+              surname = "Moonweaver",
+              slug = "lunicide-moonweaver",
+              classFile = "PALADIN",
+              raceFile = "Scourge",
+              faction = "Horde",
+              guildName = "Hearthfire Keepers",
+              guildRank = "Officer",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {},
+            snapshots = {},
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(guildLua);
+    expect(parsed.status).toBe("ok");
+    const entry = parsed.db?.characters["US:Lunicide-Moonweaver"];
+    expect(entry?.meta.guildName).toBe("Hearthfire Keepers");
+    expect(entry?.meta.guildRank).toBe("Officer");
+  });
 });

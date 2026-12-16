@@ -43,6 +43,7 @@ export interface BattleNetCharacterProfile {
   active_spec?: BattleNetNamedRef;
   realm?: BattleNetNamedRef;
   ruleset?: BattleNetNamedRef;
+  guild?: BattleNetNamedRef & { faction?: { type?: string; name?: string } };
   level?: number;
   experience?: number;
   achievement_points?: number;

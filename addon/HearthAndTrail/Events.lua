@@ -417,6 +417,13 @@ local function OnPlayerLogout()
   end
 end
 
+local function OnPlayerGuildUpdate(unit)
+  if unit and unit ~= "player" then
+    return
+  end
+  HT.GetCharacterEntry()
+end
+
 local eventHandlers = {
   PLAYER_LOGIN = OnPlayerLogin,
   TIME_PLAYED_MSG = OnTimePlayedMsg,
@@ -427,6 +434,7 @@ local eventHandlers = {
   CHAT_MSG_LOOT = OnChatMsgLoot,
   PLAYER_MONEY = OnPlayerMoney,
   PLAYER_EQUIPMENT_CHANGED = OnPlayerEquipmentChanged,
+  PLAYER_GUILD_UPDATE = OnPlayerGuildUpdate,
   BANKFRAME_OPENED = OnBankFrameOpened,
   PLAYERBANKSLOTS_CHANGED = OnPlayerBankSlotsChanged,
   BANKFRAME_CLOSED = OnBankFrameClosed,

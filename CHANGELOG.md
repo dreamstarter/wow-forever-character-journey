@@ -2,6 +2,17 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.9.0] - 2026-12-15 (Guild & Community Loop)
+
+### HearthAndTrail Addon (`v0.4.1` — Interface `16001`)
+- **Guild Capture ([Utils.lua](addon/HearthAndTrail/Utils.lua), [Core.lua](addon/HearthAndTrail/Core.lua), [Events.lua](addon/HearthAndTrail/Events.lua)):** Safely captures `GetGuildInfo("player")` via `HT.SafeCall` + `HT.SafeString` on login, reload, and `PLAYER_GUILD_UPDATE`, preserving guild metadata without touching restricted 12.0 APIs and displaying `<Guild>` in `/hat status`.
+
+### Web Companion & Database (`v0.9.0` — Migration `0008_guild_and_community_privacy`)
+- **Decoupled Privacy & Public Roster Handles (`/settings`, `/api/profile`, `/u/[handle]`):** Separated unlisted Chronicle sharing (`is_public`) from `allow_directory_listing`, `guild_opt_in`, and `leaderboard_opt_in`, added opt-in public account handles with custom bios, and gated homepage showcase, cohort benchmarks, and Hall of the Fallen community discovery behind explicit directory opt-in.
+- **Realmless Guild Chronicles (`/g/[region]/[faction]/[guild_slug]`):** Hydrates guild names/ranks from both Addon `v0.4.1` and Battle.net Forever Armory `profile.guild`, presenting living member rosters, class composition, Guild Hall of the Fallen memorials, and shared guild milestones.
+- **Moderated Public Leaderboards (`/leaderboards` & `/api/leaderboards/report`):** Ranked boards (Fastest 1–60, Fastest Pace 20+, Longest Hardcore Survival, Active Hardcore Streaks) gated on Battle.net ownership verification, Armory snapshot reconciliation, monotonic `/played` sanity checks, and community anomaly reporting.
+- **Shareable Milestone Cards & Cache-Safe OG Metadata (`/api/og/milestone`):** Added level/HC survival/fallen memorial card downloads & copy links inside `StoryFeed` and `HardcoreMemorialCard`, enriched Chronicle metadata descriptions, and added deterministic `?v=` cache-busting + `Cache-Control` headers across OG routes.
+
 ## [0.8.0] - 2026-12-15 (Quest, Route & Progression Depth)
 
 ### Web Companion & Database (`v0.8.0` — Migration `0007_progression_benchmarks`)

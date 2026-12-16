@@ -10,11 +10,29 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 const PatchCharacterSchema = z
   .object({
     isPublic: z.boolean().optional(),
-    fallenEpitaph: z.string().trim().max(280, "Epitaph must be 280 characters or fewer.").nullable().optional(),
+    allowDirectoryListing: z.boolean().optional(),
+    guildOptIn: z.boolean().optional(),
+    leaderboardOptIn: z.boolean().optional(),
+    leaveGuild: z.boolean().optional(),
+    fallenEpitaph: z
+      .string()
+      .trim()
+      .max(280, "Epitaph must be 280 characters or fewer.")
+      .nullable()
+      .optional(),
   })
-  .refine((data) => data.isPublic !== undefined || data.fallenEpitaph !== undefined, {
-    message: "Provide isPublic or fallenEpitaph to update.",
-  });
+  .refine(
+    (data) =>
+      data.isPublic !== undefined ||
+      data.allowDirectoryListing !== undefined ||
+      data.guildOptIn !== undefined ||
+      data.leaderboardOptIn !== undefined ||
+      data.leaveGuild !== undefined ||
+      data.fallenEpitaph !== undefined,
+    {
+      message: "Provide at least one character setting to update.",
+    },
+  );
 
 export async function PATCH(
   request: Request,
@@ -40,9 +58,60 @@ export async function PATCH(
     const db = getDb();
     const slug = rawSlug.toLowerCase();
 
-    const updateValues: { isPublic?: boolean; fallenEpitaph?: string | null } = {};
+    if (parsed.data.leaderboardOptIn === true) {
+      const [existing] = await db
+        .select({
+          id: schema.characters.id,
+          isPublic: schema.characters.isPublic,
+          bnetVerifiedOwner: schema.characters.bnetVerifiedOwner,
+        })
+        .from(schema.characters)
+        .where(
+          and(
+            eq(schema.characters.userId, user.userId),
+            eq(schema.characters.region, regionParsed.data),
+            eq(schema.characters.slug, slug),
+          ),
+        )
+        .limit(1);
+
+      if (!existing) {
+        return NextResponse.json({ error: "Character not found." }, { status: 404 });
+      }
+      if (!existing.bnetVerifiedOwner) {
+        return NextResponse.json(
+          {
+            error:
+              "Verify character ownership via Battle.net before opting into public leaderboards.",
+          },
+          { status: 400 },
+        );
+      }
+    }
+
+    const updateValues: Partial<typeof schema.characters.$inferInsert> = {};
     if (parsed.data.isPublic !== undefined) {
       updateValues.isPublic = parsed.data.isPublic;
+      if (!parsed.data.isPublic) {
+        updateValues.allowDirectoryListing = false;
+        updateValues.guildOptIn = false;
+        updateValues.leaderboardOptIn = false;
+      }
+    }
+    if (parsed.data.allowDirectoryListing !== undefined && parsed.data.isPublic !== false) {
+      updateValues.allowDirectoryListing = parsed.data.allowDirectoryListing;
+    }
+    if (parsed.data.guildOptIn !== undefined && parsed.data.isPublic !== false) {
+      updateValues.guildOptIn = parsed.data.guildOptIn;
+    }
+    if (parsed.data.leaderboardOptIn !== undefined && parsed.data.isPublic !== false) {
+      updateValues.leaderboardOptIn = parsed.data.leaderboardOptIn;
+    }
+    if (parsed.data.leaveGuild === true) {
+      updateValues.guildOptIn = false;
+      updateValues.guildName = null;
+      updateValues.guildSlug = null;
+      updateValues.guildRank = null;
     }
     if (parsed.data.fallenEpitaph !== undefined) {
       updateValues.fallenEpitaph =
@@ -74,6 +143,12 @@ export async function PATCH(
         slug: updated.slug,
         shareId: updated.shareId,
         isPublic: updated.isPublic,
+        allowDirectoryListing: updated.allowDirectoryListing,
+        guildOptIn: updated.guildOptIn,
+        leaderboardOptIn: updated.leaderboardOptIn,
+        guildName: updated.guildName,
+        guildSlug: updated.guildSlug,
+        guildRank: updated.guildRank,
         bnetVerifiedOwner: updated.bnetVerifiedOwner,
         fallenEpitaph: updated.fallenEpitaph,
       },

@@ -14,6 +14,8 @@ import {
 
 interface InMemoryCharacterRecord extends HydratableCharacterRow {
   bnetVerifiedOwner: boolean;
+  guildName?: string | null;
+  guildSlug?: string | null;
 }
 
 class InMemoryHydrationStore implements BattleNetHydrationStore {
@@ -84,6 +86,8 @@ class InMemoryHydrationStore implements BattleNetHydrationStore {
       currentLevel?: number;
       rulesetSlug?: string;
       isHardcore?: boolean;
+      guildName?: string | null;
+      guildSlug?: string | null;
     },
   ): Promise<HydratableCharacterRow> {
     const existing = this.characters.get(characterId);
@@ -108,6 +112,8 @@ class InMemoryHydrationStore implements BattleNetHydrationStore {
       ...(patch.isHardcore !== undefined
         ? { isHardcore: existing.isHardcore || patch.isHardcore }
         : {}),
+      ...(patch.guildName !== undefined ? { guildName: patch.guildName } : {}),
+      ...(patch.guildSlug !== undefined ? { guildSlug: patch.guildSlug } : {}),
     };
 
     this.characters.set(characterId, updated);
@@ -355,6 +361,7 @@ describe("Battle.net Forever hydration", () => {
           achievement_points: 140,
           active_spec: { name: "Retribution" },
           ruleset: { slug: "normal", name: "Normal" },
+          guild: { id: 77, name: "Scarlet Vanguard" },
         },
       })),
       getCharacterMedia: vi.fn(async () => ({
@@ -428,6 +435,8 @@ describe("Battle.net Forever hydration", () => {
       cached: 1,
       failed: 0,
     });
+    expect(store.characters.get("char-lagged")?.guildName).toBe("Scarlet Vanguard");
+    expect(store.characters.get("char-lagged")?.guildSlug).toBe("scarlet-vanguard");
     expect(getStaticItem).toHaveBeenCalledTimes(1);
     expect(getStaticItem).toHaveBeenCalledWith("us", 5191);
     expect(getStaticItemMedia).toHaveBeenCalledTimes(1);

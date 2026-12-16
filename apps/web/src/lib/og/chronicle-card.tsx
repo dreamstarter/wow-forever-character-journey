@@ -8,6 +8,7 @@ import {
   getClassColor,
   getRulesetBadge,
 } from "@/lib/format/wow";
+import { OG_CACHE_CONTROL } from "./og-meta";
 
 export const OG_SIZE = {
   width: 1200,
@@ -134,7 +135,10 @@ export function renderGenericOgCard(subtitle = "Chronicles of Azeroth"): ImageRe
         </div>
       </div>
     ),
-    { ...OG_SIZE },
+    {
+      ...OG_SIZE,
+      headers: { "Cache-Control": OG_CACHE_CONTROL },
+    },
   );
 }
 
@@ -370,7 +374,10 @@ export async function renderChronicleOgCard(
         </div>
       </div>
     ),
-    { ...OG_SIZE },
+    {
+      ...OG_SIZE,
+      headers: { "Cache-Control": OG_CACHE_CONTROL },
+    },
   );
 }
 
@@ -463,6 +470,192 @@ export function renderFallenHallOgCard(stats: {
         </div>
       </div>
     ),
-    { ...OG_SIZE },
+    {
+      ...OG_SIZE,
+      headers: { "Cache-Control": OG_CACHE_CONTROL },
+    },
+  );
+}
+
+export type MilestoneCardKind = "level" | "hc_survival" | "fallen" | "pace";
+
+export async function renderMilestoneOgCard(params: {
+  character: ChronicleCharacterDto;
+  kind: MilestoneCardKind;
+  level: number;
+  zone: string;
+  playedSeconds: number;
+  killerName?: string | null;
+  epitaph?: string | null;
+  deathScreenshotUrl?: string | null;
+}): Promise<ImageResponse> {
+  const { character, kind, level, zone, playedSeconds, killerName, epitaph, deathScreenshotUrl } =
+    params;
+  const isFallen = kind === "fallen" || (character.isHardcore && character.hcStatus === "fallen");
+  const accentColor = isFallen ? "#dc2626" : "#d4af37";
+  const borderColor = isFallen ? "#991b1b" : "#8a6d29";
+  const bgColor = isFallen ? "#170c0f" : "#131722";
+  const classColor = getClassColor(character.classFile);
+  const badge = getRulesetBadge(character.rulesetSlug);
+  const shotDataUrl = await resolveSafeAvatarDataUrl(deathScreenshotUrl ?? null);
+  const avatarDataUrl = !shotDataUrl
+    ? await resolveSafeAvatarDataUrl(character.avatarUrl)
+    : null;
+
+  const kicker =
+    kind === "fallen"
+      ? "FINAL MOMENTS MEMORIAL"
+      : kind === "hc_survival"
+        ? "HARDCORE SURVIVAL MILESTONE"
+        : kind === "pace"
+          ? "LEVELING VELOCITY MILESTONE"
+          : "LEVELING MILESTONE";
+
+  const headline =
+    kind === "fallen"
+      ? `Fallen at Level ${level}`
+      : `Reached Level ${level}`;
+
+  const subline =
+    kind === "fallen"
+      ? `Slain by ${killerName || "Unknown"} in ${zone}`
+      : `${zone} • ${formatPlayed(playedSeconds)} /played`;
+
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          backgroundColor: "#0b0d12",
+          padding: "36px",
+          fontFamily: "sans-serif",
+          color: "#f1ede4",
+        }}
+      >
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            backgroundColor: bgColor,
+            border: `2px solid ${borderColor}`,
+            borderRadius: "24px",
+            padding: "40px 48px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div
+              style={{
+                display: "flex",
+                fontSize: "18px",
+                letterSpacing: "3px",
+                color: accentColor,
+                fontWeight: 700,
+              }}
+            >
+              HEARTH &amp; TRAIL • {kicker}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                padding: "8px 18px",
+                borderRadius: "999px",
+                border: `1px solid ${character.isHardcore ? "#ef4444" : badge.border}`,
+                backgroundColor: character.isHardcore ? "#450a0a" : badge.bg,
+                color: character.isHardcore ? "#fecaca" : badge.text,
+                fontSize: "15px",
+                fontWeight: 700,
+              }}
+            >
+              {badge.label.toUpperCase()}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "34px" }}>
+            {shotDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={shotDataUrl}
+                width={260}
+                height={156}
+                alt="Milestone Moment"
+                style={{
+                  borderRadius: "16px",
+                  border: `2px solid ${accentColor}`,
+                  objectFit: "cover",
+                }}
+              />
+            ) : avatarDataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={avatarDataUrl}
+                width={138}
+                height={138}
+                alt={character.firstName}
+                style={{
+                  borderRadius: "20px",
+                  border: `3px solid ${accentColor}`,
+                  objectFit: "cover",
+                }}
+              />
+            ) : null}
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
+              <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: classColor }}>
+                {character.firstName} {character.surname} • {formatRaceName(character.raceFile)}{" "}
+                {formatClassName(character.classFile)}
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: "58px",
+                  fontWeight: 800,
+                  color: isFallen ? "#fecaca" : "#f8fafc",
+                  lineHeight: 1.05,
+                }}
+              >
+                {headline}
+              </div>
+              <div style={{ display: "flex", fontSize: "24px", color: "#cbd5e1" }}>
+                {subline}
+              </div>
+              {epitaph && (
+                <div style={{ display: "flex", fontSize: "19px", fontStyle: "italic", color: "#fca5a5" }}>
+                  &ldquo;{epitaph.slice(0, 110)}&rdquo;
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderTop: "1px solid rgba(255,255,255,0.12)",
+              paddingTop: "20px",
+              fontSize: "18px",
+              color: "#94a3b8",
+            }}
+          >
+            <div style={{ display: "flex" }}>
+              {character.region.toUpperCase()} • {character.faction.toUpperCase()}
+              {character.guildName ? ` • <${character.guildName}>` : ""}
+            </div>
+            <div style={{ display: "flex", color: accentColor }}>
+              hearth-and-trail.vercel.app
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+    {
+      ...OG_SIZE,
+      headers: { "Cache-Control": OG_CACHE_CONTROL },
+    },
   );
 }

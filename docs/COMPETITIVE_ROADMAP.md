@@ -182,19 +182,19 @@ Following the delivery sequence in [COMPETITIVE_PLAN.md](./COMPETITIVE_PLAN.md),
 
 ---
 
-### Milestone `v0.9.0`: Guild & Community Loop
+### Milestone `v0.9.0`: Guild & Community Loop — ✅ Complete
 
 * **Goal:** Give guilds, friend circles, and Hardcore communities rich, cache-safe shareable artifacts and moderated opt-in discovery.
 * **Dependencies:** `v0.8.0` benchmarks & route context.
-* **Target Packages / Migrations / Addon:** `addon/HearthAndTrail` (`v0.4.1`), `apps/web` (Migration `0008_guild_and_community_privacy.sql`).
-* **Concrete Tasks:**
-  * **Privacy Decoupling (`0008`):** Separate `characters.is_public` (unlisted link access via `/c/[region]/[slug]` or `/c/s/[share_id]`) from `allow_directory_listing`, `guild_opt_in`, and `leaderboard_opt_in`, plus moderation flags and user public handle (`profiles.public_handle`).
-  * **Guild & Public Roster Discovery:** Capture `GetGuildInfo("player")` safely in Lua (`v0.4.1`) and extract `profile.guild` in [hydration.ts](../apps/web/src/lib/battlenet/hydration.ts); create realmless `(region, faction, guild_slug)` **Guild Chronicle** pages (`/g/[region]/[faction]/[guild_slug]`) and user **Public Roster** links (`/u/[handle]`) featuring living member status, Hardcore roster summary, and guild Hall of the Fallen memorials, plus one-click join/leave/remove privacy controls.
-  * **Shareable Milestone Cards & OG Polish:** Add milestone-specific `next/og` card routes (Level Milestone, Hardcore Survival Streak, Fallen Hero Memorial with death screenshot, Fastest Leveling Run, `"Alt Reached X"` card) + `"Copy Milestone Link"` / `"Download Card"` actions inside `StoryFeed` and `HardcoreMemorialCard`. Enrich `generateMetadata` descriptions on Chronicle routes with level/zone/`/played`/fallen killer, add versioned `?v=` cache-busting query params + `Cache-Control` headers to OG URLs, and add `metadata` to `/hall-of-the-fallen/page.tsx`.
-  * **Moderated Public Leaderboards:** Add `/leaderboards` (Fastest 1–60 by ruleset/class, Longest Hardcore Survival `/played`, Active Hardcore Streaks) strictly gated by `bnet_verified_owner = true`, `leaderboard_opt_in = true`, monotonic timestamp/`/played` validation against Battle.net Armory snapshots, and admin/community anomaly flagging.
+* **Shipped Packages / Migrations / Addon:** `addon/HearthAndTrail` (`v0.4.1`), `packages/shared` (`v0.9.0`), `apps/web` (`v0.9.0`, Migration [0008_guild_and_community_privacy.sql](../apps/web/src/db/migrations/0008_guild_and_community_privacy.sql)).
+* **Completed Tasks:**
+  * **Privacy Decoupling (`0008`):** Separated `characters.is_public` (unlisted sharing) from `allow_directory_listing`, `guild_opt_in`, and `leaderboard_opt_in`, added moderation flags & owner-only `leaderboard_reports`, added opt-in `profiles.public_handle` / `public_roster_enabled` / `public_bio`, and shipped `/api/profile` + upgraded `/settings` ([settings-client.tsx](../apps/web/src/components/settings/settings-client.tsx)).
+  * **Guild & Public Roster Discovery:** Safely captured `GetGuildInfo("player")` in Addon `v0.4.1` ([Utils.lua](../addon/HearthAndTrail/Utils.lua), [Core.lua](../addon/HearthAndTrail/Core.lua), [Events.lua](../addon/HearthAndTrail/Events.lua)), synced via [ingest-service.ts](../apps/web/src/lib/sync/ingest-service.ts) and Battle.net `profile.guild` ([hydration.ts](../apps/web/src/lib/battlenet/hydration.ts)); built realmless `/g/[region]/[faction]/[guild_slug]` **Guild Chronicles** and `/u/[handle]` **Public Rosters** ([community-loader.ts](../apps/web/src/lib/community/community-loader.ts)) plus clickable Guild links on `ChronicleHeader`.
+  * **Shareable Milestone Cards & OG Polish:** Built [og-meta.ts](../apps/web/src/lib/og/og-meta.ts) (`?v=` cache-busting & `Cache-Control` headers, rich level/zone/`/played`/killer descriptions) + `/api/og/milestone` ([chronicle-card.tsx](../apps/web/src/lib/og/chronicle-card.tsx)) and Download/Copy Milestone Card actions inside `StoryFeed` and `HardcoreMemorialCard`.
+  * **Moderated Public Leaderboards:** Built `/leaderboards` ([leaderboards.ts](../apps/web/src/lib/community/leaderboards.ts), [leaderboards-loader.ts](../apps/web/src/lib/community/leaderboards-loader.ts), [leaderboards-client.tsx](../apps/web/src/components/community/leaderboards-client.tsx)) strictly gated on `bnet_verified_owner = true`, `leaderboard_opt_in = true`, and Armory + monotonic `/played` sanity checks, plus signed-in anomaly reporting (`POST /api/leaderboards/report`).
 * **Platform, Security & RLS Guardrails:**
-  * Existing characters with `is_public = true` must be migrated thoughtfully (e.g., preserve homepage/Hall showcase opt-in if already public, while giving explicit toggles for Guild & Leaderboards, and defaulting new unlisted shares safely).
-  * Plaintext `SavedVariables` can be hand-edited; **never** accept unverified local-only characters into competitive `/leaderboards`. Require `bnet_verified_owner = true` + server-side sanity checks against Blizzard `level` and `last_login_timestamp`.
+  * Kept `public.profiles` RLS strictly owner-only (zero `anon` policies) and projected only safe public handle/bio columns in server-side roster loaders.
+  * Preserved existing `is_public = true` showcase rows in `0008` via `allow_directory_listing = true`, while rejecting unverified local-only characters on `/leaderboards`.
 * **Exit Criteria (Definition of Done):**
   * A guild can share a single Guild Chronicle URL displaying opted-in living & fallen members, Discord embeds update reliably after level-ups or Hardcore deaths, and competitive leaderboards reject unverified or anomalous submissions.
 

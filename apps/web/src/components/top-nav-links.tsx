@@ -10,6 +10,7 @@ import {
   ScrollText,
   Settings,
   Skull,
+  Trophy,
 } from "lucide-react";
 
 interface TopNavLinksProps {
@@ -107,6 +108,18 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         <GitCompareArrows className="h-3.5 w-3.5" />
         <span className="hidden md:inline">Compare</span>
         {indicator("/compare")}
+      </Link>
+
+      <Link
+        href="/leaderboards"
+        aria-label="Leaderboards"
+        title="Verified Community Leaderboards"
+        aria-current={isActive("/leaderboards") ? "page" : undefined}
+        className={linkClass("/leaderboards")}
+      >
+        <Trophy className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
+        <span className="hidden md:inline">Leaderboards</span>
+        {indicator("/leaderboards")}
       </Link>
 
       <Link

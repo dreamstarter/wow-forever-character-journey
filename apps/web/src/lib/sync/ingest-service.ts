@@ -11,6 +11,7 @@ import {
   type SyncBatch,
 } from "@hearth-and-trail/shared";
 import * as schema from "@/db/schema";
+import { slugifyGuildName } from "@/lib/community/slugs";
 
 export const EmptySyncPayloadSchema = z.object({
   source: z.enum(["browser_fsa", "drag_drop", "node_watcher"]),
@@ -65,6 +66,9 @@ export interface UpsertCharacterInput {
   classFile: string;
   raceFile: string;
   faction: string;
+  guildName?: string | null;
+  guildSlug?: string | null;
+  guildRank?: string | null;
   currentLevel: number;
   currentMoneyCopper: number | null;
   totalPlayedSeconds: number;
@@ -281,6 +285,9 @@ export function createDrizzleSyncIngestStore(
             classFile: input.classFile,
             raceFile: input.raceFile,
             faction: input.faction,
+            guildName: input.guildName ?? null,
+            guildSlug: input.guildSlug ?? null,
+            guildRank: input.guildRank ?? null,
             currentLevel: input.currentLevel,
             currentMoneyCopper: input.currentMoneyCopper ?? 0,
             totalPlayedSeconds: input.totalPlayedSeconds,
@@ -317,6 +324,9 @@ export function createDrizzleSyncIngestStore(
           classFile: input.classFile,
           raceFile: input.raceFile,
           faction: input.faction,
+          guildName: input.guildName ?? null,
+          guildSlug: input.guildSlug ?? null,
+          guildRank: input.guildRank ?? null,
           currentLevel: input.currentLevel,
           currentMoneyCopper: input.currentMoneyCopper ?? 0,
           totalPlayedSeconds: input.totalPlayedSeconds,
@@ -332,6 +342,9 @@ export function createDrizzleSyncIngestStore(
             classFile: sql`excluded.class_file`,
             raceFile: sql`excluded.race_file`,
             faction: sql`excluded.faction`,
+            guildName: sql`COALESCE(excluded.guild_name, ${schema.characters.guildName})`,
+            guildSlug: sql`COALESCE(excluded.guild_slug, ${schema.characters.guildSlug})`,
+            guildRank: sql`COALESCE(excluded.guild_rank, ${schema.characters.guildRank})`,
             currentLevel: sql`GREATEST(${schema.characters.currentLevel}, excluded.current_level)`,
             totalPlayedSeconds: sql`GREATEST(${schema.characters.totalPlayedSeconds}, excluded.total_played_seconds)`,
             currentMoneyCopper:
@@ -517,6 +530,9 @@ export async function ingestSyncPayload({
 
   const rulesetSlug = normalizeRulesetSlug(payload.meta.ruleset);
   const isHardcore = Boolean(payload.meta.isHardcore || rulesetSlug === "hardcore");
+  const guildName = payload.meta.guildName?.trim() || null;
+  const guildSlug = guildName ? slugifyGuildName(guildName) : null;
+  const guildRank = payload.meta.guildRank?.trim() || null;
 
   if (payload.events.length === 0 && payload.snapshots.length === 0) {
     const warnings = [
@@ -533,6 +549,9 @@ export async function ingestSyncPayload({
       classFile: payload.meta.classFile,
       raceFile: payload.meta.raceFile,
       faction: payload.meta.faction,
+      guildName,
+      guildSlug,
+      guildRank,
       currentLevel: 1,
       currentMoneyCopper: 0,
       totalPlayedSeconds: computeHighestPlayedSeconds(payload),
@@ -584,6 +603,9 @@ export async function ingestSyncPayload({
     classFile: payload.meta.classFile,
     raceFile: payload.meta.raceFile,
     faction: payload.meta.faction,
+    guildName,
+    guildSlug,
+    guildRank,
     currentLevel: highestLevel,
     currentMoneyCopper: latestMoney,
     totalPlayedSeconds: highestPlayed,

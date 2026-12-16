@@ -178,6 +178,53 @@ describe("PATCH /api/characters/[region]/[slug]", () => {
     expect(body.character.fallenEpitaph).toBe("Remembered in Westfall.");
     expect(body.sharePath).toBe("/c/us/aldric-stormwind");
   });
+
+  it("blocks leaderboardOptIn on unverified characters and clears discovery flags on leaveGuild", async () => {
+    mockSelectLimit.mockResolvedValueOnce([
+      { id: "char-1", isPublic: true, bnetVerifiedOwner: false },
+    ]);
+
+    const rejected = await PATCH(
+      new Request("https://app.test/api/characters/us/aldric-stormwind", {
+        method: "PATCH",
+        body: JSON.stringify({ leaderboardOptIn: true }),
+      }),
+      makeContext("us", "aldric-stormwind"),
+    );
+    expect(rejected.status).toBe(400);
+
+    mockUpdateReturning.mockResolvedValueOnce([
+      {
+        id: "char-1",
+        region: "us",
+        slug: "aldric-stormwind",
+        shareId: "share-1",
+        isPublic: true,
+        allowDirectoryListing: true,
+        guildOptIn: false,
+        leaderboardOptIn: false,
+        guildName: null,
+        guildSlug: null,
+        guildRank: null,
+        bnetVerifiedOwner: true,
+        fallenEpitaph: null,
+      },
+    ]);
+
+    const left = await PATCH(
+      new Request("https://app.test/api/characters/us/aldric-stormwind", {
+        method: "PATCH",
+        body: JSON.stringify({ leaveGuild: true }),
+      }),
+      makeContext("us", "aldric-stormwind"),
+    );
+    expect(left.status).toBe(200);
+    const body = (await left.json()) as {
+      character: { guildOptIn: boolean; guildName: string | null };
+    };
+    expect(body.character.guildOptIn).toBe(false);
+    expect(body.character.guildName).toBeNull();
+  });
 });
 
 describe("DELETE /api/characters/[region]/[slug]", () => {

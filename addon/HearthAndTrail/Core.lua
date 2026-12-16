@@ -49,6 +49,7 @@ function HT.GetCharacterEntry()
   local classOk, _, classFile = HT.SafeCall(UnitClass, "player")
   local raceOk, _, raceFile = HT.SafeCall(UnitRace, "player")
   local factionOk, faction = HT.SafeCall(UnitFactionGroup, "player")
+  local guildInfo = type(HT.GetGuildInfoSafe) == "function" and HT.GetGuildInfoSafe() or nil
 
   if type(entry.meta) ~= "table" then
     entry.meta = {}
@@ -62,6 +63,16 @@ function HT.GetCharacterEntry()
   meta.classFile = (classOk and HT.SafeString(classFile, nil)) or HT.SafeString(meta.classFile, "UNKNOWN")
   meta.raceFile = (raceOk and HT.SafeString(raceFile, nil)) or HT.SafeString(meta.raceFile, "UNKNOWN")
   meta.faction = (factionOk and HT.SafeString(faction, nil)) or HT.SafeString(meta.faction, "Neutral")
+
+  if type(guildInfo) == "table" then
+    if guildInfo.guildName then
+      meta.guildName = guildInfo.guildName
+      meta.guildRank = guildInfo.guildRank
+    elseif guildInfo.inGuild == false then
+      meta.guildName = nil
+      meta.guildRank = nil
+    end
+  end
 
   if meta.rulesetOverride ~= true then
     local normalizedRuleset, normalizedHc = HT.NormalizeRuleset(detectedRuleset)
@@ -242,13 +253,17 @@ local function PrintStatus()
     cloudSyncText = "ready on disk — check /sync or Watcher"
   end
 
+  local guildTag = HT.SafeString(entry.meta.guildName, nil)
+  local guildSuffix = guildTag and string.format(" <%s>", guildTag) or ""
+
   HT.Print(
     string.format(
-      "v%s | %s %s (Lv %d) | Gold: %s | /played: %s",
+      "v%s | %s %s (Lv %d)%s | Gold: %s | /played: %s",
       HT.ADDON_VERSION,
       charKey,
       rulesetTag,
       level,
+      guildSuffix,
       HT.FormatCopper(money),
       played and HT.FormatDuration(played) or "syncing..."
     )

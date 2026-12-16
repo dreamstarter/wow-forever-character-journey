@@ -24,6 +24,12 @@ export interface ChronicleCharacterDto {
   currentMoneyCopper: number;
   totalPlayedSeconds: number;
   isPublic: boolean;
+  allowDirectoryListing?: boolean;
+  guildOptIn?: boolean;
+  leaderboardOptIn?: boolean;
+  guildName?: string | null;
+  guildSlug?: string | null;
+  guildRank?: string | null;
   bnetVerifiedOwner: boolean;
   avatarUrl: string | null;
   renderUrl: string | null;
@@ -141,6 +147,12 @@ export interface RosterCharacterSummary {
   currentMoneyCopper: number;
   totalPlayedSeconds: number;
   isPublic: boolean;
+  allowDirectoryListing?: boolean;
+  guildOptIn?: boolean;
+  leaderboardOptIn?: boolean;
+  guildName?: string | null;
+  guildSlug?: string | null;
+  guildRank?: string | null;
   bnetVerifiedOwner: boolean;
   avatarUrl: string | null;
   renderUrl: string | null;

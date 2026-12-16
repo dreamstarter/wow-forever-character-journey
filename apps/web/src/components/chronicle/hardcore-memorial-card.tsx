@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock, Crosshair, Edit3, MapPin, Skull, Swords } from "lucide-react";
+import { Check, Clock, Crosshair, Download, Edit3, MapPin, Skull, Swords } from "lucide-react";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
@@ -108,14 +108,26 @@ export function HardcoreMemorialCard({
               <Skull className="h-3.5 w-3.5 text-red-400" />
               Final Moments Memorial Card
             </span>
-            <button
-              type="button"
-              onClick={onJumpToFinalMoments}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-red-600/70 bg-red-950/70 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-900/70"
-            >
-              <Crosshair className="h-3.5 w-3.5" />
-              Jump to Final Moments &amp; Map Beacon
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {character.isPublic && (
+                <a
+                  href={`/api/og/milestone?shareId=${encodeURIComponent(character.shareId)}&kind=fallen&v=${fallenLevel}`}
+                  download={`${character.slug}-memorial.png`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/60 bg-[var(--bg-canvas)]/70 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:border-red-500/70"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Memorial Card
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={onJumpToFinalMoments}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-600/70 bg-red-950/70 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-900/70"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                Jump to Final Moments &amp; Map Beacon
+              </button>
+            </div>
           </div>
 
           <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-3">

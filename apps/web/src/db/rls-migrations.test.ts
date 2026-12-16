@@ -134,4 +134,26 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
     expect(/\bis_public\b/i.test(policyStatements)).toBe(false);
     expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
   });
+
+  it("enforces strict owner-only policies on 0008 leaderboard_reports with zero anon access", () => {
+    const migrations = loadCombinedMigrations();
+    const migration = migrations.find(
+      (m) => m.filename === "0008_guild_and_community_privacy.sql",
+    );
+    expect(migration).toBeDefined();
+    const sql = migration!.sql;
+
+    expect(
+      /ALTER\s+TABLE\s+public\.leaderboard_reports\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(
+        sql,
+      ),
+    ).toBe(true);
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    const policyStatements =
+      sqlNoComments.match(/CREATE\s+POLICY[\s\S]*?;/gi)?.join("\n") ?? "";
+    expect(policyStatements.length).toBeGreaterThan(0);
+    expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(false);
+    expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
+  });
 });

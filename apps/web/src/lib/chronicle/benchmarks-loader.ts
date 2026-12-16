@@ -31,7 +31,10 @@ async function queryCohortLevelingBenchmark(params: {
   const db = getDb();
   const scopeLabel = formatCohortScopeLabel(params.rulesetSlug, params.classFile);
 
-  const filters: SQL[] = [eq(schema.characters.isPublic, true)];
+  const filters: SQL[] = [
+    eq(schema.characters.isPublic, true),
+    eq(schema.characters.allowDirectoryListing, true),
+  ];
   if (params.rulesetSlug) {
     filters.push(eq(schema.characters.rulesetSlug, params.rulesetSlug));
   }
@@ -166,6 +169,7 @@ async function queryPublicZoneLethality(zones: string[]): Promise<ZoneLethalityB
     .where(
       and(
         eq(schema.characters.isPublic, true),
+        eq(schema.characters.allowDirectoryListing, true),
         inArray(schema.journeyEvents.zoneName, cleanZones),
       ),
     )
@@ -201,6 +205,7 @@ export async function loadHardcoreCohortOverview(target?: {
     .where(
       and(
         eq(schema.characters.isPublic, true),
+        eq(schema.characters.allowDirectoryListing, true),
         eq(schema.characters.isHardcore, true),
       ),
     )

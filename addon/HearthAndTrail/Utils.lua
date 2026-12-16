@@ -1,7 +1,7 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.4.0"
+HT.ADDON_VERSION = "0.4.1"
 HT.SCHEMA_VERSION = 1
 
 local HUGE = math.huge
@@ -142,6 +142,34 @@ function HT.GetCharacterIdentity()
     slug = string.lower(fullName),
     key = region .. ":" .. fullName,
   }
+end
+
+--- Returns `{ inGuild, guildName, guildRank }` safely via `HT.SafeCall` + `HT.SafeString`.
+function HT.GetGuildInfoSafe()
+  local inGuild = nil
+  if type(IsInGuild) == "function" then
+    local ok, flag = HT.SafeCall(IsInGuild)
+    if ok and not HT.IsSecretValue(flag) then
+      inGuild = flag == true
+    end
+  end
+
+  if inGuild == false then
+    return { inGuild = false, guildName = nil, guildRank = nil }
+  end
+
+  if type(GetGuildInfo) == "function" then
+    local ok, gName, gRankName = HT.SafeCall(GetGuildInfo, "player")
+    if ok then
+      local safeGuild = HT.SafeString(gName, nil)
+      local safeRank = HT.SafeString(gRankName, nil)
+      if safeGuild then
+        return { inGuild = true, guildName = safeGuild, guildRank = safeRank }
+      end
+    end
+  end
+
+  return { inGuild = inGuild, guildName = nil, guildRank = nil }
 end
 
 --- Builds `{REGION}:{FirstName}-{Surname}` cleanly for the active player character.

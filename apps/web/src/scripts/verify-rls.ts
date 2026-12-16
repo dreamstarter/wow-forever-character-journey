@@ -245,6 +245,18 @@ async function main() {
         )
       `;
 
+      await tx`
+        INSERT INTO public.leaderboard_reports (
+          character_id, reporter_user_id, reason, details
+        )
+        VALUES (
+          ${charPublicA}::uuid,
+          ${userB}::uuid,
+          'other',
+          'RLS verification report'
+        )
+      `;
+
       // 4. Verify `anon` role isolation
       await runAsRole(tx, "anon", null, async () => {
         const profCount = await queryMayFailOrBeEmpty(
@@ -319,14 +331,27 @@ async function main() {
         const anonPresetCount = await queryMayFailOrBeEmpty(
           () => tx`SELECT id FROM public.compare_presets WHERE user_id = ${userA}::uuid`,
         );
+        const anonReportCount = await queryMayFailOrBeEmpty(
+          () => tx`SELECT id FROM public.leaderboard_reports WHERE character_id = ${charPublicA}::uuid`,
+        );
         assertCondition(
           anonInvCount === 0 &&
             anonCurrCount === 0 &&
             anonLockCount === 0 &&
             anonProfCount === 0 &&
             anonRepCount === 0 &&
-            anonPresetCount === 0,
-          "anon must read 0 rows from all Account Vault & compare_presets tables even for is_public=true characters",
+            anonPresetCount === 0 &&
+            anonReportCount === 0,
+          "anon must read 0 rows from all Account Vault, compare_presets, & leaderboard_reports tables",
+        );
+
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.leaderboard_reports (character_id, reporter_user_id, reason)
+            VALUES (${charPublicA}::uuid, ${userB}::uuid, 'other')
+          `,
+          "anon cannot insert leaderboard_reports",
         );
 
         await expectPostgresRejected(
@@ -443,6 +468,9 @@ async function main() {
           "userB cannot insert compare_presets for userA",
         );
 
+        const ownReportCountByB = await tx`SELECT id FROM public.leaderboard_reports WHERE reporter_user_id = ${userB}::uuid`;
+        assertCondition(ownReportCountByB.length === 1, "userB must see own seeded leaderboard_report");
+
         const updateOtherVault = await tx`
           UPDATE public.character_currencies SET quantity = 999999 WHERE user_id = ${userA}::uuid RETURNING id
         `;
@@ -521,6 +549,9 @@ async function main() {
 
         const ownPresets = await tx`SELECT id FROM public.compare_presets WHERE user_id = ${userA}::uuid`;
         assertCondition(ownPresets.length === 1, "userA must see own seeded compare_preset");
+
+        const userBReportsVisibleToA = await tx`SELECT id FROM public.leaderboard_reports WHERE reporter_user_id = ${userB}::uuid`;
+        assertCondition(userBReportsVisibleToA.length === 0, "userA must not read userB leaderboard_reports");
       });
       passedChecks.push("Owner CRUD verified for userA (with full transaction rollback)");
 

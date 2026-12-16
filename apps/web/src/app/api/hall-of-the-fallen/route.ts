@@ -17,7 +17,11 @@ export async function GET(request: Request) {
     const user = await getOptionalSessionUser();
     const db = getDb();
 
-    let visibilityPredicate = eq(schema.characters.isPublic, true);
+    const publicDirectoryPredicate = and(
+      eq(schema.characters.isPublic, true),
+      eq(schema.characters.allowDirectoryListing, true),
+    )!;
+    let visibilityPredicate = publicDirectoryPredicate;
     if (scope === "mine") {
       if (!user) {
         return NextResponse.json({ entries: [], total: 0, limit, offset });
@@ -25,7 +29,7 @@ export async function GET(request: Request) {
       visibilityPredicate = eq(schema.characters.userId, user.userId);
     } else if (scope === "all" && user) {
       visibilityPredicate = or(
-        eq(schema.characters.isPublic, true),
+        publicDirectoryPredicate,
         eq(schema.characters.userId, user.userId),
       )!;
     }

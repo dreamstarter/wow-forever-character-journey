@@ -8,6 +8,7 @@ import {
 } from "@hearth-and-trail/shared";
 import { getDb } from "@/db";
 import * as schema from "@/db/schema";
+import { slugifyGuildName } from "@/lib/community/slugs";
 import { getBattleNetEnv } from "@/lib/env";
 import {
   createBattleNetClient,
@@ -140,6 +141,8 @@ export interface BattleNetHydrationStore {
       currentLevel?: number;
       rulesetSlug?: string;
       isHardcore?: boolean;
+      guildName?: string | null;
+      guildSlug?: string | null;
     },
   ): Promise<HydratableCharacterRow>;
   insertBlizzardSnapshot(snapshot: BlizzardSnapshotInsert): Promise<{ inserted: boolean }>;
@@ -362,6 +365,8 @@ export function createDrizzleHydrationStore(
           ...(patch.isHardcore !== undefined
             ? { isHardcore: sql`${schema.characters.isHardcore} OR ${patch.isHardcore}` }
             : {}),
+          ...(patch.guildName !== undefined ? { guildName: patch.guildName } : {}),
+          ...(patch.guildSlug !== undefined ? { guildSlug: patch.guildSlug } : {}),
         })
         .where(eq(schema.characters.id, characterId))
         .returning({
@@ -761,6 +766,11 @@ export async function hydrateCharacterFromBattleNet(
   const bnetRulesetSlug = profile.ruleset
     ? normalizeRulesetFromBnet(profile.ruleset.slug ?? profile.ruleset.name)
     : undefined;
+  const bnetGuildName =
+    typeof profile.guild?.name === "string" && profile.guild.name.trim().length > 0
+      ? profile.guild.name.trim()
+      : undefined;
+  const bnetGuildSlug = bnetGuildName ? slugifyGuildName(bnetGuildName) : undefined;
 
   const updatedCharacter = await store.updateCharacterBnetStatus(character.id, {
     bnetSyncStatus: "synced",
@@ -771,6 +781,7 @@ export async function hydrateCharacterFromBattleNet(
     ...(bnetRulesetSlug
       ? { rulesetSlug: bnetRulesetSlug, isHardcore: bnetRulesetSlug === "hardcore" }
       : {}),
+    ...(bnetGuildName ? { guildName: bnetGuildName, guildSlug: bnetGuildSlug } : {}),
   });
 
   return {
