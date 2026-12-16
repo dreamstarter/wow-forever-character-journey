@@ -4,7 +4,7 @@ Action items for project setup, CurseForge publishing, and upcoming operations.
 
 ---
 
-## Auto-Publishing Future Releases to CurseForge — 
+## Auto-Publishing Future Releases to CurseForge — ✅ Active
 
 Automated publishing workflow: [`.github/workflows/release-curseforge.yml`](../.github/workflows/release-curseforge.yml)
 
@@ -17,7 +17,7 @@ Automated publishing workflow: [`.github/workflows/release-curseforge.yml`](../.
   ```
 
   *(Or add it under GitHub Repo **Settings → Secrets and variables → Actions → Secrets**.)*
-- [ ] Test/trigger **Publish Addon to CurseForge** on the next `v*` tag push (e.g. `git tag v0.3.1 && git push origin v0.3.1`) or manually via GitHub Actions `workflow_dispatch`.
+- [x] Test/trigger **Publish Addon to CurseForge** on the next `v*` tag push (verified live on `v0.9.0` -> `HearthAndTrail-v0.9.0-forever.zip` uploaded to CurseForge project `1877080`).
 - [ ] *(Optional)* Paste your live CurseForge project URL so we can add **"Install via CurseForge"** buttons on `/sync`, `/settings`, and public Chronicles.
 
 ---
