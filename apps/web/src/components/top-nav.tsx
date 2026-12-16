@@ -4,12 +4,19 @@ import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import { TopNavLinks } from "./top-nav-links";
 
 export async function TopNav() {
-  let user: { userId: string; email?: string } | null = null;
+  let user: { userId: string; email?: string; displayName?: string } | null = null;
   try {
     user = await getOptionalSessionUser();
   } catch {
     user = null;
   }
+
+  const accountLabel = user
+    ? user.displayName ??
+      (user.email && !user.email.endsWith("@users.hearthandtrail.app")
+        ? user.email
+        : user.userId.slice(0, 8))
+    : null;
 
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)]/90 bg-[var(--bg-canvas)]/88 shadow-[0_4px_20px_rgba(0,0,0,0.35)] backdrop-blur-md">
@@ -40,7 +47,7 @@ export async function TopNav() {
           {user ? (
             <>
               <span className="hidden max-w-[180px] truncate font-mono-tabular text-[var(--text-secondary)] xl:inline">
-                {user.email ?? user.userId.slice(0, 8)}
+                {accountLabel}
               </span>
               <form action="/auth/signout" method="post" className="shrink-0">
                 <button

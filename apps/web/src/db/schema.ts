@@ -17,13 +17,22 @@ import { sql } from "drizzle-orm";
  * Full Drizzle schema for Hearth and Trail (Phase 2).
  * Mirrors `apps/web/src/db/migrations/0001_phase2_schema_and_rls.sql`.
  */
-export const profiles = pgTable("profiles", {
-  id: uuid("id").primaryKey(),
-  displayName: text("display_name"),
-  bnetBattletag: text("bnet_battletag"),
-  bnetTokenEncrypted: text("bnet_token_encrypted"),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const profiles = pgTable(
+  "profiles",
+  {
+    id: uuid("id").primaryKey(),
+    displayName: text("display_name"),
+    bnetAccountId: text("bnet_account_id"),
+    bnetBattletag: text("bnet_battletag"),
+    bnetTokenEncrypted: text("bnet_token_encrypted"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("profiles_bnet_account_id_uidx")
+      .on(table.bnetAccountId)
+      .where(sql`${table.bnetAccountId} IS NOT NULL`),
+  ],
+);
 
 export const syncTokens = pgTable(
   "sync_tokens",

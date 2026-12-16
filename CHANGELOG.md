@@ -15,6 +15,7 @@ All notable changes to the **HearthAndTrail** WoW: Forever addon and companion p
 - **Strictly Owner-Only Vault Tables & RLS:** Added `character_inventory_snapshots`, `character_currencies`, `character_lockouts`, `character_account_professions`, and `character_reputations` with `TO authenticated` owner-only RLS policies (`(select auth.uid())`), zero `anon` access, and full coverage in `pnpm test:rls`.
 - **Account Vault UI (`/vault`) & API (`/api/vault`, `/api/sync/vault`):** Added authenticated-only TopNav link and 5-tab Account Vault workspace (Alt Summary, Cross-Alt Item Search with Wowhead links, Duplicate Items & Shared Gear Finder, Bag & Bank Capacity Gap Alerts, and Currency/Profession Timelines & Reputations with Armory fallback).
 - **Wowhead Forever Links:** Updated item and achievement links across Paper-Doll, Story Feed, Character Sheet, and Account Vault from `wowhead.com/classic` to `wowhead.com/forever`.
+- **SSO Sign-In Providers (Battle.net, Google, Discord):** Added Battle.net SSO (`/api/auth/battlenet/login` + automatic BattleTag account linking + session minting via `0006_profiles_bnet_account_id`) alongside Supabase PKCE Google and Discord OAuth options on `/login`, hardened `/auth/callback`, and surfaced BattleTag display labels in the header bar.
 
 ## [0.6.0] - 2026-12-15 (Adoption, Guided Setup & Sync Trust)
 

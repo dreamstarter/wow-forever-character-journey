@@ -10,6 +10,7 @@ const {
   mockGetUserInfo,
   mockDiscoverCharacters,
   mockEncryptSecret,
+  mockCompleteBattleNetSsoSignIn,
 } = vi.hoisted(() => ({
   mockCookies: vi.fn(),
   mockRequireSessionUser: vi.fn(),
@@ -20,6 +21,16 @@ const {
   mockGetUserInfo: vi.fn(),
   mockDiscoverCharacters: vi.fn(),
   mockEncryptSecret: vi.fn(),
+  mockCompleteBattleNetSsoSignIn: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/battlenet-sso", () => ({
+  createDrizzleBattleNetSsoStore: () => ({}),
+  createSupabaseBattleNetSsoAdapters: () => ({
+    authAdmin: {},
+    getSessionClient: async () => ({}),
+  }),
+  completeBattleNetSsoSignIn: mockCompleteBattleNetSsoSignIn,
 }));
 
 vi.mock("next/headers", () => ({
@@ -85,6 +96,7 @@ import { GET } from "./route";
 describe("GET /api/auth/battlenet/callback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCookies.mockResolvedValue({ get: () => undefined });
     mockRequireSessionUser.mockResolvedValue({
       userId: "user-1",
       authMethod: "session",
@@ -192,5 +204,87 @@ describe("GET /api/auth/battlenet/callback", () => {
     const setCookies = res.headers.getSetCookie().join("; ");
     expect(setCookies).toContain("bnet_oauth_state=");
     expect(setCookies).toContain("bnet_oauth_region=");
+  });
+
+  it("rejects tampered state in login SSO mode and redirects to /login without exchanging code", async () => {
+    mockCookies.mockResolvedValueOnce({
+      get: (name: string) => {
+        if (name === "bnet_oauth_mode") return { value: "login" };
+        if (name === "bnet_oauth_state") return { value: "expected-sso-state" };
+        if (name === "bnet_oauth_next") return { value: "/vault" };
+        return undefined;
+      },
+    });
+
+    const res = await GET(
+      new Request(
+        "https://app.test/api/auth/battlenet/callback?code=sso-code&state=tampered-sso-state",
+      ),
+    );
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe(
+      "https://app.test/login?error=bnet_invalid_state&next=%2Fvault",
+    );
+    expect(mockExchangeAuthorizationCode).not.toHaveBeenCalled();
+    expect(mockCompleteBattleNetSsoSignIn).not.toHaveBeenCalled();
+  });
+
+  it("completes Battle.net SSO login without pre-existing session and discovers characters", async () => {
+    mockRequireSessionUser.mockRejectedValueOnce(new UnauthorizedError());
+    mockCookies.mockResolvedValueOnce({
+      get: (name: string) => {
+        if (name === "bnet_oauth_mode") return { value: "login" };
+        if (name === "bnet_oauth_state") return { value: "valid-sso-state" };
+        if (name === "bnet_oauth_region") return { value: "us" };
+        if (name === "bnet_oauth_next") return { value: "/vault" };
+        return undefined;
+      },
+    });
+    mockExchangeAuthorizationCode.mockResolvedValueOnce({
+      accessToken: "bnet-sso-token",
+      tokenType: "bearer",
+      expiresIn: 86400,
+    });
+    mockGetUserInfo.mockResolvedValueOnce({
+      sub: "77665544",
+      battletag: "Moonweaver#101",
+    });
+    mockCompleteBattleNetSsoSignIn.mockResolvedValueOnce({
+      userId: "sso-user-1",
+      isNewUser: false,
+      linkedExistingAccount: false,
+      bnetAccountId: "77665544",
+      battletag: "Moonweaver#101",
+    });
+    mockDiscoverCharacters.mockResolvedValueOnce({
+      discoveredCount: 1,
+      verifiedCount: 1,
+      characters: [],
+    });
+
+    const res = await GET(
+      new Request(
+        "https://app.test/api/auth/battlenet/callback?code=sso-code&state=valid-sso-state",
+      ),
+    );
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://app.test/vault");
+    expect(mockCompleteBattleNetSsoSignIn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        encryptedToken: "v1:encrypted:tag:cipher",
+        userInfo: { sub: "77665544", battletag: "Moonweaver#101" },
+      }),
+    );
+    expect(mockDiscoverCharacters).toHaveBeenCalledWith(
+      "sso-user-1",
+      "us",
+      "bnet-sso-token",
+      expect.objectContaining({ client: expect.any(Object) }),
+    );
+    const setCookies = res.headers.getSetCookie().join("; ");
+    expect(setCookies).toContain("bnet_oauth_mode=");
+    expect(setCookies).toContain("bnet_oauth_next=");
   });
 });

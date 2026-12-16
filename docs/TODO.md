@@ -17,3 +17,12 @@ Automated publishing workflow: [`.github/workflows/release-curseforge.yml`](../.
   *(Or add it under GitHub Repo **Settings → Secrets and variables → Actions → Secrets**.)*
 - [ ] Test/trigger **Publish Addon to CurseForge** on the next `v*` tag push (e.g. `git tag v0.3.1 && git push origin v0.3.1`) or manually via GitHub Actions `workflow_dispatch`.
 - [ ] *(Optional)* Paste your live CurseForge project URL so we can add **"Install via CurseForge"** buttons on `/sync`, `/settings`, and public Chronicles.
+
+---
+
+## Enable Google & Discord OAuth in Supabase Dashboard (SSO Login) — ✅ Complete
+
+- [x] **Battle.net SSO** (`/api/auth/battlenet/login`) active using `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`, and `BNET_REDIRECT_URI` (automatically links existing Battle.net-connected profiles and discovers characters).
+- [x] **Supabase Auth URL Configuration:** Site URL (`https://hearth-and-trail.vercel.app`) + Redirect URLs (`https://hearth-and-trail.vercel.app/auth/callback`, `http://localhost:3000/auth/callback`).
+- [x] **Discord OAuth:** Configured redirect `https://elhwwousgjiuitrmanbv.supabase.co/auth/v1/callback` in Discord Developer Portal and enabled in Supabase (`external.discord = true`).
+- [x] **Google OAuth:** Configured Web OAuth Client + Branding + Published Audience (`External`) in Google Auth Platform (`https://elhwwousgjiuitrmanbv.supabase.co/auth/v1/callback`) and enabled in Supabase (`external.google = true`).

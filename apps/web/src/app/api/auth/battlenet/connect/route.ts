@@ -40,6 +40,14 @@ export async function GET(request: Request) {
       path: "/",
       maxAge: 600,
     });
+    response.cookies.set("bnet_oauth_mode", "connect", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure,
+      path: "/",
+      maxAge: 600,
+    });
+    response.cookies.delete("bnet_oauth_next");
 
     return response;
   } catch (err) {

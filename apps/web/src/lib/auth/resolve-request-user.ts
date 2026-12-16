@@ -15,8 +15,24 @@ export class UnauthorizedError extends Error {
 export interface ResolvedUser {
   userId: string;
   email?: string;
+  displayName?: string;
   authMethod: "session" | "sync_token";
   tokenId?: string;
+}
+
+function extractClaimDisplayName(claims: Record<string, unknown>): string | undefined {
+  const meta =
+    claims.user_metadata && typeof claims.user_metadata === "object"
+      ? (claims.user_metadata as Record<string, unknown>)
+      : null;
+  if (!meta) return undefined;
+  for (const key of ["bnet_battletag", "display_name", "full_name", "name"]) {
+    const raw = meta[key];
+    if (typeof raw === "string" && raw.trim().length > 0) {
+      return raw.trim();
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -32,9 +48,11 @@ export async function getOptionalSessionUser(): Promise<ResolvedUser | null> {
   }
 
   const email = typeof data.claims.email === "string" ? data.claims.email : undefined;
+  const displayName = extractClaimDisplayName(data.claims as Record<string, unknown>);
   return {
     userId: String(data.claims.sub),
     email,
+    ...(displayName ? { displayName } : {}),
     authMethod: "session",
   };
 }
