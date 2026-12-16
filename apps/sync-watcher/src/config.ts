@@ -203,7 +203,7 @@ export function getCliHelpText(): string {
     "Hearth and Trail — Windows Background Sync Watcher",
     "",
     "Usage:",
-    "  HearthAndTrail-SyncWatcher.exe [options]",
+    "  .\\HearthAndTrail-SyncWatcher.exe [options]",
     "  pnpm watcher:start -- [options]",
     "",
     "Options:",

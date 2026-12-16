@@ -20,8 +20,8 @@ export async function TopNav() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)]/90 bg-[var(--bg-canvas)]/88 shadow-[0_4px_20px_rgba(0,0,0,0.35)] backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5 sm:gap-6">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5 lg:gap-5">
           <Link
             href="/"
             aria-label="Hearth and Trail Home"

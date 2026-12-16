@@ -104,6 +104,13 @@ pause
 "@
 Set-Content -Path (Join-Path $ReleaseRoot "Install-Addon.bat") -Value $InstallAddonBat -Encoding ASCII
 
+$RestoreBackupBat = @"
+@echo off
+"%~dp0HearthAndTrail-SyncWatcher.exe" --restore-latest
+pause
+"@
+Set-Content -Path (Join-Path $ReleaseRoot "Restore-Latest-Backup.bat") -Value $RestoreBackupBat -Encoding ASCII
+
 $ReadmeTxt = @"
 Hearth and Trail — Windows Background Sync Watcher (Standalone)
 ===============================================================
@@ -128,6 +135,10 @@ Re-run Setup anytime:
 
 Update only the WoW Addon anytime:
   Double-click Install-Addon.bat
+
+Recover from a SavedVariables cold-start reset:
+  Close WoW: Forever first, then double-click Restore-Latest-Backup.bat
+  (or in PowerShell run: .\HearthAndTrail-SyncWatcher.exe --restore-latest)
 "@
 Set-Content -Path (Join-Path $ReleaseRoot "README.txt") -Value $ReadmeTxt -Encoding UTF8
 

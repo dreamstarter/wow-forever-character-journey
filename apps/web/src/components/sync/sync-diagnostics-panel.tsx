@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   ArchiveRestore,
+  Check,
   CheckCircle2,
+  Copy,
   Info,
   ShieldAlert,
 } from "lucide-react";
@@ -86,11 +89,26 @@ function renderAction(item: SyncDiagnosticItem) {
   );
 }
 
+const RESTORE_CLI_CMD = ".\\HearthAndTrail-SyncWatcher.exe --restore-latest";
+
 export function SyncDiagnosticsPanel({
   evaluation,
   retainedBackups,
   onLoadBackupIntoPreview,
 }: SyncDiagnosticsPanelProps) {
+  const [copiedRestoreCmd, setCopiedRestoreCmd] = useState(false);
+
+  async function copyRestoreCommand() {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(RESTORE_CLI_CMD);
+      setCopiedRestoreCmd(true);
+      setTimeout(() => setCopiedRestoreCmd(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
   const { primary, items } = evaluation;
   const showRecoveryCard =
     primary?.code === "empty_or_partial_sv_preserved" || retainedBackups.length > 0;
@@ -161,13 +179,31 @@ export function SyncDiagnosticsPanel({
                     the dropzone below or run the watcher recovery command.
                   </p>
                 )}
-                <p className="mt-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                  Windows CLI restore:{" "}
-                  <code className="text-[var(--accent-gold)]">
-                    HearthAndTrail-SyncWatcher.exe --restore-latest
-                  </code>{" "}
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                  <span>Windows CLI restore:</span>
+                  <code className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[var(--accent-gold)]">
+                    {RESTORE_CLI_CMD}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={copyRestoreCommand}
+                    className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-sans text-[10px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+                    aria-label="Copy Windows CLI restore command"
+                  >
+                    {copiedRestoreCmd ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
                   <span className="font-sans">(close WoW: Forever first so the client does not overwrite it on exit)</span>
-                </p>
+                </div>
               </div>
             </div>
 

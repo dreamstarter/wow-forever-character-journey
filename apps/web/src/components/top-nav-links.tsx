@@ -58,7 +58,7 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
   return (
     <nav
       aria-label="Primary Navigation"
-      className="hat-scrollbar-none flex items-center gap-2 overflow-x-auto text-xs font-medium sm:gap-4"
+      className="hat-scrollbar-none flex items-center gap-1.5 overflow-x-auto text-xs font-medium sm:gap-2.5 xl:gap-4"
     >
       <Link
         href="/"
@@ -93,8 +93,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/hall-of-the-fallen", "crimson")}
       >
         <Skull className="h-3.5 w-3.5 text-red-400" />
-        <span className="hidden sm:inline">Hall of the Fallen</span>
-        <span className="sm:hidden">Fallen</span>
+        <span className="hidden xl:inline">Hall of the Fallen</span>
+        <span className="xl:hidden">Fallen</span>
         {indicator("/hall-of-the-fallen", "crimson")}
       </Link>
 
@@ -118,7 +118,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/leaderboards")}
       >
         <Trophy className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
-        <span className="hidden md:inline">Leaderboards</span>
+        <span className="hidden xl:inline">Leaderboards</span>
+        <span className="hidden md:inline xl:hidden">Ranks</span>
         {indicator("/leaderboards")}
       </Link>
 
@@ -142,7 +143,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/sync")}
       >
         <RefreshCw className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">Sync Center</span>
+        <span className="hidden xl:inline">Sync Center</span>
+        <span className="hidden sm:inline xl:hidden">Sync</span>
         {indicator("/sync")}
       </Link>
 
