@@ -601,6 +601,53 @@ async function main() {
       });
       passedChecks.push("imported_chronicles public SELECT + blocked anon/auth writes verified");
 
+      // Verify keepsake_orders owner isolation + blocked anon/auth writes + stripe_webhook_events lockdown
+      const seededOrder = await tx<{ id: string }[]>`
+        INSERT INTO public.keepsake_orders (
+          user_id, character_id, stripe_checkout_session_id, status, amount_cents, currency, poster_theme
+        ) VALUES (
+          ${userA}::uuid, ${charPrivateA}::uuid, ${"cs_rls_" + randomUUID()}, 'paid', 1200, 'usd', 'parchment'
+        )
+        RETURNING id
+      `;
+      await runAsRole(tx, "authenticated", userA, async () => {
+        const ownOrders = await tx`SELECT id FROM public.keepsake_orders WHERE id = ${seededOrder[0]!.id}::uuid`;
+        assertCondition(ownOrders.length === 1, "userA must see own keepsake_orders");
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.keepsake_orders (
+              user_id, character_id, stripe_checkout_session_id, status, amount_cents
+            ) VALUES (
+              ${userA}::uuid, ${charPrivateA}::uuid, ${"cs_bad_" + randomUUID()}, 'paid', 0
+            )
+          `,
+          "authenticated must not INSERT keepsake_orders directly",
+        );
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT event_id FROM public.stripe_webhook_events LIMIT 1`,
+          "authenticated must not read stripe_webhook_events",
+        );
+      });
+      await runAsRole(tx, "authenticated", userB, async () => {
+        const otherOrders = await tx`SELECT id FROM public.keepsake_orders WHERE id = ${seededOrder[0]!.id}::uuid`;
+        assertCondition(otherOrders.length === 0, "userB must not see userA keepsake_orders");
+      });
+      await runAsRole(tx, "anon", null, async () => {
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT id FROM public.keepsake_orders LIMIT 1`,
+          "anon must not read keepsake_orders",
+        );
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT event_id FROM public.stripe_webhook_events LIMIT 1`,
+          "anon must not read stripe_webhook_events",
+        );
+      });
+      passedChecks.push("keepsake_orders owner isolation + stripe_webhook_events lockdown verified");
+
       throw new RollbackSentinel();
     });
   } catch (err) {

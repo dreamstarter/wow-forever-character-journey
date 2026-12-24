@@ -107,6 +107,42 @@ export function getTokenEncryptionKey(): string {
   return requireConfiguredEnv("TOKEN_ENCRYPTION_KEY", process.env.TOKEN_ENCRYPTION_KEY);
 }
 
+export interface StripeEnvConfig {
+  secretKey: string;
+  webhookSecret: string | null;
+  soloProPriceId: string | null;
+  keepsakePosterPriceId: string | null;
+  appUrl: string;
+}
+
+export function isStripeConfigured(): boolean {
+  return isConfiguredValue(process.env.STRIPE_SECRET_KEY);
+}
+
+export function getStripeEnv(): StripeEnvConfig {
+  const secretKey = requireConfiguredEnv("STRIPE_SECRET_KEY", process.env.STRIPE_SECRET_KEY);
+  const webhookSecret = isConfiguredValue(process.env.STRIPE_WEBHOOK_SECRET)
+    ? process.env.STRIPE_WEBHOOK_SECRET!.trim()
+    : null;
+  const soloProPriceId = isConfiguredValue(process.env.STRIPE_SOLO_PRO_PRICE_ID)
+    ? process.env.STRIPE_SOLO_PRO_PRICE_ID!.trim()
+    : null;
+  const keepsakePosterPriceId = isConfiguredValue(process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID)
+    ? process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID!.trim()
+    : null;
+  const appUrl = isConfiguredValue(process.env.NEXT_PUBLIC_APP_URL)
+    ? process.env.NEXT_PUBLIC_APP_URL!.trim().replace(/\/+$/, "")
+    : "http://localhost:3000";
+
+  return {
+    secretKey,
+    webhookSecret,
+    soloProPriceId,
+    keepsakePosterPriceId,
+    appUrl,
+  };
+}
+
 export interface EnvReadinessItem {
   key: string;
   configured: boolean;
@@ -171,6 +207,26 @@ export function getEnvReadinessReport(): EnvReadinessItem[] {
       key: "TOKEN_ENCRYPTION_KEY",
       configured: isConfiguredValue(process.env.TOKEN_ENCRYPTION_KEY),
       note: "32-byte AES-256-GCM key for encrypted user OAuth tokens",
+    },
+    {
+      key: "STRIPE_SECRET_KEY",
+      configured: isConfiguredValue(process.env.STRIPE_SECRET_KEY),
+      note: "Stripe API secret key for Solo Pro & Keepsake Poster checkout",
+    },
+    {
+      key: "STRIPE_WEBHOOK_SECRET",
+      configured: isConfiguredValue(process.env.STRIPE_WEBHOOK_SECRET),
+      note: "Stripe webhook signing secret for subscription/order fulfillment",
+    },
+    {
+      key: "STRIPE_SOLO_PRO_PRICE_ID",
+      configured: isConfiguredValue(process.env.STRIPE_SOLO_PRO_PRICE_ID),
+      note: "Stripe recurring Price ID for Solo Pro ($5/mo)",
+    },
+    {
+      key: "STRIPE_KEEPSAKE_POSTER_PRICE_ID",
+      configured: isConfiguredValue(process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID),
+      note: "Stripe one-time Price ID for Journey Poster Keepsake ($12)",
     },
   ];
 }

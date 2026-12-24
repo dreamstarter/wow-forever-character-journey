@@ -182,4 +182,26 @@ describe("correlateScreenshotsToEvents", () => {
       { file: files[1]!, capturedAtSeconds: null },
     ]);
   });
+
+  it("prioritizes deterministic screenshotHint basename matching even outside the timestamp window", () => {
+    const baseTs = localEpoch(2026, 12, 14, 19, 41, 20);
+    const files = [
+      { id: "hinted", filename: "Screenshots/WoWScrnShot_121426_214120.jpg" }, // +2h timezone drift
+    ];
+    const events = [
+      {
+        id: "ev-boss",
+        type: "BOSS_KILL",
+        ts: baseTs,
+        screenshotRequestedAt: baseTs,
+        screenshotHint: "WoWScrnShot_121426_214120.jpg",
+      },
+    ];
+
+    const result = correlateScreenshotsToEvents(files, events, 5);
+    expect(result.matched).toHaveLength(1);
+    expect(result.matched[0]?.event.id).toBe("ev-boss");
+    expect(result.matched[0]?.deltaSeconds).toBe(0);
+    expect(result.unmatched).toHaveLength(0);
+  });
 });

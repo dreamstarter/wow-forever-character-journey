@@ -60,6 +60,12 @@ function serializeCharacter(row: DbCharacterRow): ChronicleCharacterDto {
     avatarUrl: row.avatarUrl,
     renderUrl: row.renderUrl,
     bnetSyncStatus: row.bnetSyncStatus,
+    profileTheme:
+      row.profileTheme === "parchment" ||
+      row.profileTheme === "dark_fantasy" ||
+      row.profileTheme === "class_themed"
+        ? row.profileTheme
+        : "standard",
     lastAddonSyncAt: row.lastAddonSyncAt ? row.lastAddonSyncAt.toISOString() : null,
     lastBnetSyncAt: row.lastBnetSyncAt ? row.lastBnetSyncAt.toISOString() : null,
   };

@@ -345,6 +345,7 @@ export function buildWorkspaceFromImportPayload(
     avatarUrl: null,
     renderUrl: null,
     bnetSyncStatus: "pending",
+    profileTheme: "standard",
     lastAddonSyncAt: options.createdAt ?? (latestEvent?.occurredAt ?? new Date().toISOString()),
     lastBnetSyncAt: null,
   };

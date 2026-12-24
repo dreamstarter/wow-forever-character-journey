@@ -46,6 +46,13 @@ interface SettingsClientProps {
   initialPublicBio?: string | null;
   initialCharacters: RosterCharacterSummary[];
   initialTokens: SyncTokenItem[];
+  billingSummary?: {
+    planTier: "free" | "solo_pro";
+    isSoloPro: boolean;
+    activeCharacters: number;
+    cloudScreenshots: number;
+    maxScreenshots: number | null;
+  };
 }
 
 export function SettingsClient({
@@ -57,6 +64,7 @@ export function SettingsClient({
   initialPublicBio = null,
   initialCharacters,
   initialTokens,
+  billingSummary,
 }: SettingsClientProps) {
   const [characters, setCharacters] = useState<RosterCharacterSummary[]>(initialCharacters);
   const [tokens, setTokens] = useState<SyncTokenItem[]>(initialTokens);
@@ -308,6 +316,33 @@ export function SettingsClient({
       )}
 
       <div className="space-y-8">
+        {billingSummary && (
+          <section className="flex flex-col gap-4 rounded-xl border border-[var(--border-brass)]/45 bg-[var(--bg-surface)] p-6 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="text-xs font-semibold tracking-wider text-[var(--accent-gold)] uppercase">
+                Plan &amp; Cloud Storage
+              </div>
+              <div className="mt-1 text-lg font-bold text-[var(--text-primary)]">
+                {billingSummary.isSoloPro ? "Solo Pro Active" : "Free Tier"}
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                {billingSummary.activeCharacters} character(s) •{" "}
+                {billingSummary.cloudScreenshots}
+                {billingSummary.maxScreenshots !== null
+                  ? ` / ${billingSummary.maxScreenshots}`
+                  : ""}{" "}
+                cloud screenshots stored
+              </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+            >
+              {billingSummary.isSoloPro ? "Manage Plan" : "Upgrade / Keepsake Posters"}
+            </Link>
+          </section>
+        )}
+
         {/* 1. Battle.net Connection & Addon Download */}
         <section className="grid gap-6 md:grid-cols-2">
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">

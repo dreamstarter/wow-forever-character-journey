@@ -28,6 +28,11 @@ export const profiles = pgTable(
     bnetAccountId: text("bnet_account_id"),
     bnetBattletag: text("bnet_battletag"),
     bnetTokenEncrypted: text("bnet_token_encrypted"),
+    planTier: text("plan_tier").default("free").notNull(),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    subscriptionStatus: text("subscription_status"),
+    subscriptionCurrentPeriodEnd: timestamp("subscription_current_period_end", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -37,6 +42,9 @@ export const profiles = pgTable(
     uniqueIndex("profiles_public_handle_uidx")
       .on(table.publicHandle)
       .where(sql`${table.publicHandle} IS NOT NULL`),
+    uniqueIndex("profiles_stripe_customer_id_uidx")
+      .on(table.stripeCustomerId)
+      .where(sql`${table.stripeCustomerId} IS NOT NULL`),
   ],
 );
 
@@ -96,6 +104,7 @@ export const characters = pgTable(
     avatarUrl: text("avatar_url"),
     renderUrl: text("render_url"),
     bnetSyncStatus: text("bnet_sync_status").default("pending").notNull(),
+    profileTheme: text("profile_theme").default("standard").notNull(),
     lastAddonSyncAt: timestamp("last_addon_sync_at", { withTimezone: true }),
     lastBnetSyncAt: timestamp("last_bnet_sync_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -519,3 +528,37 @@ export const importedChronicles = pgTable(
     ),
   ],
 );
+
+export const keepsakeOrders = pgTable(
+  "keepsake_orders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    stripeCheckoutSessionId: text("stripe_checkout_session_id").notNull().unique(),
+    stripePaymentIntentId: text("stripe_payment_intent_id"),
+    status: text("status").default("pending").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").default("usd").notNull(),
+    posterTheme: text("poster_theme").default("parchment").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("keepsake_orders_user_char_status_idx").on(
+      table.userId,
+      table.characterId,
+      table.status,
+    ),
+  ],
+);
+
+export const stripeWebhookEvents = pgTable("stripe_webhook_events", {
+  eventId: text("event_id").primaryKey(),
+  eventType: text("event_type").notNull(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
+});

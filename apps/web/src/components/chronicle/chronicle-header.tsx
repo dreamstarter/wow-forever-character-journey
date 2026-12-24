@@ -46,7 +46,41 @@ export function ChronicleHeader({
   const [copied, setCopied] = useState(false);
   const [togglingPublic, setTogglingPublic] = useState(false);
   const [refreshingBnet, setRefreshingBnet] = useState(false);
+  const [savingTheme, setSavingTheme] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  async function handleChangeTheme(nextTheme: string) {
+    setSavingTheme(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(character.region)}/${encodeURIComponent(character.slug)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profileTheme: nextTheme }),
+        },
+      );
+      const data = (await res.json()) as {
+        error?: string;
+        upgradeUrl?: string;
+        character?: { profileTheme?: ChronicleCharacterDto["profileTheme"] };
+      };
+      if (!res.ok) {
+        setStatusMessage(
+          data.upgradeUrl
+            ? `${data.error ?? "Solo Pro required."} Visit /pricing to unlock custom themes.`
+            : data.error ?? "Failed to update theme.",
+        );
+        return;
+      }
+      onCharacterUpdated({
+        profileTheme: data.character?.profileTheme ?? (nextTheme as ChronicleCharacterDto["profileTheme"]),
+      });
+    } finally {
+      setSavingTheme(false);
+    }
+  }
 
   const classColor = getClassColor(character.classFile);
   const badge = getRulesetBadge(character.rulesetSlug);
@@ -322,6 +356,29 @@ export function ChronicleHeader({
                   </>
                 )}
               </button>
+
+              <select
+                aria-label="Chronicle Theme"
+                value={character.profileTheme ?? "standard"}
+                disabled={savingTheme}
+                onChange={(e) => handleChangeTheme(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--border-brass)] focus:outline-none disabled:opacity-50"
+              >
+                <option value="standard">Theme: Standard</option>
+                <option value="parchment">Theme: Parchment (Pro)</option>
+                <option value="dark_fantasy">Theme: Dark Fantasy (Pro)</option>
+                <option value="class_themed">Theme: Class Hall (Pro)</option>
+              </select>
+
+              {character.bnetVerifiedOwner && (
+                <Link
+                  href={`/c/${character.region}/${character.slug}/poster`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--border-brass)] hover:text-[var(--accent-gold)]"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                  <span>Journey Poster</span>
+                </Link>
+              )}
 
               <button
                 type="button"

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { BarChart3, Columns2, Map as MapIcon, Shield } from "lucide-react";
+import type { CSSProperties } from "react";
+import { getClassColor } from "@/lib/format/wow";
 import {
   findDefaultSnapshotIndex,
   findNearestPopulatedEquipmentSnapshot,
@@ -263,9 +265,41 @@ export function ChronicleWorkspaceClient({
   }, [activeSnapshotIndex, snapshots.length]);
 
   const isHardcoreFallen = character.isHardcore && character.hcStatus === "fallen";
+  const themeStyle = useMemo<CSSProperties | undefined>(() => {
+    const theme = character.profileTheme ?? "standard";
+    if (theme === "parchment") {
+      return {
+        "--bg-canvas": "#1d160f",
+        "--bg-surface": "#261d14",
+        "--bg-elevated": "#332619",
+        "--border-brass": "#c89b4b",
+        "--accent-gold": "#e6bc6a",
+      } as CSSProperties;
+    }
+    if (theme === "dark_fantasy") {
+      return {
+        "--bg-canvas": "#0d0917",
+        "--bg-surface": "#150f24",
+        "--bg-elevated": "#211738",
+        "--border-brass": "#8b5cf6",
+        "--accent-gold": "#c4b5fd",
+      } as CSSProperties;
+    }
+    if (theme === "class_themed") {
+      const cc = getClassColor(character.classFile);
+      return {
+        "--border-brass": cc,
+        "--accent-gold": cc,
+      } as CSSProperties;
+    }
+    return undefined;
+  }, [character.profileTheme, character.classFile]);
 
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)] flex-col justify-between">
+    <div
+      style={themeStyle}
+      className="flex min-h-[calc(100vh-3.5rem)] flex-col justify-between bg-[var(--bg-canvas)] transition-colors"
+    >
       <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <ChronicleHeader
           character={character}

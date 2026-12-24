@@ -1,0 +1,51 @@
+export type PlanTier = "free" | "solo_pro";
+export type ProfileTheme = "standard" | "parchment" | "dark_fantasy" | "class_themed";
+
+export const FREE_TIER_MAX_CHARACTERS = 1;
+export const FREE_TIER_MAX_SCREENSHOTS = 20;
+export const SOLO_PRO_PRICE_CENTS = 500;
+export const KEEPSAKE_POSTER_PRICE_CENTS = 1200;
+
+export interface ProfileThemeOption {
+  id: ProfileTheme;
+  label: string;
+  description: string;
+  requiresPro: boolean;
+  swatchBg: string;
+  swatchAccent: string;
+}
+
+export const PROFILE_THEME_OPTIONS: ProfileThemeOption[] = [
+  {
+    id: "standard",
+    label: "Standard Obsidian",
+    description: "Classic Hearth and Trail obsidian & antique brass.",
+    requiresPro: false,
+    swatchBg: "#0b0e14",
+    swatchAccent: "#e5b85c",
+  },
+  {
+    id: "parchment",
+    label: "Archivist Parchment",
+    description: "Warm museum ledger with sepia ink and gilded bronze accents.",
+    requiresPro: true,
+    swatchBg: "#1e1710",
+    swatchAccent: "#d9a441",
+  },
+  {
+    id: "dark_fantasy",
+    label: "Twilight Citadel",
+    description: "Deep amethyst-obsidian ambiance with arcane violet highlights.",
+    requiresPro: true,
+    swatchBg: "#110d1b",
+    swatchAccent: "#a78bfa",
+  },
+  {
+    id: "class_themed",
+    label: "Class Hall",
+    description: "Dynamically tinted to match your character's WoW class color.",
+    requiresPro: true,
+    swatchBg: "#0f1522",
+    swatchAccent: "#38bdf8",
+  },
+];

@@ -10,6 +10,7 @@ import {
   ScrollText,
   Settings,
   Skull,
+  Sparkles,
   Trophy,
   Upload,
 } from "lucide-react";
@@ -146,6 +147,18 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         <Upload className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
         <span className="hidden sm:inline">Import</span>
         {indicator("/import")}
+      </Link>
+
+      <Link
+        href="/pricing"
+        aria-label="Pricing"
+        title="Solo Pro & Keepsake Posters"
+        aria-current={isActive("/pricing") ? "page" : undefined}
+        className={linkClass("/pricing")}
+      >
+        <Sparkles className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
+        <span className="hidden xl:inline">Pricing</span>
+        {indicator("/pricing")}
       </Link>
 
       <Link

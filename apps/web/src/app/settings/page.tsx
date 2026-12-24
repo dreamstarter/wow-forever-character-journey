@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { SettingsClient, type SyncTokenItem } from "@/components/settings/settings-client";
 import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { loadOwnedRosterCharacters } from "@/lib/chronicle/load-chronicle";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export default async function SettingsPage() {
   }
 
   const db = getDb();
-  const [[profile], ownedCharacters, tokenRows] = await Promise.all([
+  const [[profile], ownedCharacters, tokenRows, entitlements] = await Promise.all([
     db
       .select({
         bnetBattletag: schema.profiles.bnetBattletag,
@@ -48,6 +49,7 @@ export default async function SettingsPage() {
       .from(schema.syncTokens)
       .where(eq(schema.syncTokens.userId, user.userId))
       .orderBy(desc(schema.syncTokens.createdAt)),
+    getUserEntitlements(user.userId),
   ]);
 
   const initialTokens: SyncTokenItem[] = tokenRows.map((t) => ({
@@ -68,6 +70,13 @@ export default async function SettingsPage() {
       initialPublicBio={profile?.publicBio ?? null}
       initialCharacters={ownedCharacters}
       initialTokens={initialTokens}
+      billingSummary={{
+        planTier: entitlements.planTier,
+        isSoloPro: entitlements.isSoloPro,
+        activeCharacters: entitlements.usage.activeCharacters,
+        cloudScreenshots: entitlements.usage.cloudScreenshots,
+        maxScreenshots: entitlements.limits.maxScreenshots,
+      }}
     />
   );
 }

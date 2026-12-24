@@ -34,6 +34,7 @@ export interface ChronicleCharacterDto {
   avatarUrl: string | null;
   renderUrl: string | null;
   bnetSyncStatus: string;
+  profileTheme?: "standard" | "parchment" | "dark_fantasy" | "class_themed";
   lastAddonSyncAt: string | null;
   lastBnetSyncAt: string | null;
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
 import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
@@ -20,6 +21,9 @@ const PatchCharacterSchema = z
       .max(280, "Epitaph must be 280 characters or fewer.")
       .nullable()
       .optional(),
+    profileTheme: z
+      .enum(["standard", "parchment", "dark_fantasy", "class_themed"])
+      .optional(),
   })
   .refine(
     (data) =>
@@ -28,7 +32,8 @@ const PatchCharacterSchema = z
       data.guildOptIn !== undefined ||
       data.leaderboardOptIn !== undefined ||
       data.leaveGuild !== undefined ||
-      data.fallenEpitaph !== undefined,
+      data.fallenEpitaph !== undefined ||
+      data.profileTheme !== undefined,
     {
       message: "Provide at least one character setting to update.",
     },
@@ -120,6 +125,22 @@ export async function PATCH(
           : null;
     }
 
+    if (parsed.data.profileTheme !== undefined) {
+      if (parsed.data.profileTheme !== "standard") {
+        const entitlements = await getUserEntitlements(user.userId);
+        if (!entitlements.canUseCustomTheme) {
+          return NextResponse.json(
+            {
+              error: "Custom Chronicle themes require Solo Pro.",
+              upgradeUrl: "/pricing",
+            },
+            { status: 403 },
+          );
+        }
+      }
+      updateValues.profileTheme = parsed.data.profileTheme;
+    }
+
     const [updated] = await db
       .update(schema.characters)
       .set(updateValues)
@@ -151,6 +172,7 @@ export async function PATCH(
         guildRank: updated.guildRank,
         bnetVerifiedOwner: updated.bnetVerifiedOwner,
         fallenEpitaph: updated.fallenEpitaph,
+        profileTheme: updated.profileTheme,
       },
       sharePath: getChronicleSharePath(updated),
     });

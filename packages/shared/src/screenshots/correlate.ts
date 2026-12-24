@@ -21,6 +21,7 @@ export interface CorrelatableEvent {
   type: string;
   ts: number;
   screenshotRequestedAt?: number;
+  screenshotHint?: string;
   level?: number;
   zone?: string;
 }
@@ -158,15 +159,65 @@ export function correlateScreenshotsToEvents<
   windowSeconds = 5,
 ): ScreenshotCorrelationResult<F, E> {
   const capturedTimes = files.map((file) => resolveCapturedAtSeconds(file));
+  const usedFiles = new Set<number>();
+  const usedEvents = new Set<number>();
+  const matchedEntries: Array<{
+    fileIndex: number;
+    item: MatchedScreenshot<F, E>;
+  }> = [];
+
+  // Pass 1: Deterministic basename match using addon-recorded `screenshotHint`
+  // (immune to local/UTC clock or timezone drift between SavedVariables and OS filenames).
+  const basename = (raw: string) => (raw.split(/[\\/]/).pop() ?? raw).trim().toLowerCase();
+  const fileIndicesByBasename = new Map<string, number[]>();
+  for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
+    const key = basename(files[fileIndex]!.filename);
+    const list = fileIndicesByBasename.get(key) ?? [];
+    list.push(fileIndex);
+    fileIndicesByBasename.set(key, list);
+  }
+
+  for (let eventIndex = 0; eventIndex < events.length; eventIndex += 1) {
+    const hint = events[eventIndex]!.screenshotHint;
+    if (!hint) continue;
+    const key = basename(hint);
+    const matchingFiles = fileIndicesByBasename.get(key);
+    if (!matchingFiles) continue;
+    const freeIdx = matchingFiles.find((idx) => !usedFiles.has(idx));
+    if (freeIdx === undefined) continue;
+
+    usedFiles.add(freeIdx);
+    usedEvents.add(eventIndex);
+    const event = events[eventIndex]!;
+    const capturedAtSeconds =
+      capturedTimes[freeIdx] ?? event.screenshotRequestedAt ?? event.ts;
+    matchedEntries.push({
+      fileIndex: freeIdx,
+      item: {
+        file: files[freeIdx]!,
+        event,
+        deltaSeconds: 0,
+        capturedAtSeconds,
+      },
+    });
+  }
+
+  // Pass 2: ±windowSeconds greedy closest timestamp fallback
   const candidates: CandidatePair[] = [];
 
   for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
+    if (usedFiles.has(fileIndex)) {
+      continue;
+    }
     const capturedAtSeconds = capturedTimes[fileIndex]!;
     if (capturedAtSeconds === null) {
       continue;
     }
 
     for (let eventIndex = 0; eventIndex < events.length; eventIndex += 1) {
+      if (usedEvents.has(eventIndex)) {
+        continue;
+      }
       const event = events[eventIndex]!;
       const hasScreenshotRequestedAt =
         event.screenshotRequestedAt !== undefined;
@@ -197,13 +248,6 @@ export function correlateScreenshotsToEvents<
     }
     return a.eventIndex - b.eventIndex;
   });
-
-  const usedFiles = new Set<number>();
-  const usedEvents = new Set<number>();
-  const matchedEntries: Array<{
-    fileIndex: number;
-    item: MatchedScreenshot<F, E>;
-  }> = [];
 
   for (const candidate of candidates) {
     if (
