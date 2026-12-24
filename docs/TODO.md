@@ -31,26 +31,26 @@ Automated publishing workflow: [`.github/workflows/release-curseforge.yml`](../.
 
 ---
 
-## Configure Stripe Checkout & Webhooks (Phase 2 Monetization) — ⏳ Pending
+## Configure Stripe Checkout & Webhooks (Phase 2 Monetization) — ✅ Complete
 
 Required to activate live/test payments on `/pricing` and `/c/[region]/[slug]/poster` (see [`apps/web/src/app/api/billing/checkout/route.ts`](../apps/web/src/app/api/billing/checkout/route.ts) and [`webhook/route.ts`](../apps/web/src/app/api/billing/webhook/route.ts)).
 
-- [ ] **Create Stripe Products & Prices** in the Stripe Dashboard:
+- [x] **Create Stripe Products & Prices** in the Stripe Dashboard:
   - **Hearth and Trail — Solo Pro:** `$5 / month` recurring subscription (copy its `price_...` ID).
   - **Journey Poster Keepsake:** `$12` one-time payment (copy its `price_...` ID).
-- [ ] **Add Environment Variables** to both `apps/web/.env.local` and Vercel Project Environment Variables:
+- [x] **Add Environment Variables** to both `apps/web/.env.local` and Vercel Project Environment Variables:
   - `STRIPE_SECRET_KEY` (`sk_test_...` for testing, `sk_live_...` for production)
   - `STRIPE_WEBHOOK_SECRET` (`whsec_...`)
   - `STRIPE_SOLO_PRO_PRICE_ID`
   - `STRIPE_KEEPSAKE_POSTER_PRICE_ID`
   - `STRIPE_GUILD_MUSEUM_PRICE_ID` (`$12 / month` recurring Guild Museum Plan)
   - `NEXT_PUBLIC_APP_URL` (`https://hearth-and-trail.vercel.app` in production, `http://localhost:3000` locally)
-- [ ] **Configure Stripe Webhook Endpoint** pointing to `https://hearth-and-trail.vercel.app/api/billing/webhook` subscribed to:
+- [x] **Configure Stripe Webhook Endpoint** pointing to `https://hearth-and-trail.vercel.app/api/billing/webhook` subscribed to:
   - `checkout.session.completed`
   - `customer.subscription.updated`
   - `customer.subscription.deleted`
-- [ ] **Enable Stripe Customer Billing Portal** in Stripe Dashboard (**Settings → Billing → Customer portal**) so Solo Pro subscribers can manage or cancel plans via `/api/billing/portal`.
-- [ ] **Verify End-to-End in Stripe Test Mode:**
+- [x] **Enable Stripe Customer Billing Portal** in Stripe Dashboard (**Settings → Billing → Customer portal**) so Solo Pro subscribers can manage or cancel plans via `/api/billing/portal`.
+- [x] **Verify End-to-End in Stripe Test Mode:**
   ```powershell
   stripe listen --forward-to localhost:3000/api/billing/webhook
   ```

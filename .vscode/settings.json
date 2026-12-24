@@ -22,6 +22,7 @@
     "LOOT_ITEM_PUSHED_SELF",
     "LOOT_ITEM_PUSHED_SELF_MULTIPLE",
     "SlashCmdList",
-    "QuestUtils_GetQuestName"
+    "QuestUtils_GetQuestName",
+    "NUM_BAG_SLOTS"
   ]
 }
