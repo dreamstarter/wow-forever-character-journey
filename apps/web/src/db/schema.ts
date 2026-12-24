@@ -487,3 +487,35 @@ export const leaderboardReports = pgTable(
     index("leaderboard_reports_char_idx").on(table.characterId, table.createdAt),
   ],
 );
+
+export const importedChronicles = pgTable(
+  "imported_chronicles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    shortId: text("short_id").notNull().unique(),
+    realmSlug: text("realm_slug").notNull(),
+    characterSlug: text("character_slug").notNull(),
+    characterName: text("character_name").notNull(),
+    classFile: text("class_file").notNull(),
+    raceFile: text("race_file").notNull(),
+    faction: text("faction").notNull(),
+    rulesetSlug: text("ruleset_slug").default("normal").notNull(),
+    isHardcore: boolean("is_hardcore").default(false).notNull(),
+    currentLevel: integer("current_level").default(1).notNull(),
+    totalDeaths: integer("total_deaths").default(0).notNull(),
+    bossKills: integer("boss_kills").default(0).notNull(),
+    topLootName: text("top_loot_name"),
+    topLootQuality: integer("top_loot_quality"),
+    lastZone: text("last_zone"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payloadHash: text("payload_hash").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("imported_chronicles_realm_char_idx").on(
+      table.realmSlug,
+      table.characterSlug,
+      table.createdAt,
+    ),
+  ],
+);

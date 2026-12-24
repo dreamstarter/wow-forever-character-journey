@@ -11,6 +11,7 @@ import {
   Settings,
   Skull,
   Trophy,
+  Upload,
 } from "lucide-react";
 
 interface TopNavLinksProps {
@@ -133,6 +134,18 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         <ScrollText className="h-3.5 w-3.5" />
         <span className="hidden md:inline">Logs</span>
         {indicator("/combat-logs")}
+      </Link>
+
+      <Link
+        href="/import"
+        aria-label="Import Chronicle"
+        title="Import /ht export String"
+        aria-current={isActive("/import") ? "page" : undefined}
+        className={linkClass("/import")}
+      >
+        <Upload className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
+        <span className="hidden sm:inline">Import</span>
+        {indicator("/import")}
       </Link>
 
       <Link

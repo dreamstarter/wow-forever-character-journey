@@ -36,6 +36,7 @@ import type {
 import {
   formatCopperText,
   formatPlayed,
+  getClassColor,
   getItemQualityMeta,
   getWowheadItemUrl,
 } from "@/lib/format/wow";
@@ -43,6 +44,7 @@ import {
 const FILTER_CHIPS: Array<{ key: StoryFeedFilterKey; label: string }> = [
   { key: "all", label: "All" },
   { key: "LEVEL_UP", label: "Level Ups" },
+  { key: "BOSS_KILL", label: "Boss Kills" },
   { key: "SCREENSHOTS", label: "Screenshots" },
   { key: "DEATH", label: "Deaths" },
   { key: "LOOT", label: "Notable Loot" },
@@ -200,6 +202,64 @@ export function StoryFeed({
           </span>
         );
       }
+      case "BOSS_KILL": {
+        const bossName =
+          (typeof ev.payload?.encounterName === "string" && ev.payload.encounterName.trim()) ||
+          ev.note ||
+          "Boss Encounter";
+        const partyList = Array.isArray(ev.payload?.party)
+          ? (ev.payload.party as Array<{ name?: string; class?: string; guild?: string }>)
+          : [];
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-orange-300">Boss Slain: {bossName}</span>
+              {ev.payload?.firstKill === true && (
+                <span className="rounded border border-orange-400/40 bg-orange-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-orange-200">
+                  First Kill
+                </span>
+              )}
+            </div>
+            {partyList.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                {partyList.slice(0, 8).map((m, idx) => (
+                  <span
+                    key={`${ev.id}-p-${idx}`}
+                    className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px]"
+                    style={{ color: m.class ? getClassColor(m.class) : "#e2e8f0" }}
+                    title={m.guild ? `<${m.guild}>` : undefined}
+                  >
+                    {m.name ?? "Ally"}
+                  </span>
+                ))}
+                {partyList.length > 8 && (
+                  <span className="text-[10px] text-[var(--text-secondary)]">
+                    +{partyList.length - 8} more
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      }
+      case "PVP_KILL": {
+        const target =
+          (typeof ev.payload?.targetName === "string" && ev.payload.targetName.trim()) ||
+          ev.note ||
+          "Honorable Kill";
+        return (
+          <span className="font-semibold text-rose-300">
+            PvP Victory vs {target}
+          </span>
+        );
+      }
+      case "ZONE_FIRST":
+        return (
+          <span className="font-semibold text-teal-300">
+            Discovered {ev.zoneName ?? ev.instanceName ?? ev.note ?? "New Territory"}
+          </span>
+        );
+      case "RARE_DROP":
       case "LOOT": {
         const rawItemId = ev.payload?.itemId;
         const itemId =
@@ -255,6 +315,7 @@ export function StoryFeed({
           </span>
         );
       }
+      case "QUEST_MILESTONE":
       case "QUEST_TURN_IN": {
         const rawTitle =
           typeof ev.payload?.questTitle === "string" ? ev.payload.questTitle.trim() : "";
@@ -313,10 +374,18 @@ export function StoryFeed({
     switch (ev.eventType) {
       case "LEVEL_UP":
         return <Star className="h-4 w-4 text-[var(--accent-gold)]" />;
+      case "BOSS_KILL":
+        return <Swords className="h-4 w-4 text-orange-400" />;
+      case "PVP_KILL":
+        return <Swords className="h-4 w-4 text-rose-400" />;
+      case "ZONE_FIRST":
+        return <Compass className="h-4 w-4 text-teal-400" />;
       case "DEATH":
         return <Skull className="h-4 w-4 text-red-400" />;
+      case "RARE_DROP":
       case "LOOT":
         return <Sparkles className="h-4 w-4 text-purple-400" />;
+      case "QUEST_MILESTONE":
       case "QUEST_TURN_IN":
         return <ScrollText className="h-4 w-4 text-amber-400" />;
       case "MONEY_DELTA":

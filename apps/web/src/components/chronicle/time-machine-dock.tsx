@@ -42,8 +42,12 @@ export function TimeMachineDock({
   const safeIndex = Math.min(Math.max(activeIndex, 0), maxIndex);
   const current = snapshots[safeIndex]!;
 
+  const maxLevel = snapshots.reduce((m, s) => Math.max(m, s.level), 60);
+
   function formatScrubberBadge() {
-    if (scrubMode === "level") return `Level ${current.level}`;
+    if (scrubMode === "level") {
+      return `Lv ${current.level} / ${Math.max(60, maxLevel)}`;
+    }
     if (scrubMode === "played") {
       return current.playedSeconds !== null
         ? `${formatPlayed(current.playedSeconds)} /played`
@@ -157,15 +161,24 @@ export function TimeMachineDock({
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <input
-            type="range"
-            min={0}
-            max={maxIndex}
-            value={safeIndex}
-            onChange={(e) => onChangeIndex(Number(e.target.value))}
-            aria-label="Time Machine Snapshot Scrubber"
-            className="h-1.5 flex-1 cursor-pointer accent-[#e5b85c]"
-          />
+          <div className="relative flex flex-1 flex-col gap-1">
+            <input
+              type="range"
+              min={0}
+              max={maxIndex}
+              value={safeIndex}
+              onChange={(e) => onChangeIndex(Number(e.target.value))}
+              aria-label="Time Machine Snapshot Scrubber"
+              className="h-1.5 w-full cursor-pointer accent-[#e5b85c]"
+            />
+            {scrubMode === "level" && (
+              <div className="flex justify-between px-0.5 text-[9px] font-mono-tabular text-[var(--text-secondary)]/75">
+                {[1, 10, 20, 30, 40, 50, 60].map((lvl) => (
+                  <span key={lvl}>{lvl}</span>
+                ))}
+              </div>
+            )}
+          </div>
 
           <button
             type="button"

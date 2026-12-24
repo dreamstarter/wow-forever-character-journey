@@ -552,8 +552,54 @@ async function main() {
 
         const userBReportsVisibleToA = await tx`SELECT id FROM public.leaderboard_reports WHERE reporter_user_id = ${userB}::uuid`;
         assertCondition(userBReportsVisibleToA.length === 0, "userA must not read userB leaderboard_reports");
+
+        // Verify imported_chronicles allows SELECT to authenticated but rejects INSERT/UPDATE/DELETE
+        const readableImports = await tx`SELECT id FROM public.imported_chronicles LIMIT 1`;
+        assertCondition(Array.isArray(readableImports), "authenticated can SELECT imported_chronicles");
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.imported_chronicles (
+              short_id, realm_slug, character_slug, character_name, class_file, race_file, faction, payload, payload_hash
+            ) VALUES (
+              ${"rls_" + randomUUID().slice(0, 8)}, 'us', 'test-hero', 'Test-Hero', 'WARRIOR', 'Human', 'Alliance', '{}'::jsonb, ${"hash_" + randomUUID()}
+            )
+          `,
+          "authenticated must not INSERT directly into imported_chronicles",
+        );
       });
       passedChecks.push("Owner CRUD verified for userA (with full transaction rollback)");
+
+      // Verify anon can SELECT imported_chronicles and cannot INSERT/UPDATE/DELETE
+      const seededImportId = await tx<{ id: string }[]>`
+        INSERT INTO public.imported_chronicles (
+          short_id, realm_slug, character_slug, character_name, class_file, race_file, faction, payload, payload_hash
+        ) VALUES (
+          ${"rls_" + randomUUID().slice(0, 8)}, 'us', 'anon-check', 'Anon-Check', 'MAGE', 'Human', 'Alliance', '{}'::jsonb, ${"anon_hash_" + randomUUID()}
+        )
+        RETURNING id
+      `;
+      await runAsRole(tx, "anon", null, async () => {
+        const rows = await tx`SELECT id FROM public.imported_chronicles WHERE id = ${seededImportId[0]!.id}::uuid`;
+        assertCondition(rows.length === 1, "anon must be able to SELECT public imported_chronicles");
+        await expectPostgresRejected(
+          tx,
+          () => tx`
+            INSERT INTO public.imported_chronicles (
+              short_id, realm_slug, character_slug, character_name, class_file, race_file, faction, payload, payload_hash
+            ) VALUES (
+              ${"bad_" + randomUUID().slice(0, 8)}, 'us', 'bad-hero', 'Bad-Hero', 'WARRIOR', 'Human', 'Alliance', '{}'::jsonb, ${"bad_hash_" + randomUUID()}
+            )
+          `,
+          "anon must not INSERT into imported_chronicles",
+        );
+        await expectPostgresRejected(
+          tx,
+          () => tx`DELETE FROM public.imported_chronicles WHERE id = ${seededImportId[0]!.id}::uuid`,
+          "anon must not DELETE from imported_chronicles",
+        );
+      });
+      passedChecks.push("imported_chronicles public SELECT + blocked anon/auth writes verified");
 
       throw new RollbackSentinel();
     });

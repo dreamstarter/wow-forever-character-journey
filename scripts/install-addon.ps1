@@ -14,8 +14,9 @@ if (-not (Test-Path (Join-Path $AddonSource "HearthAndTrail.toc"))) {
   throw "Could not find HearthAndTrail.toc at $AddonSource"
 }
 
-$AddonFiles = Get-ChildItem -Path $AddonSource -File | Where-Object {
-  $_.Extension -eq ".toc" -or $_.Extension -eq ".lua"
+$AddonFiles = Get-ChildItem -Path $AddonSource -Recurse -File | Where-Object {
+  ($_.Extension -eq ".toc" -or $_.Extension -eq ".lua" -or $_.Extension -eq ".xml") -and
+  $_.Name -ne "README.md"
 }
 
 if ($Zip) {
@@ -29,7 +30,13 @@ if ($Zip) {
     New-Item -ItemType Directory -Path $StageAddonDir -Force | Out-Null
 
     foreach ($file in $AddonFiles) {
-      Copy-Item -Path $file.FullName -Destination (Join-Path $StageAddonDir $file.Name) -Force
+      $relPath = $file.FullName.Substring($AddonSource.Length).TrimStart('\', '/')
+      $destPath = Join-Path $StageAddonDir $relPath
+      $destDir = Split-Path -Parent $destPath
+      if (-not (Test-Path -LiteralPath $destDir)) {
+        New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+      }
+      Copy-Item -Path $file.FullName -Destination $destPath -Force
     }
 
     $LicensePath = Join-Path $RepoRoot "LICENSE"
@@ -107,7 +114,13 @@ $InstallDest = Join-Path $TargetAddOnsDir "HearthAndTrail"
 New-Item -ItemType Directory -Path $InstallDest -Force | Out-Null
 
 foreach ($file in $AddonFiles) {
-  Copy-Item -Path $file.FullName -Destination (Join-Path $InstallDest $file.Name) -Force
+  $relPath = $file.FullName.Substring($AddonSource.Length).TrimStart('\', '/')
+  $destPath = Join-Path $InstallDest $relPath
+  $destDir = Split-Path -Parent $destPath
+  if (-not (Test-Path -LiteralPath $destDir)) {
+    New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+  }
+  Copy-Item -Path $file.FullName -Destination $destPath -Force
 }
 
 Write-Host "Installed HearthAndTrail ($($AddonFiles.Count) files) to: $InstallDest"

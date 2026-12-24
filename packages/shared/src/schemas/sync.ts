@@ -12,10 +12,21 @@ export const RulesetSlugSchema = z.enum([
 
 export const HardcoreStatusSchema = z.enum(["alive", "fallen"]);
 
+export const PartyMemberSchema = z.object({
+  name: z.string().min(1),
+  class: z.string().min(1).optional(),
+  guild: z.string().min(1).optional(),
+});
+
 export const EventTypeSchema = z.enum([
   "LEVEL_UP",
-  "ZONE_CHANGE",
+  "BOSS_KILL",
+  "RARE_DROP",
   "DEATH",
+  "ZONE_FIRST",
+  "PVP_KILL",
+  "QUEST_MILESTONE",
+  "ZONE_CHANGE",
   "QUEST_TURN_IN",
   "LOOT",
   "MONEY_DELTA",
@@ -46,6 +57,7 @@ export const TalentSummarySchema = z.object({
 });
 
 export const JourneyEventInputSchema = z.object({
+  id: z.number().int().nonnegative().optional(),
   seq: z.number().int().nonnegative(),
   type: EventTypeSchema,
   ts: z.number().int().nonnegative(),
@@ -59,13 +71,21 @@ export const JourneyEventInputSchema = z.object({
   subzone: z.string().optional(),
   instanceId: z.number().int().nonnegative().optional(),
   instanceName: z.string().optional(),
+  targetId: z.number().int().nonnegative().optional(),
+  itemId: z.number().int().positive().optional(),
+  note: z.string().optional(),
+  party: z.array(PartyMemberSchema).max(40).optional(),
   screenshotRequestedAt: z.number().int().nonnegative().optional(),
+  screenshotHint: z.string().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
 });
 
 export const AddonSettingsSchema = z.object({
   autoScreenshotOnLevelUp: z.boolean().default(true),
   autoScreenshotOnHardcoreDeath: z.boolean().default(true),
+  autoScreenshotOnBossKill: z.boolean().optional(),
+  autoScreenshotOnEpicDrop: z.boolean().optional(),
+  cleanHudScreenshot: z.boolean().optional(),
   minLootQuality: z.number().int().min(0).max(5).default(2),
   suppressAutoPlayedChat: z.boolean().default(true),
 });
@@ -179,13 +199,20 @@ export const CharacterVaultSnapshotSchema = z.object({
 });
 
 export const CharacterMetaSchema = z.object({
+  schemaVersion: z.number().int().positive().optional(),
+  addonVersion: z.string().min(1).optional(),
   region: RegionSchema,
+  realm: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
   firstName: z.string().min(1),
   surname: z.string().min(1),
   slug: z.string().min(1),
   classFile: z.string().min(1),
+  class: z.string().min(1).optional(),
   raceFile: z.string().min(1),
+  race: z.string().min(1).optional(),
   faction: z.string().min(1),
+  guild: z.string().trim().min(1).max(100).optional(),
   guildName: z.string().trim().min(1).max(100).optional(),
   guildRank: z.string().trim().min(1).max(80).optional(),
   ruleset: z.union([
@@ -210,7 +237,7 @@ export const CharacterEntrySchema = z.object({
 });
 
 export const HearthAndTrailDbSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   settings: AddonSettingsSchema.optional(),
   lastSavedAt: z.number().int().nonnegative().optional(),
   characters: z.record(z.string(), CharacterEntrySchema),
@@ -240,6 +267,7 @@ export const HashedCharacterSnapshotSchema = CharacterSnapshotInputSchema.extend
 });
 
 export type AddonSettings = z.infer<typeof AddonSettingsSchema>;
+export type PartyMember = z.infer<typeof PartyMemberSchema>;
 export type EquipmentSlot = z.infer<typeof EquipmentSlotSchema>;
 export type TalentSummary = z.infer<typeof TalentSummarySchema>;
 export type JourneyEventInput = z.infer<typeof JourneyEventInputSchema>;

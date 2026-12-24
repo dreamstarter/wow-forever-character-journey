@@ -12,10 +12,39 @@ local lastZoneKey = nil
 local lastZoneEventUptime = 0
 local lastVaultRefreshUptime = 0
 local turnedInQuests = {}
+local recentBossKills = {}
+local lastHonorableKills = nil
 
 local function CancelTimer(timer)
   if timer and type(timer.Cancel) == "function" then
     HT.SafeCall(timer.Cancel, timer)
+  end
+  return nil
+end
+
+local function TakeMilestoneScreenshot(now)
+  if type(HT.CaptureCleanScreenshot) == "function" then
+    local shot = HT.CaptureCleanScreenshot({ ts = now })
+    if type(shot) == "table" then
+      return shot.requestedAt, shot.hint, shot.cleanHud == true
+    end
+  elseif type(Screenshot) == "function" then
+    HT.SafeCall(Screenshot)
+    return now, nil, false
+  end
+  return nil, nil, false
+end
+
+local function ReadHonorableKillsSafe()
+  if type(GetPVPLifetimeStats) ~= "function" then
+    return nil
+  end
+  local ok, hk = HT.SafeCall(GetPVPLifetimeStats)
+  if ok then
+    local n = HT.SafeNumber(hk, nil)
+    if n and n >= 0 then
+      return math.floor(n)
+    end
   end
   return nil
 end
@@ -44,20 +73,21 @@ function HT.FlushPendingMoney()
   })
 end
 
---- Triggers a Blizzard screenshot and records an anchor event for Phase 2 timestamp correlation.
+--- Triggers a combat-safe clean screenshot and records an anchor event for correlation.
 function HT.TriggerManualScreenshot(note)
   local now = HT.GetTimestamp()
-  if type(Screenshot) == "function" then
-    HT.SafeCall(Screenshot)
-  end
+  local shotAt, shotHint, cleanHud = TakeMilestoneScreenshot(now)
 
   local cleanNote = HT.SafeString(note, nil)
   return HT.AppendEvent("ZONE_CHANGE", {
     manualScreenshot = true,
+    cleanHud = cleanHud,
     note = cleanNote,
   }, {
     ts = now,
-    screenshotRequestedAt = now,
+    note = cleanNote,
+    screenshotRequestedAt = shotAt or now,
+    screenshotHint = shotHint,
   })
 end
 
@@ -95,6 +125,7 @@ local function OnPlayerLogin()
   end
 
   HT.RequestTimePlayedSilent()
+  lastHonorableKills = ReadHonorableKillsSafe()
   if type(RequestRaidInfo) == "function" then
     HT.SafeCall(RequestRaidInfo)
   end
@@ -144,18 +175,21 @@ local function OnPlayerLevelUp(newLevel)
   local now = HT.GetTimestamp()
   local settings = HT.GetSettings()
   local screenshotRequestedAt = nil
+  local screenshotHint = nil
+  local cleanHud = false
 
-  if settings.autoScreenshotOnLevelUp ~= false and type(Screenshot) == "function" then
-    HT.SafeCall(Screenshot)
-    screenshotRequestedAt = now
+  if settings.autoScreenshotOnLevelUp ~= false then
+    screenshotRequestedAt, screenshotHint, cleanHud = TakeMilestoneScreenshot(now)
   end
 
   HT.AppendEvent("LEVEL_UP", {
     previousLevel = math.max(1, level - 1),
+    cleanHud = cleanHud,
   }, {
     ts = now,
     level = level,
     screenshotRequestedAt = screenshotRequestedAt,
+    screenshotHint = screenshotHint,
   })
 
   HT.CaptureSnapshot("LEVEL_UP", { level = level })
@@ -182,13 +216,30 @@ local function OnZoneChangedNewArea()
   lastZoneKey = zoneKey
   lastZoneEventUptime = nowUptime
 
+  local entry = HT.GetCharacterEntry()
+  local isFirstVisit = false
+  if zoneKey ~= "0::0" then
+    entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
+    if entry.visitedZones[zoneKey] == nil then
+      entry.visitedZones[zoneKey] = HT.GetTimestamp()
+      isFirstVisit = true
+    end
+  end
+
   local payload = {}
   if loc.instanceId ~= nil then
     payload.instanceType = loc.instanceType
     payload.difficultyId = loc.difficultyId
   end
 
-  HT.AppendEvent("ZONE_CHANGE", payload)
+  if isFirstVisit then
+    payload.firstVisit = true
+    HT.AppendEvent("ZONE_FIRST", payload, {
+      note = loc.zone or loc.instanceName,
+    })
+  else
+    HT.AppendEvent("ZONE_CHANGE", payload)
+  end
 
   if type(HT.CaptureVaultSnapshot) == "function" and (nowUptime - lastVaultRefreshUptime) >= 60 then
     lastVaultRefreshUptime = nowUptime
@@ -205,6 +256,7 @@ local function OnPlayerDead()
   local now = HT.GetTimestamp()
 
   local killerName = "Unknown"
+  local killerId = nil
   if type(UnitExists) == "function" and type(UnitCanAttack) == "function" and type(UnitName) == "function" then
     local existsOk, hasTarget = HT.SafeCall(UnitExists, "target")
     if existsOk and not HT.IsSecretValue(hasTarget) and hasTarget then
@@ -215,25 +267,38 @@ local function OnPlayerDead()
         if safeTargetName then
           killerName = safeTargetName
         end
+        if type(UnitGUID) == "function" and type(HT.ExtractNpcIdFromGuid) == "function" then
+          local guidOk, targetGuid = HT.SafeCall(UnitGUID, "target")
+          if guidOk then
+            killerId = HT.ExtractNpcIdFromGuid(targetGuid)
+          end
+        end
       end
     end
   end
 
   local settings = HT.GetSettings()
   local screenshotRequestedAt = nil
-  if isHardcore and settings.autoScreenshotOnHardcoreDeath ~= false and type(Screenshot) == "function" then
-    HT.SafeCall(Screenshot)
-    screenshotRequestedAt = now
+  local screenshotHint = nil
+  local cleanHud = false
+  if isHardcore and settings.autoScreenshotOnHardcoreDeath ~= false then
+    screenshotRequestedAt, screenshotHint, cleanHud = TakeMilestoneScreenshot(now)
   end
 
   local payload = {
     killerName = killerName,
     isHardcore = isHardcore,
+    cleanHud = cleanHud,
   }
 
+  local party = type(HT.ScanPartyRoster) == "function" and HT.ScanPartyRoster() or nil
   local deathEvent = HT.AppendEvent("DEATH", payload, {
     ts = now,
+    targetId = killerId,
+    note = killerName ~= "Unknown" and ("Slain by " .. killerName) or nil,
+    party = party,
     screenshotRequestedAt = screenshotRequestedAt,
+    screenshotHint = screenshotHint,
   })
 
   if isHardcore then
@@ -276,12 +341,159 @@ local function OnQuestTurnedIn(questID, xpReward, moneyReward)
     questTitle = titleOk and HT.SafeString(rawTitle, nil) or nil
   end
 
+  local isMilestone = false
+  local questTagName = nil
+
+  local loc = HT.GetLocationInfo()
+  if loc.instanceId ~= nil then
+    isMilestone = true
+    questTagName = loc.instanceType or "instance"
+  end
+
+  if type(C_QuestLog) == "table" and type(C_QuestLog.GetQuestTagInfo) == "function" then
+    local tagOk, tagInfo = HT.SafeCall(C_QuestLog.GetQuestTagInfo, questId)
+    if tagOk and type(tagInfo) == "table" and not HT.IsSecretValue(tagInfo) then
+      local tName = HT.SafeString(tagInfo.tagName, nil)
+      if tName then
+        local lower = string.lower(tName)
+        if string.find(lower, "group", 1, true)
+          or string.find(lower, "dungeon", 1, true)
+          or string.find(lower, "raid", 1, true)
+          or string.find(lower, "elite", 1, true)
+          or string.find(lower, "legendary", 1, true)
+        then
+          isMilestone = true
+          questTagName = tName
+        end
+      end
+    end
+  end
+
+  local party = nil
+  if isMilestone and type(HT.ScanPartyRoster) == "function" then
+    party = HT.ScanPartyRoster()
+  end
+
   turnedInQuests[questId] = true
-  HT.AppendEvent("QUEST_TURN_IN", {
+  HT.AppendEvent(isMilestone and "QUEST_MILESTONE" or "QUEST_TURN_IN", {
     questId = questId,
     questTitle = questTitle,
+    questTag = questTagName,
     xpReward = xp,
     moneyReward = money,
+  }, {
+    targetId = questId,
+    note = questTitle,
+    party = party,
+  })
+end
+
+local function RecordBossKill(encounterID, encounterName, difficultyID, groupSize)
+  local encId = HT.SafeNumber(encounterID, nil)
+  local safeName = HT.SafeString(encounterName, nil) or (encId and ("Boss #" .. tostring(math.floor(encId))) or "Boss")
+  local nowUptime = HT.GetUptime()
+  local dedupKey = encId and tostring(math.floor(encId)) or safeName
+
+  local lastKillAt = recentBossKills[dedupKey]
+  if lastKillAt and (nowUptime - lastKillAt) < 5 then
+    return
+  end
+  recentBossKills[dedupKey] = nowUptime
+
+  local targetId = encId and math.floor(encId) or nil
+  if not targetId and type(UnitGUID) == "function" and type(HT.ExtractNpcIdFromGuid) == "function" then
+    local gOk, guid = HT.SafeCall(UnitGUID, "target")
+    if gOk then
+      targetId = HT.ExtractNpcIdFromGuid(guid)
+    end
+  end
+
+  local entry = HT.GetCharacterEntry()
+  entry.killedBosses = type(entry.killedBosses) == "table" and entry.killedBosses or {}
+  local isFirstKill = entry.killedBosses[dedupKey] == nil
+  local now = HT.GetTimestamp()
+  if isFirstKill then
+    entry.killedBosses[dedupKey] = now
+  end
+
+  local settings = HT.GetSettings()
+  local shotAt, shotHint, cleanHud = nil, nil, false
+  if settings.autoScreenshotOnBossKill ~= false and isFirstKill then
+    shotAt, shotHint, cleanHud = TakeMilestoneScreenshot(now)
+  end
+
+  local party = type(HT.ScanPartyRoster) == "function" and HT.ScanPartyRoster() or nil
+  HT.AppendEvent("BOSS_KILL", {
+    encounterId = encId and math.floor(encId) or nil,
+    encounterName = safeName,
+    difficultyId = HT.SafeNumber(difficultyID, nil),
+    groupSize = HT.SafeNumber(groupSize, nil),
+    firstKill = isFirstKill,
+    cleanHud = cleanHud,
+  }, {
+    ts = now,
+    targetId = targetId,
+    note = safeName,
+    party = party,
+    screenshotRequestedAt = shotAt,
+    screenshotHint = shotHint,
+  })
+end
+
+local function OnEncounterEnd(encounterID, encounterName, difficultyID, groupSize, success)
+  local okSuccess = HT.SafeNumber(success, nil)
+  if okSuccess ~= 1 then
+    return
+  end
+  RecordBossKill(encounterID, encounterName, difficultyID, groupSize)
+end
+
+local function OnBossKill(encounterID, encounterName)
+  RecordBossKill(encounterID, encounterName, nil, nil)
+end
+
+local function OnPlayerPvpKillsChanged()
+  local currentHk = ReadHonorableKillsSafe()
+  if currentHk == nil then
+    return
+  end
+
+  if lastHonorableKills == nil then
+    lastHonorableKills = currentHk
+    return
+  end
+
+  if currentHk <= lastHonorableKills then
+    lastHonorableKills = currentHk
+    return
+  end
+
+  lastHonorableKills = currentHk
+
+  local targetName = nil
+  local targetClass = nil
+  if type(UnitExists) == "function" and type(UnitIsPlayer) == "function" and type(UnitCanAttack) == "function" then
+    local eOk, exists = HT.SafeCall(UnitExists, "target")
+    if eOk and not HT.IsSecretValue(exists) and exists then
+      local pOk, isPlayer = HT.SafeCall(UnitIsPlayer, "target")
+      local aOk, canAttack = HT.SafeCall(UnitCanAttack, "player", "target")
+      if pOk and aOk and not HT.IsSecretValue(isPlayer) and not HT.IsSecretValue(canAttack) and isPlayer and canAttack then
+        local nOk, rawName = HT.SafeCall(UnitName, "target")
+        targetName = nOk and HT.SafeString(rawName, nil) or nil
+        if type(UnitClass) == "function" then
+          local cOk, _, rawClass = HT.SafeCall(UnitClass, "target")
+          targetClass = cOk and HT.SafeString(rawClass, nil) or nil
+        end
+      end
+    end
+  end
+
+  HT.AppendEvent("PVP_KILL", {
+    honorableKills = currentHk,
+    targetName = targetName,
+    targetClass = targetClass,
+  }, {
+    note = targetName or "Honorable Kill",
   })
 end
 
@@ -302,11 +514,26 @@ local function OnChatMsgLoot(text)
     return
   end
 
-  HT.AppendEvent("LOOT", {
+  local isRareDrop = parsed.quality >= 3
+  local shotAt, shotHint, cleanHud = nil, nil, false
+  local now = HT.GetTimestamp()
+
+  if parsed.quality >= 4 and settings.autoScreenshotOnEpicDrop ~= false then
+    shotAt, shotHint, cleanHud = TakeMilestoneScreenshot(now)
+  end
+
+  HT.AppendEvent(isRareDrop and "RARE_DROP" or "LOOT", {
     itemId = parsed.itemId,
     quality = parsed.quality,
     itemName = parsed.itemName,
     itemLink = parsed.itemLink,
+    cleanHud = cleanHud,
+  }, {
+    ts = now,
+    itemId = parsed.itemId,
+    note = parsed.itemName,
+    screenshotRequestedAt = shotAt,
+    screenshotHint = shotHint,
   })
 end
 
@@ -431,6 +658,9 @@ local eventHandlers = {
   ZONE_CHANGED_NEW_AREA = OnZoneChangedNewArea,
   PLAYER_DEAD = OnPlayerDead,
   QUEST_TURNED_IN = OnQuestTurnedIn,
+  ENCOUNTER_END = OnEncounterEnd,
+  BOSS_KILL = OnBossKill,
+  PLAYER_PVP_KILLS_CHANGED = OnPlayerPvpKillsChanged,
   CHAT_MSG_LOOT = OnChatMsgLoot,
   PLAYER_MONEY = OnPlayerMoney,
   PLAYER_EQUIPMENT_CHANGED = OnPlayerEquipmentChanged,

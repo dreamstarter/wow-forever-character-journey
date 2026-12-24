@@ -1,8 +1,8 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.4.1"
-HT.SCHEMA_VERSION = 1
+HT.ADDON_VERSION = "0.5.0"
+HT.SCHEMA_VERSION = 2
 
 local HUGE = math.huge
 
@@ -522,6 +522,285 @@ function HT.FormatTimestamp(ts)
     end
   end
   return tostring(epoch)
+end
+
+--- Returns a human-readable realm/ruleset label for Schema v2 metadata.
+--- Uses `GetRealmName()` when meaningful; falls back to `{REGION}-{Ruleset}` on realmless Forever clients.
+function HT.GetRealmLabel(regionUpper, ruleset)
+  local region = HT.SafeString(regionUpper, nil) or HT.GetRegionCode()
+  if type(GetRealmName) == "function" then
+    local ok, rawRealm = HT.SafeCall(GetRealmName)
+    local safeRealm = ok and HT.SafeString(rawRealm, nil) or nil
+    if safeRealm then
+      local trimmed = string.gsub(safeRealm, "^%s+", "")
+      trimmed = string.gsub(trimmed, "%s+$", "")
+      if trimmed ~= "" then
+        return trimmed
+      end
+    end
+  end
+  local safeRuleset = HT.SafeString(ruleset, "Normal") or "Normal"
+  return string.upper(region) .. "-" .. safeRuleset
+end
+
+--- Extracts a numeric creature/NPC/vehicle ID from a WoW GUID safely.
+function HT.ExtractNpcIdFromGuid(guid)
+  local safeGuid = HT.SafeString(guid, nil)
+  if not safeGuid then
+    return nil
+  end
+  if type(strsplit) == "function" then
+    local unitType, _, _, _, _, npcIdStr = strsplit("-", safeGuid)
+    if unitType == "Creature" or unitType == "Vehicle" or unitType == "Pet" then
+      local num = tonumber(npcIdStr)
+      if num and num > 0 then
+        return math.floor(num)
+      end
+    end
+  else
+    local unitType, npcIdStr = string.match(safeGuid, "^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+    if unitType == "Creature" or unitType == "Vehicle" or unitType == "Pet" then
+      local num = tonumber(npcIdStr)
+      if num and num > 0 then
+        return math.floor(num)
+      end
+    end
+  end
+  return nil
+end
+
+--- Safely scans current party or raid roster (excluding duplicates of the local player).
+--- Returns an array of `{ name, class, guild }` (max 40 entries), or `nil` if solo.
+function HT.ScanPartyRoster()
+  local inRaid = false
+  local inGroup = false
+  local memberCount = 0
+
+  if type(IsInRaid) == "function" then
+    local ok, flag = HT.SafeCall(IsInRaid)
+    if ok and not HT.IsSecretValue(flag) and flag == true then
+      inRaid = true
+    end
+  end
+
+  if type(IsInGroup) == "function" then
+    local ok, flag = HT.SafeCall(IsInGroup)
+    if ok and not HT.IsSecretValue(flag) and flag == true then
+      inGroup = true
+    end
+  end
+
+  if not inRaid and not inGroup then
+    return nil
+  end
+
+  if type(GetNumGroupMembers) == "function" then
+    local ok, rawCount = HT.SafeCall(GetNumGroupMembers)
+    memberCount = math.floor(math.max(0, ok and HT.SafeNumber(rawCount, 0) or 0))
+  end
+
+  if memberCount <= 0 then
+    return nil
+  end
+
+  local playerName = nil
+  if type(UnitName) == "function" then
+    local ok, pName = HT.SafeCall(UnitName, "player")
+    playerName = ok and HT.SafeString(pName, nil) or nil
+  end
+
+  local prefix = inRaid and "raid" or "party"
+  local maxUnits = inRaid and math.min(40, memberCount) or math.min(4, memberCount)
+  local party = {}
+  local seen = {}
+
+  for i = 1, maxUnits do
+    local unit = prefix .. tostring(i)
+    local exists = false
+    if type(UnitExists) == "function" then
+      local ok, flag = HT.SafeCall(UnitExists, unit)
+      if ok and not HT.IsSecretValue(flag) and flag == true then
+        exists = true
+      end
+    end
+
+    if exists then
+      local nameOk, uName = HT.SafeCall(UnitName, unit)
+      local safeName = nameOk and HT.SafeString(uName, nil) or nil
+      if safeName and safeName ~= playerName and not seen[safeName] then
+        seen[safeName] = true
+
+        local classFile = nil
+        if type(UnitClass) == "function" then
+          local cOk, _, rawClassFile = HT.SafeCall(UnitClass, unit)
+          classFile = cOk and HT.SafeString(rawClassFile, nil) or nil
+        end
+
+        local guildName = nil
+        if type(GetGuildInfo) == "function" then
+          local gOk, rawGuild = HT.SafeCall(GetGuildInfo, unit)
+          guildName = gOk and HT.SafeString(rawGuild, nil) or nil
+        end
+
+        local member = { name = safeName }
+        if classFile then
+          member.class = classFile
+        end
+        if guildName then
+          member.guild = guildName
+        end
+        table.insert(party, member)
+      end
+    end
+  end
+
+  if #party == 0 then
+    return nil
+  end
+
+  return party
+end
+
+local JSON_ESCAPE_MAP = {
+  ['"'] = '\\"',
+  ["\\"] = "\\\\",
+  ["\b"] = "\\b",
+  ["\f"] = "\\f",
+  ["\n"] = "\\n",
+  ["\r"] = "\\r",
+  ["\t"] = "\\t",
+}
+
+local function EscapeJsonString(str)
+  return '"' .. string.gsub(str, '[%c"\\]', function(ch)
+    local mapped = JSON_ESCAPE_MAP[ch]
+    if mapped then
+      return mapped
+    end
+    return string.format("\\u%04x", string.byte(ch))
+  end) .. '"'
+end
+
+local function IsJsonArray(tbl)
+  local count = 0
+  local maxIdx = 0
+  for k in pairs(tbl) do
+    if type(k) ~= "number" or k < 1 or math.floor(k) ~= k then
+      return false, 0
+    end
+    count = count + 1
+    if k > maxIdx then
+      maxIdx = k
+    end
+  end
+  if maxIdx == 0 then
+    return true, 0
+  end
+  return count == maxIdx, maxIdx
+end
+
+local function EncodeJsonValue(val, depth)
+  if depth > 32 or HT.IsSecretValue(val) then
+    return "null"
+  end
+
+  local t = type(val)
+  if t == "nil" then
+    return "null"
+  elseif t == "boolean" then
+    return val and "true" or "false"
+  elseif t == "number" then
+    local safeNum = HT.SafeNumber(val, nil)
+    if not safeNum then
+      return "null"
+    end
+    if math.floor(safeNum) == safeNum and math.abs(safeNum) < 1e15 then
+      return string.format("%.0f", safeNum)
+    end
+    return tostring(safeNum)
+  elseif t == "string" then
+    return EscapeJsonString(val)
+  elseif t == "table" then
+    local isArr, arrLen = IsJsonArray(val)
+    if isArr then
+      if arrLen == 0 then
+        return "[]"
+      end
+      local parts = {}
+      for i = 1, arrLen do
+        parts[i] = EncodeJsonValue(val[i], depth + 1)
+      end
+      return "[" .. table.concat(parts, ",") .. "]"
+    end
+
+    local keys = {}
+    for k, v in pairs(val) do
+      local vt = type(v)
+      if type(k) == "string" and (vt == "string" or vt == "number" or vt == "boolean" or vt == "table") and not HT.IsSecretValue(v) then
+        table.insert(keys, k)
+      end
+    end
+    table.sort(keys)
+
+    if #keys == 0 then
+      return "{}"
+    end
+
+    local parts = {}
+    for i = 1, #keys do
+      local k = keys[i]
+      parts[i] = EscapeJsonString(k) .. ":" .. EncodeJsonValue(val[k], depth + 1)
+    end
+    return "{" .. table.concat(parts, ",") .. "}"
+  end
+
+  return "null"
+end
+
+--- Lightweight deterministic pure-Lua JSON serializer (safe for WoW Lua 5.1).
+function HT.EncodeJson(value)
+  return EncodeJsonValue(value, 0)
+end
+
+local B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_MAP = {}
+for i = 1, #B64_CHARS do
+  B64_MAP[i - 1] = string.sub(B64_CHARS, i, i)
+end
+
+--- Pure-Lua RFC 4648 Base64 encoder using integer arithmetic (Lua 5.1 safe, no bit lib required).
+function HT.Base64Encode(bytes)
+  if type(bytes) ~= "string" or #bytes == 0 then
+    return ""
+  end
+
+  local len = #bytes
+  local out = {}
+  local outIdx = 0
+
+  for i = 1, len, 3 do
+    local b1 = string.byte(bytes, i) or 0
+    local b2 = string.byte(bytes, i + 1)
+    local b3 = string.byte(bytes, i + 2)
+
+    local n = b1 * 65536 + (b2 or 0) * 256 + (b3 or 0)
+
+    local c1 = math.floor(n / 262144) % 64
+    local c2 = math.floor(n / 4096) % 64
+    local c3 = math.floor(n / 64) % 64
+    local c4 = n % 64
+
+    outIdx = outIdx + 1
+    out[outIdx] = B64_MAP[c1]
+    outIdx = outIdx + 1
+    out[outIdx] = B64_MAP[c2]
+    outIdx = outIdx + 1
+    out[outIdx] = b2 ~= nil and B64_MAP[c3] or "="
+    outIdx = outIdx + 1
+    out[outIdx] = b3 ~= nil and B64_MAP[c4] or "="
+  end
+
+  return table.concat(out)
 end
 
 --- Prints a prefixed message to the default chat frame.

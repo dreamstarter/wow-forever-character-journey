@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { resolveChronicleCharacter } from "@/lib/chronicle/load-chronicle";
 import {
@@ -38,5 +38,16 @@ export default async function ShareChronicleOgImage({
     .orderBy(desc(schema.journeyEvents.occurredAt))
     .limit(1);
 
-  return renderChronicleOgCard(resolved.character, latestEvent?.zoneName ?? null);
+  const [counts] = await db
+    .select({
+      totalDeaths: sql<number>`count(*) filter (where ${schema.journeyEvents.eventType} = 'DEATH')::int`,
+      bossKills: sql<number>`count(*) filter (where ${schema.journeyEvents.eventType} = 'BOSS_KILL')::int`,
+    })
+    .from(schema.journeyEvents)
+    .where(eq(schema.journeyEvents.characterId, resolved.character.id));
+
+  return renderChronicleOgCard(resolved.character, latestEvent?.zoneName ?? null, {
+    totalDeaths: counts?.totalDeaths ?? 0,
+    bossKills: counts?.bossKills ?? 0,
+  });
 }

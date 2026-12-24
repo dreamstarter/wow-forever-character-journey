@@ -56,6 +56,37 @@ function normalizeEvent(rawEvent: unknown): unknown {
 
   const cleaned = stripNullFields(rawEvent);
 
+  // Normalize Schema v2 alias fields cleanly
+  if (cleaned.level === undefined && cleaned.lvl !== undefined) {
+    cleaned.level = cleaned.lvl;
+    delete cleaned.lvl;
+  }
+  if (cleaned.mapId === undefined && cleaned.mapID !== undefined) {
+    cleaned.mapId = cleaned.mapID;
+    delete cleaned.mapID;
+  }
+  if (cleaned.targetId === undefined && cleaned.targetID !== undefined) {
+    cleaned.targetId = cleaned.targetID;
+    delete cleaned.targetID;
+  }
+  if (cleaned.itemId === undefined && cleaned.itemID !== undefined) {
+    cleaned.itemId = cleaned.itemID;
+    delete cleaned.itemID;
+  }
+  if (cleaned.seq === undefined && cleaned.id !== undefined) {
+    cleaned.seq = cleaned.id;
+  }
+  if (cleaned.party !== undefined) {
+    const coercedParty = coerceLuaArray(cleaned.party);
+    if (Array.isArray(coercedParty) && coercedParty.length > 0) {
+      cleaned.party = coercedParty.map((member) =>
+        isPlainObject(member) ? stripNullFields(member) : member,
+      );
+    } else {
+      delete cleaned.party;
+    }
+  }
+
   // Coerce empty Lua `{}` payload (or nil) into `{}`
   let payloadObj: Record<string, unknown> = {};
   if (Array.isArray(cleaned.payload)) {
@@ -199,10 +230,23 @@ function normalizeCharacterEntry(rawEntry: unknown): unknown {
 
   const cleaned = stripNullFields(rawEntry);
 
+  // Strip addon-only v2 bookkeeping tables before Zod validation
+  delete cleaned.visitedZones;
+  delete cleaned.killedBosses;
+
   if (isPlainObject(cleaned.meta)) {
     const meta = stripNullFields(cleaned.meta);
     if (isPlainObject(meta.lastPlayedSync)) {
       meta.lastPlayedSync = stripNullFields(meta.lastPlayedSync);
+    }
+    if (meta.classFile === undefined && meta.class !== undefined) {
+      meta.classFile = meta.class;
+    }
+    if (meta.raceFile === undefined && meta.race !== undefined) {
+      meta.raceFile = meta.race;
+    }
+    if (meta.guildName === undefined && meta.guild !== undefined) {
+      meta.guildName = meta.guild;
     }
     cleaned.meta = meta;
   }
@@ -268,13 +312,13 @@ export function normalizeHearthAndTrailDb(rawDb: unknown): {
   }
 
   if (
-    rawDb.schemaVersion === 1 &&
+    (rawDb.schemaVersion === 1 || rawDb.schemaVersion === 2) &&
     isEmptyTableLike(rawDb.characters) &&
     rawDb.settings === undefined
   ) {
     return {
       status: "empty_or_cold_start",
-      db: { schemaVersion: 1, characters: {} },
+      db: { schemaVersion: rawDb.schemaVersion, characters: {} },
       warnings: [COLD_START_WARNING],
     };
   }

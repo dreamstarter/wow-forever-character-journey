@@ -47,7 +47,16 @@ interface ProjectedEventItem {
 }
 
 type MapViewLevel = "world" | "continent" | "zone";
-type LayerKey = "path" | "LEVEL_UP" | "DEATH" | "LOOT" | "INSTANCE" | "SCREENSHOT";
+type LayerKey =
+  | "path"
+  | "LEVEL_UP"
+  | "BOSS_KILL"
+  | "DEATH"
+  | "LOOT"
+  | "PVP_KILL"
+  | "ZONE_FIRST"
+  | "INSTANCE"
+  | "SCREENSHOT";
 
 function escapeHtml(text: string): string {
   return text
@@ -61,8 +70,11 @@ function escapeHtml(text: string): string {
 const LAYER_LABELS: Array<{ key: LayerKey; label: string; dotColor: string }> = [
   { key: "path", label: "Travel Path", dotColor: "#E5B85C" },
   { key: "LEVEL_UP", label: "Level Ups", dotColor: "#F5C451" },
+  { key: "BOSS_KILL", label: "Boss Kills", dotColor: "#FB923C" },
   { key: "DEATH", label: "Deaths", dotColor: "#EF4444" },
   { key: "LOOT", label: "Loot", dotColor: "#A335EE" },
+  { key: "PVP_KILL", label: "PvP", dotColor: "#F43F5E" },
+  { key: "ZONE_FIRST", label: "Discovery", dotColor: "#2DD4BF" },
   { key: "INSTANCE", label: "Dungeons", dotColor: "#38BDF8" },
   { key: "SCREENSHOT", label: "Screenshots", dotColor: "#10B981" },
 ];
@@ -169,8 +181,11 @@ export function AzerothMap({
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     path: true,
     LEVEL_UP: true,
+    BOSS_KILL: true,
     DEATH: true,
     LOOT: true,
+    PVP_KILL: true,
+    ZONE_FIRST: true,
     INSTANCE: true,
     SCREENSHOT: true,
   });
@@ -524,17 +539,25 @@ export function AzerothMap({
 
       const isDeath = event.eventType === "DEATH";
       const isLevel = event.eventType === "LEVEL_UP";
-      const isLoot = event.eventType === "LOOT";
+      const isBoss = event.eventType === "BOSS_KILL";
+      const isLoot = event.eventType === "LOOT" || event.eventType === "RARE_DROP";
+      const isPvp = event.eventType === "PVP_KILL";
+      const isZoneFirst = event.eventType === "ZONE_FIRST";
+      const isQuestMilestone = event.eventType === "QUEST_MILESTONE";
       const hasShot = Boolean(screenshot?.signedUrl);
 
-      if (point.isInstanceEntrance && !isDeath && !isLevel && !hasShot) {
+      if (point.isInstanceEntrance && !isDeath && !isLevel && !isBoss && !isLoot && !hasShot) {
         continue;
       }
 
       const showForType =
         (isDeath && layers.DEATH) ||
         (isLevel && layers.LEVEL_UP) ||
+        (isBoss && layers.BOSS_KILL) ||
         (isLoot && layers.LOOT) ||
+        (isPvp && layers.PVP_KILL) ||
+        (isZoneFirst && layers.ZONE_FIRST) ||
+        (isQuestMilestone && layers.LEVEL_UP) ||
         (hasShot && layers.SCREENSHOT);
 
       if (!showForType && !isSelected) continue;
@@ -548,15 +571,29 @@ export function AzerothMap({
           : "box-shadow:0 0 8px rgba(239,68,68,0.6);";
         markerHtml = `<div class="${isHardcoreFallen ? "hat-beacon-ring" : ""}" style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#450a0a;border:2px solid #ef4444;color:#fecaca;font-size:13px;opacity:${opacity};${glow}">☠</div>`;
         size = [24, 24];
+      } else if (isBoss) {
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#431407;border:2px solid #fb923c;color:#fed7aa;font-size:12px;font-weight:700;opacity:${opacity};box-shadow:0 0 12px rgba(251,146,60,0.65);">♛</div>`;
+        size = [24, 24];
       } else if (isLevel) {
         markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#2a1f0b;border:2px solid #E5B85C;color:#F5C451;font-size:11px;font-weight:700;opacity:${opacity};box-shadow:0 2px 8px rgba(0,0,0,0.75);">★</div>`;
         size = [20, 20];
+      } else if (isPvp) {
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:9999px;background:#4c0519;border:1.5px solid #f43f5e;color:#fecdd3;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);">⚔</div>`;
+        size = [18, 18];
+      } else if (isZoneFirst) {
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:9999px;background:#042f2e;border:1.5px solid #2dd4bf;color:#ccfbf1;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);">◎</div>`;
+        size = [18, 18];
+      } else if (isQuestMilestone) {
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:9999px;background:#451a03;border:1.5px solid #f59e0b;color:#fde68a;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);">!</div>`;
+        size = [16, 16];
       } else if (hasShot) {
         markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:#064e3b;border:1.5px solid #10B981;color:#d1fae5;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.7);">📷</div>`;
         size = [18, 18];
       } else if (isLoot) {
-        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:9999px;background:#3b0764;border:1.5px solid #A335EE;color:#f3e8ff;font-size:9px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.75);">✦</div>`;
-        size = [14, 14];
+        const isEpic = Number(event.payload?.quality ?? 0) >= 4;
+        const borderCol = isEpic ? "#c084fc" : "#38bdf8";
+        markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:9999px;background:#3b0764;border:1.5px solid ${borderCol};color:#f3e8ff;font-size:10px;opacity:${opacity};box-shadow:0 2px 6px rgba(0,0,0,0.75);">✦</div>`;
+        size = [16, 16];
       }
 
       const icon = L.divIcon({
@@ -576,25 +613,48 @@ export function AzerothMap({
         typeof event.payload?.killerName === "string" && event.payload.killerName
           ? event.payload.killerName
           : null;
+      const bossName =
+        typeof event.payload?.encounterName === "string" && event.payload.encounterName
+          ? event.payload.encounterName
+          : event.note;
+      const partyList = Array.isArray(event.payload?.party)
+        ? (event.payload.party as Array<{ name?: string; class?: string; guild?: string }>)
+        : [];
+      const partyHtml =
+        partyList.length > 0
+          ? `<div style="font-size:10px;color:#cbd5e1;margin-top:4px;border-top:1px solid rgba(255,255,255,0.12);padding-top:4px;">Party (${partyList.length}): ${partyList
+              .slice(0, 8)
+              .map((m) => escapeHtml(m.name ?? "Ally"))
+              .join(", ")}${partyList.length > 8 ? ` +${partyList.length - 8}` : ""}</div>`
+          : "";
 
       const title = isDeath
         ? `Fallen at Level ${event.level}`
-        : isLevel
-          ? `Reached Level ${event.level}`
-          : itemName
-            ? `Looted ${itemName}`
-            : event.eventType;
+        : isBoss
+          ? `Boss Slain: ${bossName ?? "Encounter"}`
+          : isLevel
+            ? `Reached Level ${event.level}`
+            : isPvp
+              ? `PvP Kill: ${event.note ?? "Honorable Kill"}`
+              : isZoneFirst
+                ? `Discovered ${event.zoneName ?? point.zoneName}`
+                : isQuestMilestone
+                  ? `Milestone: ${event.note ?? "Dungeon Quest"}`
+                  : itemName
+                    ? `Looted ${itemName}`
+                    : event.eventType;
 
       const popupEl = document.createElement("div");
-      popupEl.style.minWidth = "170px";
+      popupEl.style.minWidth = "180px";
       popupEl.innerHTML = `
-        <div style="font-weight:700;color:${isDeath ? "#fca5a5" : "#e5b85c"};margin-bottom:3px;">${escapeHtml(title)}</div>
+        <div style="font-weight:700;color:${isDeath ? "#fca5a5" : isBoss ? "#fdba74" : isZoneFirst ? "#5eead4" : "#e5b85c"};margin-bottom:3px;">${escapeHtml(title)}</div>
         <div style="font-size:11px;color:#f1ede4;">${escapeHtml(event.zoneName ?? point.zoneName)}${
           event.coordX !== null && event.coordY !== null
             ? ` (${event.coordX.toFixed(1)}, ${event.coordY.toFixed(1)})`
             : ""
         }</div>
         ${killer ? `<div style="font-size:11px;color:#fca5a5;margin-top:2px;">Slain by ${escapeHtml(killer)}</div>` : ""}
+        ${partyHtml}
         <div style="font-size:10px;color:#9ca7b8;margin-top:4px;">${new Date(event.occurredAt).toLocaleString()}</div>
       `;
 

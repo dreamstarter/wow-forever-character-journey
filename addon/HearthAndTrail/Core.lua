@@ -18,6 +18,15 @@ function HT.EnsureDatabase()
   if settings.autoScreenshotOnHardcoreDeath == nil then
     settings.autoScreenshotOnHardcoreDeath = true
   end
+  if settings.autoScreenshotOnBossKill == nil then
+    settings.autoScreenshotOnBossKill = true
+  end
+  if settings.autoScreenshotOnEpicDrop == nil then
+    settings.autoScreenshotOnEpicDrop = true
+  end
+  if settings.cleanHudScreenshot == nil then
+    settings.cleanHudScreenshot = true
+  end
   if settings.minLootQuality == nil then
     settings.minLootQuality = 2
   end
@@ -56,20 +65,27 @@ function HT.GetCharacterEntry()
   end
 
   local meta = entry.meta
+  meta.schemaVersion = HT.SCHEMA_VERSION
+  meta.addonVersion = HT.ADDON_VERSION
   meta.region = identity.region
   meta.firstName = identity.firstName
   meta.surname = identity.surname
   meta.slug = identity.slug
+  meta.name = identity.firstName .. "-" .. identity.surname
   meta.classFile = (classOk and HT.SafeString(classFile, nil)) or HT.SafeString(meta.classFile, "UNKNOWN")
+  meta.class = meta.classFile
   meta.raceFile = (raceOk and HT.SafeString(raceFile, nil)) or HT.SafeString(meta.raceFile, "UNKNOWN")
+  meta.race = meta.raceFile
   meta.faction = (factionOk and HT.SafeString(faction, nil)) or HT.SafeString(meta.faction, "Neutral")
 
   if type(guildInfo) == "table" then
     if guildInfo.guildName then
       meta.guildName = guildInfo.guildName
+      meta.guild = guildInfo.guildName
       meta.guildRank = guildInfo.guildRank
     elseif guildInfo.inGuild == false then
       meta.guildName = nil
+      meta.guild = nil
       meta.guildRank = nil
     end
   end
@@ -87,8 +103,16 @@ function HT.GetCharacterEntry()
     meta.isHardcore = meta.isHardcore == true
   end
 
+  if type(HT.GetRealmLabel) == "function" then
+    meta.realm = HT.GetRealmLabel(identity.regionUpper, meta.ruleset)
+  else
+    meta.realm = HT.SafeString(meta.realm, identity.regionUpper .. "-" .. meta.ruleset)
+  end
+
   entry.events = type(entry.events) == "table" and entry.events or {}
   entry.snapshots = type(entry.snapshots) == "table" and entry.snapshots or {}
+  entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
+  entry.killedBosses = type(entry.killedBosses) == "table" and entry.killedBosses or {}
   entry.nextEventSeq = HT.SafeNumber(entry.nextEventSeq, #entry.events)
   entry.nextSnapshotSeq = HT.SafeNumber(entry.nextSnapshotSeq, #entry.snapshots)
 
@@ -165,8 +189,14 @@ function HT.AppendEvent(eventType, payload, overrides)
     played = math.floor(math.max(0, played))
   end
 
+  local seq = HT.NextEventSeq(entry)
+  local targetId = HT.SafeNumber(opt.targetId, nil)
+  local itemId = HT.SafeNumber(opt.itemId, nil)
+  local party = (type(opt.party) == "table" and #opt.party > 0) and opt.party or nil
+
   local eventRecord = {
-    seq = HT.NextEventSeq(entry),
+    id = seq,
+    seq = seq,
     type = eventType,
     ts = HT.SafeNumber(opt.ts, HT.GetTimestamp()),
     level = level,
@@ -179,7 +209,12 @@ function HT.AppendEvent(eventType, payload, overrides)
     subzone = loc.subzone,
     instanceId = loc.instanceId,
     instanceName = loc.instanceName,
+    targetId = targetId and math.floor(targetId) or nil,
+    itemId = itemId and math.floor(itemId) or nil,
+    note = HT.SafeString(opt.note, nil),
+    party = party,
     screenshotRequestedAt = HT.SafeNumber(opt.screenshotRequestedAt, nil),
+    screenshotHint = HT.SafeString(opt.screenshotHint, nil),
     payload = type(payload) == "table" and payload or {},
   }
 
@@ -196,6 +231,9 @@ coreFrame:SetScript("OnEvent", function(_, eventName, loadedAddon)
       or next(HearthAndTrailDB.characters) == nil
     )
     HT.SafeCall(HT.EnsureDatabase)
+    if type(HT.MigrateDatabase) == "function" then
+      HT.SafeCall(HT.MigrateDatabase)
+    end
   end
 end)
 
@@ -321,22 +359,24 @@ local function PrintStatus()
     )
   end
 
-  HT.Print("Help: /hat help • /hat vault • /hat screenshot [note] • hearth-and-trail.vercel.app/sync")
+  HT.Print("Help: /ht export • /hat help • /hat vault • /hat screenshot [note]")
 end
 
 local function PrintHelp()
-  HT.Print("Commands:")
-  HT.Print("  /hat status - Show character & tracking status")
-  HT.Print("  /hat vault - Scan bags, cached bank, currencies, professions, reps & lockouts")
-  HT.Print("  /hat screenshot [note] - Capture screenshot & timeline marker")
-  HT.Print("  /hat autoshot [on|off] - Toggle auto-screenshot on level-up")
-  HT.Print("  /hat loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
-  HT.Print("  /hat ruleset [normal|pvp|rp|rp-pvp|hardcore] - Override ruleset")
-  HT.Print("  /hat snapshot - Capture immediate gear & talent snapshot")
-  HT.Print("  /hat prune-synced [confirm] - Keep latest 25 events & 5 snapshots after syncing")
+  HT.Print("Commands (/hat or /ht):")
+  HT.Print("  /ht status - Show character & tracking status")
+  HT.Print("  /ht export - Open compressed Chronicle export box (Ctrl+C)")
+  HT.Print("  /ht vault - Scan bags, cached bank, currencies, professions, reps & lockouts")
+  HT.Print("  /ht screenshot [note] - Capture clean screenshot & timeline marker")
+  HT.Print("  /ht autoshot [on|off|clean|boss|epic] - Toggle auto-screenshots & clean HUD")
+  HT.Print("  /ht loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
+  HT.Print("  /ht ruleset [normal|pvp|rp|rp-pvp|hardcore] - Override ruleset")
+  HT.Print("  /ht snapshot - Capture immediate gear & talent snapshot")
+  HT.Print("  /ht prune-synced [confirm] - Keep latest 25 events & 5 snapshots after syncing")
 end
 
 SLASH_HEARTHANDTRAIL1 = "/hat"
+SLASH_HEARTHANDTRAIL2 = "/ht"
 SlashCmdList["HEARTHANDTRAIL"] = function(msg)
   local trimmed = string.gsub(tostring(msg or ""), "^%s+", "")
   trimmed = string.gsub(trimmed, "%s+$", "")
@@ -345,6 +385,12 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
 
   if cmd == "" or cmd == "status" then
     PrintStatus()
+  elseif cmd == "export" then
+    if type(HT.ShowExportFrame) == "function" then
+      HT.ShowExportFrame()
+    else
+      HT.Print("Export UI is not loaded.")
+    end
   elseif cmd == "screenshot" or cmd == "shot" then
     local ev = HT.TriggerManualScreenshot(rest ~= "" and rest or nil)
     HT.Print(string.format("Screenshot captured (event #%d).", ev.seq))
@@ -353,12 +399,23 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
     local arg = string.lower(rest or "")
     if arg == "on" or arg == "true" or arg == "1" then
       settings.autoScreenshotOnLevelUp = true
+      HT.Print("Auto-screenshot on level-up: ON")
     elseif arg == "off" or arg == "false" or arg == "0" then
       settings.autoScreenshotOnLevelUp = false
+      HT.Print("Auto-screenshot on level-up: OFF")
+    elseif arg == "clean" then
+      settings.cleanHudScreenshot = not (settings.cleanHudScreenshot ~= false)
+      HT.Print("Clean HUD auto-screenshot (hides UI out of combat): " .. (settings.cleanHudScreenshot and "ON" or "OFF"))
+    elseif arg == "boss" then
+      settings.autoScreenshotOnBossKill = not (settings.autoScreenshotOnBossKill ~= false)
+      HT.Print("Auto-screenshot on boss kill: " .. (settings.autoScreenshotOnBossKill and "ON" or "OFF"))
+    elseif arg == "epic" then
+      settings.autoScreenshotOnEpicDrop = not (settings.autoScreenshotOnEpicDrop ~= false)
+      HT.Print("Auto-screenshot on epic+ drop: " .. (settings.autoScreenshotOnEpicDrop and "ON" or "OFF"))
     else
       settings.autoScreenshotOnLevelUp = not (settings.autoScreenshotOnLevelUp ~= false)
+      HT.Print("Auto-screenshot on level-up: " .. (settings.autoScreenshotOnLevelUp and "ON" or "OFF"))
     end
-    HT.Print("Auto-screenshot on level-up: " .. (settings.autoScreenshotOnLevelUp and "ON" or "OFF"))
   elseif cmd == "loot" then
     local settings = HT.GetSettings()
     local arg = string.lower(rest or "")

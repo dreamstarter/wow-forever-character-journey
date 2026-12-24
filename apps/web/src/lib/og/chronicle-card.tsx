@@ -142,9 +142,24 @@ export function renderGenericOgCard(subtitle = "Chronicles of Azeroth"): ImageRe
   );
 }
 
+export interface OgChronicleSummaryStats {
+  totalDeaths?: number;
+  bossKills?: number;
+  topLootName?: string | null;
+  topLootQuality?: number | null;
+}
+
+const LOOT_QUALITY_HEX: Record<number, string> = {
+  2: "#1eff00",
+  3: "#38bdf8",
+  4: "#c084fc",
+  5: "#fb923c",
+};
+
 export async function renderChronicleOgCard(
   character: ChronicleCharacterDto,
   lastZone?: string | null,
+  summaryStats?: OgChronicleSummaryStats,
 ): Promise<ImageResponse> {
   const isFallen = character.isHardcore && character.hcStatus === "fallen";
   const accentColor = isFallen ? "#dc2626" : "#d4af37";
@@ -324,41 +339,98 @@ export async function renderChronicleOgCard(
               justifyContent: "space-between",
               borderTop: "1px solid rgba(255,255,255,0.12)",
               paddingTop: "22px",
+              gap: "20px",
             }}
           >
             <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
               <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                TIME PLAYED
-              </div>
-              <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#f8fafc" }}>
-                {formatPlayed(character.totalPlayedSeconds)}
-              </div>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                {isFallen ? "FINAL TREASURY" : "GOLD ON HAND"}
+                LEVEL
               </div>
               <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#d4af37" }}>
-                {formatCopperText(character.currentMoneyCopper)}
+                {effectiveLevel}
               </div>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                {isFallen ? "FALLEN LOCATION" : "LAST SEEN"}
+            {typeof summaryStats?.bossKills === "number" ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  BOSS KILLS
+                </div>
+                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#fbbf24" }}>
+                  {summaryStats.bossKills}
+                </div>
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: "24px",
-                  fontWeight: 700,
-                  color: isFallen ? "#fca5a5" : "#e2e8f0",
-                }}
-              >
-                {zoneLabel}
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  TIME PLAYED
+                </div>
+                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#f8fafc" }}>
+                  {formatPlayed(character.totalPlayedSeconds)}
+                </div>
               </div>
-            </div>
+            )}
+
+            {typeof summaryStats?.totalDeaths === "number" ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  DEATHS
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "24px",
+                    fontWeight: 700,
+                    color: summaryStats.totalDeaths > 0 ? "#f87171" : "#34d399",
+                  }}
+                >
+                  {summaryStats.totalDeaths}
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  {isFallen ? "FINAL TREASURY" : "GOLD ON HAND"}
+                </div>
+                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#d4af37" }}>
+                  {formatCopperText(character.currentMoneyCopper)}
+                </div>
+              </div>
+            )}
+
+            {summaryStats?.topLootName ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxWidth: "360px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  TOP LOOT
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "22px",
+                    fontWeight: 700,
+                    color: LOOT_QUALITY_HEX[summaryStats.topLootQuality ?? 3] ?? "#e2e8f0",
+                  }}
+                >
+                  {summaryStats.topLootName.slice(0, 28)}
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
+                  {isFallen ? "FALLEN LOCATION" : "LAST SEEN"}
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: "24px",
+                    fontWeight: 700,
+                    color: isFallen ? "#fca5a5" : "#e2e8f0",
+                  }}
+                >
+                  {zoneLabel}
+                </div>
+              </div>
+            )}
 
             {isFallen && character.fallenKiller && (
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>

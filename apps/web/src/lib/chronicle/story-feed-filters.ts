@@ -3,6 +3,7 @@ import type { ChronicleEventDto } from "./types";
 export type StoryFeedFilterKey =
   | "all"
   | "LEVEL_UP"
+  | "BOSS_KILL"
   | "SCREENSHOTS"
   | "DEATH"
   | "LOOT"
@@ -68,7 +69,21 @@ export function filterStoryFeedEvents(
     }
 
     if (options.filter === "DUNGEONS") {
-      if (ev.instanceId !== null || Boolean(ev.instanceName)) {
+      if (ev.instanceId !== null || Boolean(ev.instanceName) || ev.eventType === "BOSS_KILL") {
+        filteredEvents.push(ev);
+      }
+      continue;
+    }
+
+    if (options.filter === "LOOT") {
+      if (ev.eventType === "LOOT" || ev.eventType === "RARE_DROP") {
+        filteredEvents.push(ev);
+      }
+      continue;
+    }
+
+    if (options.filter === "QUEST_TURN_IN") {
+      if (ev.eventType === "QUEST_TURN_IN" || ev.eventType === "QUEST_MILESTONE") {
         filteredEvents.push(ev);
       }
       continue;

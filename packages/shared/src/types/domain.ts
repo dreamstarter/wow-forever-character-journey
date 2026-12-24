@@ -6,8 +6,13 @@ export type HardcoreStatus = "alive" | "fallen";
 
 export type EventType =
   | "LEVEL_UP"
-  | "ZONE_CHANGE"
+  | "BOSS_KILL"
+  | "RARE_DROP"
   | "DEATH"
+  | "ZONE_FIRST"
+  | "PVP_KILL"
+  | "QUEST_MILESTONE"
+  | "ZONE_CHANGE"
   | "QUEST_TURN_IN"
   | "LOOT"
   | "MONEY_DELTA"

@@ -37,6 +37,10 @@
     "./vault": {
       "types": "./src/schemas/sync.ts",
       "default": "./src/schemas/sync.ts"
+    },
+    "./export-codec": {
+      "types": "./src/export-codec/index.ts",
+      "default": "./src/export-codec/index.ts"
     }
   },
   "scripts": {
@@ -44,11 +48,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "pako": "^3.0.3",
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/pako": "^3.0.0",
     "typescript": "^5.8.2",
-    "vitest": "^3.1.1",
-    "@types/node": "^22.15.0"
+    "vitest": "^3.1.1"
   }
 }

@@ -527,4 +527,111 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(entry?.meta.guildName).toBe("Hearthfire Keepers");
     expect(entry?.meta.guildRank).toBe("Officer");
   });
+
+  it("parses Schema v2 BOSS_KILL party tagging, RARE_DROP, ZONE_FIRST, and ignores addon bookkeeping tables", () => {
+    const v2Lua = `
+      HearthAndTrailDB = {
+        schemaVersion = 2,
+        settings = {
+          autoScreenshotOnLevelUp = true,
+          autoScreenshotOnHardcoreDeath = true,
+          autoScreenshotOnBossKill = true,
+          autoScreenshotOnEpicDrop = true,
+          cleanHudScreenshot = true,
+          minLootQuality = 2,
+          suppressAutoPlayedChat = true,
+        },
+        characters = {
+          ["US:Aldric-Stormwind"] = {
+            meta = {
+              schemaVersion = 2,
+              addonVersion = "0.5.0",
+              region = "us",
+              realm = "US-Normal",
+              name = "Aldric-Stormwind",
+              firstName = "Aldric",
+              surname = "Stormwind",
+              slug = "aldric-stormwind",
+              class = "PALADIN",
+              race = "Human",
+              faction = "Alliance",
+              guild = "Hearthfire Keepers",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            visitedZones = {
+              ["1436:Westfall:0"] = 1797600000,
+            },
+            killedBosses = {
+              ["639"] = 1797600500,
+            },
+            events = {
+              {
+                id = 1,
+                seq = 1,
+                type = "ZONE_FIRST",
+                ts = 1797600000,
+                lvl = 15,
+                mapID = 1436,
+                x = 56.5,
+                y = 47.2,
+                zone = "Westfall",
+                note = "Westfall",
+                payload = { firstVisit = true },
+              },
+              {
+                id = 2,
+                seq = 2,
+                type = "BOSS_KILL",
+                ts = 1797600500,
+                level = 19,
+                mapId = 1436,
+                x = 42.6,
+                y = 71.7,
+                instanceId = 36,
+                instanceName = "The Deadmines",
+                targetID = 639,
+                note = "Edwin VanCleef",
+                party = {
+                  { name = "Lyra", class = "PRIEST", guild = "Hearthfire Keepers" },
+                  { name = "Thane", class = "WARRIOR" },
+                },
+                screenshotRequestedAt = 1797600500,
+                screenshotHint = "WoWScrnShot_122426_120000.jpg",
+                payload = { encounterId = 639, firstKill = true },
+              },
+              {
+                id = 3,
+                seq = 3,
+                type = "RARE_DROP",
+                ts = 1797600510,
+                level = 19,
+                itemID = 5191,
+                note = "Cruel Barb",
+                payload = { itemId = 5191, quality = 3, itemName = "Cruel Barb" },
+              },
+            },
+            snapshots = {},
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(v2Lua);
+    expect(parsed.status).toBe("ok");
+    expect(parsed.db.schemaVersion).toBe(2);
+    const char = parsed.db.characters["US:Aldric-Stormwind"];
+    expect(char?.meta.realm).toBe("US-Normal");
+    expect(char?.meta.classFile).toBe("PALADIN");
+    expect(char?.meta.guildName).toBe("Hearthfire Keepers");
+    expect(char?.events[0]?.type).toBe("ZONE_FIRST");
+    expect(char?.events[0]?.level).toBe(15);
+    expect(char?.events[0]?.mapId).toBe(1436);
+    expect(char?.events[1]?.type).toBe("BOSS_KILL");
+    expect(char?.events[1]?.targetId).toBe(639);
+    expect(char?.events[1]?.party).toHaveLength(2);
+    expect(char?.events[1]?.screenshotHint).toBe("WoWScrnShot_122426_120000.jpg");
+    expect(char?.events[2]?.type).toBe("RARE_DROP");
+    expect(char?.events[2]?.itemId).toBe(5191);
+  });
 });

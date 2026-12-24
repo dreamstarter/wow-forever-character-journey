@@ -16,7 +16,7 @@ export interface ScreenshotCandidateFile {
 }
 
 export interface CorrelatableEvent {
-  id?: string;
+  id?: string | number;
   eventHash?: string;
   type: string;
   ts: number;
