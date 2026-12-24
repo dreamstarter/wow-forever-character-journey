@@ -63,8 +63,10 @@ jobs:
 
       - name: Validate Lua syntax and TOC integrity
         run: |
-          luac5.1 -p addon/HearthAndTrail/*.lua
-          grep -E '\.lua\s*$' addon/HearthAndTrail/HearthAndTrail.toc | tr -d '\r' | while read -r file; do
+          while IFS= read -r lua_file; do
+            luac5.1 -p "$lua_file"
+          done < <(find addon/HearthAndTrail -type f -name '*.lua' | sort)
+          grep -E '\.lua\s*$' addon/HearthAndTrail/HearthAndTrail.toc | tr -d '\r' | tr '\\' '/' | while read -r file; do
             test -f "addon/HearthAndTrail/$file" || { echo "Missing TOC Lua file: $file"; exit 1; }
           done
           if find addon/HearthAndTrail -type f \( -iname '*.exe' -o -iname '*.bat' -o -iname '*.ps1' \) | grep -q .; then
