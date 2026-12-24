@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireSyncAuth, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 
 const CommitScreenshotSchema = z.object({
   characterId: z.string().uuid(),
@@ -69,6 +70,27 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: "Event does not belong to target character." },
           { status: 400 },
+        );
+      }
+    }
+
+    // Allow overwriting an existing screenshot path without counting against the Free tier cap.
+    const [existingShot] = await db
+      .select({ id: schema.screenshots.id })
+      .from(schema.screenshots)
+      .where(eq(schema.screenshots.storagePath, storagePath))
+      .limit(1);
+
+    if (!existingShot) {
+      const entitlements = await getUserEntitlements(user.userId);
+      if (!entitlements.canUploadScreenshot) {
+        return NextResponse.json(
+          {
+            error:
+              "Free tier limit reached (20 cloud screenshots). Upgrade to Solo Pro for unlimited HD screenshot storage.",
+            upgradeUrl: "/pricing",
+          },
+          { status: 402 },
         );
       }
     }

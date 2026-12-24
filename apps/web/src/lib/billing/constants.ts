@@ -5,6 +5,9 @@ export const FREE_TIER_MAX_CHARACTERS = 1;
 export const FREE_TIER_MAX_SCREENSHOTS = 20;
 export const SOLO_PRO_PRICE_CENTS = 500;
 export const KEEPSAKE_POSTER_PRICE_CENTS = 1200;
+export const GUILD_MUSEUM_PRICE_CENTS = 1200;
+export const FREE_GUILD_MAX_ALBUMS = 3;
+export const FREE_GUILD_MAX_PHOTOS_PER_ALBUM = 10;
 
 export interface ProfileThemeOption {
   id: ProfileTheme;

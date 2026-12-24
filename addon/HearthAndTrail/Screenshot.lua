@@ -5,9 +5,11 @@ HT.screenshotFrame = shotFrame
 
 local inFlight = false
 local uiHiddenByAddon = false
+local savedUiAlpha = 1
 local pendingUIRestore = false
 local waitingForRegen = false
 local activeWatchdog = nil
+local screenshotDelayTimer = nil
 local combatFallbackTimer = nil
 
 local function CancelShotTimer(timer)
@@ -18,12 +20,17 @@ local function CancelShotTimer(timer)
 end
 
 local function IsInCombatSafe()
-  if type(InCombatLockdown) ~= "function" then
-    return false
+  if type(InCombatLockdown) == "function" then
+    local ok, flag = HT.SafeCall(InCombatLockdown)
+    if ok and not HT.IsSecretValue(flag) and flag == true then
+      return true
+    end
   end
-  local ok, flag = HT.SafeCall(InCombatLockdown)
-  if ok and not HT.IsSecretValue(flag) and flag == true then
-    return true
+  if type(UnitAffectingCombat) == "function" then
+    local ok, flag = HT.SafeCall(UnitAffectingCombat, "player")
+    if ok and not HT.IsSecretValue(flag) and flag == true then
+      return true
+    end
   end
   return false
 end
@@ -52,6 +59,7 @@ end
 
 local function RestoreUI()
   activeWatchdog = CancelShotTimer(activeWatchdog)
+  screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
 
   if not uiHiddenByAddon then
     inFlight = false
@@ -59,14 +67,13 @@ local function RestoreUI()
     return
   end
 
-  if IsInCombatSafe() then
-    -- Never touch protected UIParent during combat lockdown; restore on PLAYER_REGEN_ENABLED.
-    pendingUIRestore = true
-    return
-  end
-
-  if type(UIParent) == "table" and type(UIParent.Show) == "function" then
-    HT.SafeCall(UIParent.Show, UIParent)
+  if type(UIParent) == "table" and type(UIParent.SetAlpha) == "function" then
+    local targetAlpha = (type(savedUiAlpha) == "number" and savedUiAlpha > 0 and savedUiAlpha <= 1) and savedUiAlpha or 1
+    local ok = HT.SafeCall(UIParent.SetAlpha, UIParent, targetAlpha)
+    if not ok then
+      pendingUIRestore = true
+      return
+    end
   end
 
   uiHiddenByAddon = false
@@ -81,17 +88,23 @@ local function TakeImmediateScreenshot()
 end
 
 local function ExecuteCleanHideCapture()
-  if type(UIParent) ~= "table" or type(UIParent.Hide) ~= "function" or type(UIParent.Show) ~= "function" then
+  if type(UIParent) ~= "table" or type(UIParent.SetAlpha) ~= "function" then
     TakeImmediateScreenshot()
     inFlight = false
     return false
   end
 
-  local shownOk, isShown = HT.SafeCall(UIParent.IsShown, UIParent)
-  if not shownOk or HT.IsSecretValue(isShown) or not isShown then
-    TakeImmediateScreenshot()
-    inFlight = false
-    return false
+  local currentAlpha = 1
+  if type(UIParent.GetAlpha) == "function" then
+    local alphaOk, rawAlpha = HT.SafeCall(UIParent.GetAlpha, UIParent)
+    local safeAlpha = alphaOk and HT.SafeNumber(rawAlpha, nil) or nil
+    if safeAlpha and safeAlpha > 0 and safeAlpha <= 1 then
+      currentAlpha = safeAlpha
+    elseif safeAlpha and safeAlpha <= 0 then
+      TakeImmediateScreenshot()
+      inFlight = false
+      return false
+    end
   end
 
   if IsInCombatSafe() then
@@ -100,15 +113,34 @@ local function ExecuteCleanHideCapture()
     return false
   end
 
+  savedUiAlpha = currentAlpha
+  local hideOk = HT.SafeCall(UIParent.SetAlpha, UIParent, 0)
+  if not hideOk then
+    TakeImmediateScreenshot()
+    inFlight = false
+    return false
+  end
+
   uiHiddenByAddon = true
   pendingUIRestore = false
-  HT.SafeCall(UIParent.Hide, UIParent)
 
   if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
-    -- Wait 1 render flush so the HUD is hidden before capturing the framebuffer.
-    C_Timer.After(0.05, function()
-      TakeImmediateScreenshot()
-    end)
+    -- Wait 1 render flush so the HUD is transparent before capturing the framebuffer.
+    if type(C_Timer.NewTimer) == "function" then
+      screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
+      screenshotDelayTimer = C_Timer.NewTimer(0.05, function()
+        screenshotDelayTimer = nil
+        if uiHiddenByAddon then
+          TakeImmediateScreenshot()
+        end
+      end)
+    else
+      C_Timer.After(0.05, function()
+        if uiHiddenByAddon then
+          TakeImmediateScreenshot()
+        end
+      end)
+    end
 
     -- Watchdog guarantees UI restoration even if SCREENSHOT_SUCCEEDED/FAILED never fires.
     if type(C_Timer.NewTimer) == "function" then
@@ -187,6 +219,7 @@ end
 
 shotFrame:RegisterEvent("SCREENSHOT_SUCCEEDED")
 shotFrame:RegisterEvent("SCREENSHOT_FAILED")
+shotFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 shotFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 shotFrame:RegisterEvent("PLAYER_LOGOUT")
 
@@ -195,8 +228,12 @@ shotFrame:SetScript("OnEvent", function(_, eventName)
     if uiHiddenByAddon then
       RestoreUI()
     end
+  elseif eventName == "PLAYER_REGEN_DISABLED" then
+    if uiHiddenByAddon then
+      RestoreUI()
+    end
   elseif eventName == "PLAYER_REGEN_ENABLED" then
-    if pendingUIRestore then
+    if pendingUIRestore or uiHiddenByAddon then
       RestoreUI()
     elseif waitingForRegen then
       waitingForRegen = false
@@ -206,8 +243,9 @@ shotFrame:SetScript("OnEvent", function(_, eventName)
   elseif eventName == "PLAYER_LOGOUT" then
     combatFallbackTimer = CancelShotTimer(combatFallbackTimer)
     activeWatchdog = CancelShotTimer(activeWatchdog)
+    screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
     waitingForRegen = false
-    if uiHiddenByAddon and not IsInCombatSafe() then
+    if uiHiddenByAddon then
       RestoreUI()
     end
   end

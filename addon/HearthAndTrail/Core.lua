@@ -7,7 +7,11 @@ HT.coreFrame = coreFrame
 --- so WoW: Forever cold-start SavedVariables hiccups never wipe stored history.
 function HT.EnsureDatabase()
   HearthAndTrailDB = type(HearthAndTrailDB) == "table" and HearthAndTrailDB or {}
-  HearthAndTrailDB.schemaVersion = HearthAndTrailDB.schemaVersion or HT.SCHEMA_VERSION
+  local hasExistingChars = type(HearthAndTrailDB.characters) == "table" and next(HearthAndTrailDB.characters) ~= nil
+  if HearthAndTrailDB.schemaVersion == nil then
+    -- Preserve v1 marker when upgrading legacy SavedVariables so HT.MigrateDatabase() runs.
+    HearthAndTrailDB.schemaVersion = hasExistingChars and 1 or HT.SCHEMA_VERSION
+  end
   HearthAndTrailDB.settings = type(HearthAndTrailDB.settings) == "table" and HearthAndTrailDB.settings or {}
   HearthAndTrailDB.characters = type(HearthAndTrailDB.characters) == "table" and HearthAndTrailDB.characters or {}
 

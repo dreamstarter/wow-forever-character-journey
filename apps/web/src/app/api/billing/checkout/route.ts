@@ -4,9 +4,10 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
 import {
+  GUILD_MUSEUM_PRICE_CENTS,
   KEEPSAKE_POSTER_PRICE_CENTS,
   SOLO_PRO_PRICE_CENTS,
-} from "@/lib/billing/entitlements";
+} from "@/lib/billing/constants";
 import { getStripeClient, resolveAppOrigin } from "@/lib/billing/stripe";
 import { getStripeEnv, isStripeConfigured } from "@/lib/env";
 
@@ -20,6 +21,10 @@ const CheckoutRequestSchema = z.discriminatedUnion("product", [
     posterTheme: z
       .enum(["standard", "parchment", "dark_fantasy", "class_themed"])
       .default("parchment"),
+  }),
+  z.object({
+    product: z.literal("guild_museum"),
+    guildMuseumId: z.string().uuid(),
   }),
 ]);
 
@@ -104,6 +109,87 @@ export async function POST(request: Request) {
         subscription_data: {
           metadata: {
             userId: user.userId,
+            product: "solo_pro",
+          },
+        },
+      });
+
+      return NextResponse.json({ url: session.url, sessionId: session.id });
+    }
+
+    if (parsed.data.product === "guild_museum") {
+      const [museum] = await db
+        .select({
+          id: schema.guildMuseums.id,
+          region: schema.guildMuseums.region,
+          faction: schema.guildMuseums.faction,
+          guildSlug: schema.guildMuseums.guildSlug,
+          guildName: schema.guildMuseums.guildName,
+          ownerUserId: schema.guildMuseums.ownerUserId,
+        })
+        .from(schema.guildMuseums)
+        .where(eq(schema.guildMuseums.id, parsed.data.guildMuseumId))
+        .limit(1);
+
+      if (!museum) {
+        return NextResponse.json({ error: "Guild museum not found." }, { status: 404 });
+      }
+
+      let authorized = museum.ownerUserId === user.userId;
+      if (!authorized) {
+        const [member] = await db
+          .select({ role: schema.guildMuseumMembers.role })
+          .from(schema.guildMuseumMembers)
+          .where(
+            and(
+              eq(schema.guildMuseumMembers.guildMuseumId, museum.id),
+              eq(schema.guildMuseumMembers.userId, user.userId),
+            ),
+          )
+          .limit(1);
+        authorized = member?.role === "gm" || member?.role === "officer";
+      }
+
+      if (!authorized) {
+        return NextResponse.json(
+          { error: "Only the GM or an officer can upgrade this Guild Museum." },
+          { status: 403 },
+        );
+      }
+
+      const guildPath = `/g/${museum.region}/${museum.faction}/${museum.guildSlug}`;
+      const lineItem = stripeEnv.guildMuseumPriceId
+        ? { price: stripeEnv.guildMuseumPriceId, quantity: 1 }
+        : {
+            price_data: {
+              currency: "usd",
+              recurring: { interval: "month" as const },
+              unit_amount: GUILD_MUSEUM_PRICE_CENTS,
+              product_data: {
+                name: `Guild Museum — <${museum.guildName}>`,
+                description:
+                  "Unlimited raid-night photo albums, custom branding, private guild mode, and Discord raid-night recaps.",
+              },
+            },
+            quantity: 1,
+          };
+
+      const session = await stripe.checkout.sessions.create({
+        mode: "subscription",
+        customer: customerId,
+        line_items: [lineItem],
+        success_url: `${appOrigin}${guildPath}?checkout=success&product=guild_museum`,
+        cancel_url: `${appOrigin}${guildPath}?checkout=cancelled`,
+        metadata: {
+          userId: user.userId,
+          product: "guild_museum",
+          guildMuseumId: museum.id,
+        },
+        subscription_data: {
+          metadata: {
+            userId: user.userId,
+            product: "guild_museum",
+            guildMuseumId: museum.id,
           },
         },
       });

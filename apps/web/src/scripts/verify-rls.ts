@@ -648,6 +648,65 @@ async function main() {
       });
       passedChecks.push("keepsake_orders owner isolation + stripe_webhook_events lockdown verified");
 
+      // Verify guild_museums, guild_museum_members, and guild_recap_logs RLS isolation
+      const seededMuseum = await tx<{ id: string }[]>`
+        INSERT INTO public.guild_museums (
+          region, faction, guild_slug, guild_name, owner_user_id, plan_tier, discord_webhook_url_encrypted
+        ) VALUES (
+          'us', 'alliance', ${"rls-guild-" + randomUUID().slice(0, 8)}, 'RLS Guild', ${userA}::uuid, 'free', 'v1:enc'
+        )
+        RETURNING id
+      `;
+      const museumId = seededMuseum[0]!.id;
+      await tx`
+        INSERT INTO public.guild_museum_members (guild_museum_id, user_id, role)
+        VALUES (${museumId}::uuid, ${userA}::uuid, 'gm')
+      `;
+      await tx`
+        INSERT INTO public.guild_recap_logs (guild_museum_id, album_key, sent_by_user_id, status)
+        VALUES (${museumId}::uuid, 'album-rls-1', ${userA}::uuid, 'sent')
+      `;
+
+      await runAsRole(tx, "authenticated", userA, async () => {
+        const ownMuseums = await tx`SELECT id FROM public.guild_museums WHERE id = ${museumId}::uuid`;
+        assertCondition(ownMuseums.length === 1, "GM userA must read own guild_museums");
+        const ownMembers = await tx`SELECT id FROM public.guild_museum_members WHERE guild_museum_id = ${museumId}::uuid`;
+        assertCondition(ownMembers.length === 1, "userA must read own guild_museum_members row");
+        const ownLogs = await tx`SELECT id FROM public.guild_recap_logs WHERE guild_museum_id = ${museumId}::uuid`;
+        assertCondition(ownLogs.length === 1, "GM userA must read own guild_recap_logs");
+        await expectPostgresRejected(
+          tx,
+          () => tx`DELETE FROM public.guild_museums WHERE id = ${museumId}::uuid`,
+          "authenticated must not DELETE directly from guild_museums",
+        );
+      });
+
+      await runAsRole(tx, "authenticated", userB, async () => {
+        const otherMuseums = await tx`SELECT id FROM public.guild_museums WHERE id = ${museumId}::uuid`;
+        assertCondition(otherMuseums.length === 0, "userB must not read userA guild_museums");
+        const otherLogs = await tx`SELECT id FROM public.guild_recap_logs WHERE guild_museum_id = ${museumId}::uuid`;
+        assertCondition(otherLogs.length === 0, "userB must not read userA guild_recap_logs");
+      });
+
+      await runAsRole(tx, "anon", null, async () => {
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT id FROM public.guild_museums LIMIT 1`,
+          "anon must not read guild_museums directly",
+        );
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT id FROM public.guild_museum_members LIMIT 1`,
+          "anon must not read guild_museum_members directly",
+        );
+        await expectPostgresRejected(
+          tx,
+          () => tx`SELECT id FROM public.guild_recap_logs LIMIT 1`,
+          "anon must not read guild_recap_logs directly",
+        );
+      });
+      passedChecks.push("guild_museums, guild_museum_members & guild_recap_logs RLS verified");
+
       throw new RollbackSentinel();
     });
   } catch (err) {

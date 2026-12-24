@@ -2,16 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockRequireSyncAuth,
+  mockGetUserEntitlements,
   mockSelectLimit,
   mockInsertReturning,
   mockUpdateSet,
   mockUpdateWhere,
 } = vi.hoisted(() => ({
   mockRequireSyncAuth: vi.fn(),
+  mockGetUserEntitlements: vi.fn(),
   mockSelectLimit: vi.fn(),
   mockInsertReturning: vi.fn(),
   mockUpdateSet: vi.fn(),
   mockUpdateWhere: vi.fn(),
+}));
+
+vi.mock("@/lib/billing/entitlements", () => ({
+  getUserEntitlements: mockGetUserEntitlements,
 }));
 
 vi.mock("@/lib/auth/resolve-request-user", async (importOriginal) => {
@@ -67,6 +73,9 @@ describe("POST /api/sync/screenshots/commit", () => {
     mockRequireSyncAuth.mockResolvedValue({
       userId: USER_ID,
       authMethod: "session",
+    });
+    mockGetUserEntitlements.mockResolvedValue({
+      canUploadScreenshot: true,
     });
     mockUpdateWhere.mockResolvedValue(undefined);
   });
@@ -133,7 +142,9 @@ describe("POST /api/sync/screenshots/commit", () => {
   });
 
   it("returns 200 on valid commit and increments syncRuns when syncRunId is provided", async () => {
-    mockSelectLimit.mockResolvedValueOnce([{ id: CHAR_ID }]);
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: CHAR_ID }])
+      .mockResolvedValueOnce([]);
     mockInsertReturning.mockResolvedValueOnce([
       {
         id: "shot-uuid-1",
@@ -159,6 +170,7 @@ describe("POST /api/sync/screenshots/commit", () => {
     );
 
     expect(res.status).toBe(200);
+    expect(mockGetUserEntitlements).toHaveBeenCalledWith(USER_ID);
     expect(mockInsertReturning).toHaveBeenCalledTimes(1);
     expect(mockUpdateSet).toHaveBeenCalledTimes(1);
     expect(mockUpdateWhere).toHaveBeenCalledTimes(1);
@@ -167,5 +179,59 @@ describe("POST /api/sync/screenshots/commit", () => {
       screenshot: { id: string; storagePath: string };
     };
     expect(body.screenshot.id).toBe("shot-uuid-1");
+  });
+
+  it("returns 402 when Free tier screenshot cap is exceeded for a new storagePath", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: CHAR_ID }])
+      .mockResolvedValueOnce([]);
+    mockGetUserEntitlements.mockResolvedValueOnce({
+      canUploadScreenshot: false,
+    });
+
+    const res = await POST(
+      new Request("https://app.test/api/sync/screenshots/commit", {
+        method: "POST",
+        body: JSON.stringify({
+          characterId: CHAR_ID,
+          storagePath: `${USER_ID}/${CHAR_ID}/newshot.webp`,
+          originalFilename: "WoWScrnShot_121426_194120.jpg",
+          capturedAt: "2026-12-14T19:41:20.000Z",
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(402);
+    expect(mockInsertReturning).not.toHaveBeenCalled();
+  });
+
+  it("allows updating an existing storagePath even when Free tier cap is reached", async () => {
+    mockSelectLimit
+      .mockResolvedValueOnce([{ id: CHAR_ID }])
+      .mockResolvedValueOnce([{ id: "existing-shot-id" }]);
+    mockInsertReturning.mockResolvedValueOnce([
+      {
+        id: "existing-shot-id",
+        characterId: CHAR_ID,
+        storagePath: `${USER_ID}/${CHAR_ID}/abc.webp`,
+        originalFilename: "WoWScrnShot_121426_194120.jpg",
+      },
+    ]);
+
+    const res = await POST(
+      new Request("https://app.test/api/sync/screenshots/commit", {
+        method: "POST",
+        body: JSON.stringify({
+          characterId: CHAR_ID,
+          storagePath: `${USER_ID}/${CHAR_ID}/abc.webp`,
+          originalFilename: "WoWScrnShot_121426_194120.jpg",
+          capturedAt: "2026-12-14T19:41:20.000Z",
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockGetUserEntitlements).not.toHaveBeenCalled();
+    expect(mockInsertReturning).toHaveBeenCalledTimes(1);
   });
 });

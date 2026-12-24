@@ -22,14 +22,31 @@ function HT.MigrateDatabase()
     return
   end
 
-  local currentVersion = HT.SafeNumber(HearthAndTrailDB.schemaVersion, 1)
-  if currentVersion >= HT.SCHEMA_VERSION then
-    return
-  end
-
   local characters = HearthAndTrailDB.characters
   if type(characters) ~= "table" then
     HearthAndTrailDB.schemaVersion = HT.SCHEMA_VERSION
+    return
+  end
+
+  local currentVersion = HT.SafeNumber(HearthAndTrailDB.schemaVersion, 1)
+  local needsMigration = currentVersion < HT.SCHEMA_VERSION
+  if not needsMigration then
+    for _, entry in pairs(characters) do
+      if type(entry) == "table" then
+        if
+          type(entry.meta) ~= "table"
+          or HT.SafeNumber(entry.meta.schemaVersion, 1) < HT.SCHEMA_VERSION
+          or type(entry.visitedZones) ~= "table"
+          or type(entry.killedBosses) ~= "table"
+        then
+          needsMigration = true
+          break
+        end
+      end
+    end
+  end
+
+  if not needsMigration then
     return
   end
 

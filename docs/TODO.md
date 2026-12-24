@@ -43,6 +43,7 @@ Required to activate live/test payments on `/pricing` and `/c/[region]/[slug]/po
   - `STRIPE_WEBHOOK_SECRET` (`whsec_...`)
   - `STRIPE_SOLO_PRO_PRICE_ID`
   - `STRIPE_KEEPSAKE_POSTER_PRICE_ID`
+  - `STRIPE_GUILD_MUSEUM_PRICE_ID` (`$12 / month` recurring Guild Museum Plan)
   - `NEXT_PUBLIC_APP_URL` (`https://hearth-and-trail.vercel.app` in production, `http://localhost:3000` locally)
 - [ ] **Configure Stripe Webhook Endpoint** pointing to `https://hearth-and-trail.vercel.app/api/billing/webhook` subscribed to:
   - `checkout.session.completed`

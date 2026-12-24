@@ -49,6 +49,21 @@ export interface UserEntitlements {
   paidKeepsakeCharacterIds: string[];
 }
 
+export function isGuildMuseumSubscriptionActive(row: {
+  planTier: string | null | undefined;
+  subscriptionStatus: string | null | undefined;
+  subscriptionCurrentPeriodEnd: Date | null | undefined;
+}): boolean {
+  if (row.planTier !== "guild_museum") return false;
+  const activeStatuses = new Set(["active", "trialing"]);
+  const status = row.subscriptionStatus ?? null;
+  const statusOk = status === null || activeStatuses.has(status);
+  const notExpired =
+    !row.subscriptionCurrentPeriodEnd ||
+    row.subscriptionCurrentPeriodEnd.getTime() > Date.now() - 24 * 3600 * 1000;
+  return statusOk && notExpired;
+}
+
 /**
  * Pure helper evaluating Free vs Solo Pro tier entitlements from DB state.
  */

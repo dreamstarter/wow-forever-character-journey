@@ -562,3 +562,86 @@ export const stripeWebhookEvents = pgTable("stripe_webhook_events", {
   eventType: text("event_type").notNull(),
   processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const guildMuseums = pgTable(
+  "guild_museums",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    region: text("region").notNull(),
+    faction: text("faction").notNull(),
+    guildSlug: text("guild_slug").notNull(),
+    guildName: text("guild_name").notNull(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    planTier: text("plan_tier").default("free").notNull(),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    subscriptionStatus: text("subscription_status"),
+    subscriptionCurrentPeriodEnd: timestamp("subscription_current_period_end", {
+      withTimezone: true,
+    }),
+    isPrivate: boolean("is_private").default(false).notNull(),
+    bannerUrl: text("banner_url"),
+    motto: text("motto"),
+    accentColor: text("accent_color"),
+    discordWebhookUrlEncrypted: text("discord_webhook_url_encrypted"),
+    discordChannelLabel: text("discord_channel_label"),
+    discordAutoRecap: boolean("discord_auto_recap").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("guild_museums_identity_uidx").on(
+      table.region,
+      table.faction,
+      table.guildSlug,
+    ),
+  ],
+);
+
+export const guildMuseumMembers = pgTable(
+  "guild_museum_members",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    guildMuseumId: uuid("guild_museum_id")
+      .notNull()
+      .references(() => guildMuseums.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    role: text("role").default("member").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("guild_museum_members_unique_uidx").on(
+      table.guildMuseumId,
+      table.userId,
+    ),
+  ],
+);
+
+export const guildRecapLogs = pgTable(
+  "guild_recap_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    guildMuseumId: uuid("guild_museum_id")
+      .notNull()
+      .references(() => guildMuseums.id, { onDelete: "cascade" }),
+    albumKey: text("album_key").notNull(),
+    sentByUserId: uuid("sent_by_user_id").references(() => profiles.id, {
+      onDelete: "set null",
+    }),
+    bossesCount: integer("bosses_count").default(0).notNull(),
+    dropsCount: integer("drops_count").default(0).notNull(),
+    deathsCount: integer("deaths_count").default(0).notNull(),
+    status: text("status").default("sent").notNull(),
+    errorMessage: text("error_message"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("guild_recap_logs_sent_album_uidx")
+      .on(table.guildMuseumId, table.albumKey)
+      .where(sql`${table.status} = 'sent'`),
+  ],
+);

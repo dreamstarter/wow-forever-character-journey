@@ -14,9 +14,30 @@ export function getStripeClient(): Stripe {
 }
 
 export function resolveAppOrigin(request: Request): string {
+  const configured = getStripeEnv().appUrl;
   const originHeader = request.headers.get("origin");
-  if (originHeader && /^https?:\/\//i.test(originHeader)) {
-    return originHeader.replace(/\/+$/, "");
+  if (!originHeader) {
+    return configured;
   }
-  return getStripeEnv().appUrl;
+
+  try {
+    const parsed = new URL(originHeader);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return configured;
+    }
+    const configuredUrl = new URL(configured);
+    if (parsed.protocol === configuredUrl.protocol && parsed.host === configuredUrl.host) {
+      return parsed.origin;
+    }
+    if (
+      process.env.NODE_ENV !== "production" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to configured appUrl on malformed Origin header
+  }
+
+  return configured;
 }

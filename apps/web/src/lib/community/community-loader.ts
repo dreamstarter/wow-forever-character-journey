@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Region } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
 import { enrichRosterRows } from "@/lib/chronicle/load-chronicle";
@@ -330,11 +330,20 @@ export async function listActivePublicGuilds(limit = 12): Promise<ActiveGuildLis
       fallenCount: sql<number>`count(*) filter (where ${schema.characters.isHardcore} = true and ${schema.characters.hcStatus} = 'fallen')::int`,
     })
     .from(schema.characters)
+    .leftJoin(
+      schema.guildMuseums,
+      and(
+        eq(schema.guildMuseums.region, schema.characters.region),
+        eq(schema.guildMuseums.faction, sql`lower(${schema.characters.faction})`),
+        eq(schema.guildMuseums.guildSlug, schema.characters.guildSlug),
+      ),
+    )
     .where(
       and(
         eq(schema.characters.isPublic, true),
         eq(schema.characters.guildOptIn, true),
         isNotNull(schema.characters.guildSlug),
+        or(isNull(schema.guildMuseums.isPrivate), eq(schema.guildMuseums.isPrivate, false)),
       ),
     )
     .groupBy(

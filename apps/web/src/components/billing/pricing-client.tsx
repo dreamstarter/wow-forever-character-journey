@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Crown, ExternalLink, Loader2, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Crown, ExternalLink, Loader2, ShieldCheck, Sparkles, Users } from "lucide-react";
 import {
+  FREE_GUILD_MAX_ALBUMS,
   FREE_TIER_MAX_SCREENSHOTS,
+  GUILD_MUSEUM_PRICE_CENTS,
   KEEPSAKE_POSTER_PRICE_CENTS,
   SOLO_PRO_PRICE_CENTS,
   type PlanTier,
@@ -129,7 +131,7 @@ export function PricingClient({
         </div>
       )}
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-3">
+      <div className="mt-10 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         {/* Free Tier */}
         <section className="flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
           <div className="text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
@@ -290,6 +292,41 @@ export function PricingClient({
               {isAuthenticated ? "Sync a Character to Preview" : "Sign In to Create Poster"}
             </Link>
           )}
+        </section>
+
+        {/* Guild Museum Plan */}
+        <section className="flex flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+          <div className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold tracking-wider text-sky-300 uppercase">
+            <Users className="h-3.5 w-3.5" />
+            For Guilds
+          </div>
+          <h2 className="mt-1 text-xl font-bold text-[var(--text-primary)]">Guild Museum</h2>
+          <div className="mt-4 flex items-baseline gap-1">
+            <span className="text-4xl font-extrabold text-[var(--text-primary)]">
+              ${(GUILD_MUSEUM_PRICE_CENTS / 100).toFixed(0)}
+            </span>
+            <span className="text-xs text-[var(--text-secondary)]">/ month</span>
+          </div>
+          <ul className="mt-6 flex-1 space-y-2.5 text-xs text-[var(--text-secondary)]">
+            {[
+              "Shared timeline & unlimited raid-night albums",
+              "Roster-wide HD screenshot pooling",
+              "Custom banner, motto, accent & Private Mode",
+              "Discord raid-night recap webhook",
+              `Free guilds include latest ${FREE_GUILD_MAX_ALBUMS} raid nights`,
+            ].map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+          <Link
+            href="/settings"
+            className="mt-6 rounded-xl border border-sky-500/45 bg-sky-950/25 px-4 py-2.5 text-center text-xs font-semibold text-sky-200 transition hover:bg-sky-950/45"
+          >
+            Claim &amp; Upgrade Guild Hall
+          </Link>
         </section>
       </div>
 

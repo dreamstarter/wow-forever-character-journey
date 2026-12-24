@@ -112,6 +112,7 @@ export interface StripeEnvConfig {
   webhookSecret: string | null;
   soloProPriceId: string | null;
   keepsakePosterPriceId: string | null;
+  guildMuseumPriceId: string | null;
   appUrl: string;
 }
 
@@ -130,6 +131,9 @@ export function getStripeEnv(): StripeEnvConfig {
   const keepsakePosterPriceId = isConfiguredValue(process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID)
     ? process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID!.trim()
     : null;
+  const guildMuseumPriceId = isConfiguredValue(process.env.STRIPE_GUILD_MUSEUM_PRICE_ID)
+    ? process.env.STRIPE_GUILD_MUSEUM_PRICE_ID!.trim()
+    : null;
   const appUrl = isConfiguredValue(process.env.NEXT_PUBLIC_APP_URL)
     ? process.env.NEXT_PUBLIC_APP_URL!.trim().replace(/\/+$/, "")
     : "http://localhost:3000";
@@ -139,6 +143,7 @@ export function getStripeEnv(): StripeEnvConfig {
     webhookSecret,
     soloProPriceId,
     keepsakePosterPriceId,
+    guildMuseumPriceId,
     appUrl,
   };
 }
@@ -227,6 +232,11 @@ export function getEnvReadinessReport(): EnvReadinessItem[] {
       key: "STRIPE_KEEPSAKE_POSTER_PRICE_ID",
       configured: isConfiguredValue(process.env.STRIPE_KEEPSAKE_POSTER_PRICE_ID),
       note: "Stripe one-time Price ID for Journey Poster Keepsake ($12)",
+    },
+    {
+      key: "STRIPE_GUILD_MUSEUM_PRICE_ID",
+      configured: isConfiguredValue(process.env.STRIPE_GUILD_MUSEUM_PRICE_ID),
+      note: "Stripe recurring Price ID for Guild Museum Plan ($12/mo)",
     },
   ];
 }

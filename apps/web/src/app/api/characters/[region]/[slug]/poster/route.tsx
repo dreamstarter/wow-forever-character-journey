@@ -64,9 +64,10 @@ export async function GET(
   });
 
   if (wantDownload && unlocked) {
+    const safeSlug = workspace.character.slug.replace(/[^a-z0-9-]/gi, "") || "character";
     response.headers.set(
       "Content-Disposition",
-      `attachment; filename="${workspace.character.slug}-journey-poster.png"`,
+      `attachment; filename="${safeSlug}-journey-poster.png"`,
     );
   }
 
