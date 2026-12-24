@@ -2,6 +2,23 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.9.5] - 2026-12-24 (Forever Chronicle — Phases 1–3 & Pre-Launch QA)
+
+### HearthAndTrail Addon (`v0.9.5` — Interface `16001`, Schema v2)
+- **Schema v2 & Non-Destructive Migration ([Migration.lua](addon/HearthAndTrail/Migration.lua), [Core.lua](addon/HearthAndTrail/Core.lua)):** Safely upgrades legacy `HearthAndTrailDB` v1 entries to Schema v2 without altering cloud `event_hash` fields, backfilling `visitedZones`, `killedBosses`, `realm`, `name`, `class`, `race`, and `guild`.
+- **Vendored `LibStub` & `LibDeflate` + `/ht export` UI ([Export.lua](addon/HearthAndTrail/Export.lua), [ExportUI.lua](addon/HearthAndTrail/ExportUI.lua)):** Adds a movable, ESC-closable copy-paste modal producing `HT1:` Zlib + RFC 4648 Base64 Chronicle strings (excluding private Vault data).
+- **Combat-Safe Clean Auto-Screenshot ([Screenshot.lua](addon/HearthAndTrail/Screenshot.lua)):** Uses `UIParent:SetAlpha(0)` / `SetAlpha(savedUiAlpha)` (avoiding `OnHide`/`OnShow` taint on ActionBars/EditMode), checks both `InCombatLockdown()` and `UnitAffectingCombat("player")`, registers `PLAYER_REGEN_DISABLED` immediate restore, and cancels pending timers cleanly on combat entry or logout.
+- **Party Tagging & Non-CLEU Milestones ([Events.lua](addon/HearthAndTrail/Events.lua), [Utils.lua](addon/HearthAndTrail/Utils.lua)):** Adds `BOSS_KILL` (`ENCOUNTER_END`/`BOSS_KILL`), `PVP_KILL` (`PLAYER_PVP_KILLS_CHANGED`), `RARE_DROP`, `ZONE_FIRST`, `QUEST_MILESTONE`, `/ht` command alias, and `party[]` roster tagging without touching `COMBAT_LOG_EVENT_UNFILTERED`.
+
+### Windows Sync Watcher (`v0.5.0`)
+- **Deterministic `screenshotHint` Pairing:** Correlates auto-captured Blizzard screenshots by `screenshotHint` basename alongside existing timestamp matching.
+
+### Web Companion & Database (`v0.9.5` — Migrations `0009`–`0011`)
+- **Phase 1 — `/import` MVP:** Browser-safe `@hearth-and-trail/shared/export-codec` with 512 KB input and 4 MB zip-bomb guards, `/import`, `/api/import`, `/c/i/[import_id]` + OG cards, verified-owner precedence on `/c/[region]/[slug]`, and Level 1–60 timeline scrubber.
+- **Phase 2 — Monetization & Keepsake Studio:** Stripe Checkout/Portal/Webhook for **Solo Pro** (`$5/mo`) & **Journey Poster Keepsake** (`$12` one-time), Free tier 20-screenshot cap (`402`) enforced on both sign & commit routes, custom Chronicle themes, `1200×1800` Journey Poster Studio (`/c/[region]/[slug]/poster`), and `/pricing`.
+- **Phase 3 — Guild Museums & Discord Recaps:** Guild Event Merging deduplication engine (`±120s` anchored window, anti-chaining drift, deterministic tie-breakers, hyphenated roster matching, 4-hour raid-night album grouping), upgraded Guild Hall (`/g/[region]/[faction]/[guild_slug]` + collision-free 2-segment `/g/[region]/[guild]` resolver), Guild Museum Plan (`$12/mo`), and AES-256-GCM encrypted SSRF-guarded Discord raid-night recap webhooks with bounded `429` retry & `401`/`404` invalid-webhook handling.
+- **Pre-Launch Security Hardening:** Strict `Origin` validation in `resolveAppOrigin`, atomic Stripe webhook idempotency with retry rollback and `payment_status` checks, multi-subscription isolation for Guild Museum vs. Solo Pro, shared `isGuildMuseumSubscriptionActive()` server gating, private Guild Hall exclusion from public directories, and sanitized poster download filenames.
+
 ## [0.9.0] - 2026-12-15 (Guild & Community Loop)
 
 ### HearthAndTrail Addon (`v0.4.1` — Interface `16001`)
