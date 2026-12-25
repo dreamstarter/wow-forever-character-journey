@@ -67,7 +67,7 @@ const SYNC_ITEMS: DropdownItem[] = [
   {
     href: "/import",
     label: "Import",
-    description: "Paste /ht export string",
+    description: "Paste /hat export string",
     icon: Upload,
     tone: "gold",
   },

@@ -132,7 +132,7 @@ export function SyncedCharacterList({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex w-full flex-wrap items-center gap-2">
                   <Link
                     href={`/c/${char.region.toLowerCase()}/${char.slug}`}
                     className="rounded-md border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
@@ -151,7 +151,7 @@ export function SyncedCharacterList({
                     character={char}
                     onRemoved={onCharacterRemoved}
                     onError={(msg) => onCharacterError(char.id, msg)}
-                    className="rounded-md border border-red-900/50 bg-red-950/25 px-2.5 py-1.5 text-xs text-red-200 transition hover:bg-red-900/45"
+                    className="ml-auto rounded-md border border-red-900/50 bg-red-950/25 px-2.5 py-1.5 text-xs text-red-200 transition hover:bg-red-900/45"
                   />
                 </div>
               </div>

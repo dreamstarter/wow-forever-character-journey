@@ -36,7 +36,7 @@ export function CompareChartsGrid({
 }: CompareChartsGridProps) {
   return (
     <section className="grid gap-6 lg:grid-cols-2">
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 pb-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -75,9 +75,12 @@ export function CompareChartsGrid({
             Selected characters have no level-up or timed snapshot points yet.
           </div>
         ) : (
-          <div className="h-72 w-full">
+          <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={dataset.levelingOverlay}>
+              <LineChart
+                data={dataset.levelingOverlay}
+                margin={{ top: 8, right: 12, left: 0, bottom: 16 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis
                   dataKey="level"
@@ -93,7 +96,7 @@ export function CompareChartsGrid({
                 />
                 <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} unit="h" />
                 <Tooltip contentStyle={DARK_CHART_TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "12px" }} />
                 {dataset.summaries.map((s) => (
                   <Line
                     key={s.character.id}
@@ -124,7 +127,7 @@ export function CompareChartsGrid({
         )}
       </div>
 
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 pb-8">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -142,9 +145,12 @@ export function CompareChartsGrid({
             No gold progression points recorded yet.
           </div>
         ) : (
-          <div className="h-72 w-full">
+          <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={dataset.goldOverlay}>
+              <LineChart
+                data={dataset.goldOverlay}
+                margin={{ top: 8, right: 12, left: 0, bottom: 16 }}
+              >
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis
                   dataKey="level"
@@ -160,7 +166,7 @@ export function CompareChartsGrid({
                 />
                 <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} unit="g" />
                 <Tooltip contentStyle={DARK_CHART_TOOLTIP_STYLE} />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "12px" }} />
                 {dataset.summaries.map((s) => (
                   <Line
                     key={s.character.id}

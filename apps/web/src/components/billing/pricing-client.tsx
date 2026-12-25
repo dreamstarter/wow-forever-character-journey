@@ -146,7 +146,7 @@ export function PricingClient({
             {[
               "1 active cloud character",
               `Up to ${FREE_TIER_MAX_SCREENSHOTS} cloud screenshots`,
-              "Manual /ht export & desktop sync watcher",
+              "Manual /hat export & desktop sync watcher",
               "Standard obsidian & brass theme",
               "Public read-only Chronicle & OG cards",
             ].map((item) => (
@@ -269,7 +269,7 @@ export function PricingClient({
                 {selectedChar && (
                   <Link
                     href={`/c/${selectedChar.region}/${selectedChar.slug}/poster`}
-                    className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-center text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-brass)]"
+                    className="flex-1 whitespace-nowrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-center text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-brass)]"
                   >
                     Preview
                   </Link>
@@ -278,9 +278,11 @@ export function PricingClient({
                   type="button"
                   disabled={busyProduct === "keepsake_poster"}
                   onClick={() => startCheckout("keepsake_poster")}
-                  className="flex-1 rounded-xl border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs font-bold text-[var(--accent-gold)] hover:bg-[var(--border-brass)]/20 disabled:opacity-60"
+                  className="flex-1 whitespace-nowrap rounded-xl border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3 py-2.5 text-xs font-bold text-[var(--accent-gold)] hover:bg-[var(--border-brass)]/20 disabled:opacity-60"
                 >
-                  {busyProduct === "keepsake_poster" ? "Loading..." : "Buy Keepsake"}
+                  {busyProduct === "keepsake_poster"
+                    ? "Loading..."
+                    : `Buy ($${(KEEPSAKE_POSTER_PRICE_CENTS / 100).toFixed(0)})`}
                 </button>
               </div>
             </div>

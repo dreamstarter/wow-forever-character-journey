@@ -118,7 +118,7 @@ export function ImportClient() {
               Import a Forever Chronicle
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-[var(--text-secondary)]">
-              Run <code className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-xs text-[var(--accent-gold)]">/ht export</code> in-game, press{" "}
+              Run <code className="rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-xs text-[var(--accent-gold)]">/hat export</code> in-game, press{" "}
               <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px]">Ctrl+C</kbd>, and paste the{" "}
               <code className="font-mono text-xs text-[var(--text-primary)]">HT1:...</code> string below. No account required to preview or share your Level 1–60 map trail.
             </p>

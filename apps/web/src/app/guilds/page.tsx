@@ -118,7 +118,7 @@ export default async function GuildsDirectoryPage() {
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--border-brass)]/75 bg-[var(--bg-canvas)]/90 px-3 py-1 text-[11px] font-medium tracking-widest text-[var(--accent-gold)] uppercase">
               <Sparkles className="h-3.5 w-3.5" />
-              Phase 3 • Guild Museums &amp; Raid Archives
+              Guild Museums &amp; Raid Archives
             </div>
             <h1 className="font-display text-3xl font-bold tracking-wide text-[var(--text-primary)] sm:text-4xl">
               Guild Museums &amp; Halls

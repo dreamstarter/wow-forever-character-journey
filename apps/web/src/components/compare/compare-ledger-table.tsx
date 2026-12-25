@@ -17,6 +17,16 @@ interface CompareLedgerTableProps {
 }
 
 export function CompareLedgerTable({ summaries }: CompareLedgerTableProps) {
+  const sortedSummaries = [...summaries].sort((a, b) => {
+    if (b.character.currentLevel !== a.character.currentLevel) {
+      return b.character.currentLevel - a.character.currentLevel;
+    }
+    if (b.character.totalPlayedSeconds !== a.character.totalPlayedSeconds) {
+      return b.character.totalPlayedSeconds - a.character.totalPlayedSeconds;
+    }
+    return a.character.firstName.localeCompare(b.character.firstName);
+  });
+
   return (
     <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
       <h3 className="mb-4 flex items-center gap-2 font-display text-base font-semibold text-[var(--text-primary)]">
@@ -41,7 +51,7 @@ export function CompareLedgerTable({ summaries }: CompareLedgerTableProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-subtle)]/70">
-            {summaries.map((s) => {
+            {sortedSummaries.map((s) => {
               const c = s.character;
               const classColor = getClassColor(c.classFile);
               const path = getChronicleSharePath(c);
