@@ -37,6 +37,26 @@ export const CLASS_COLORS: Record<string, string> = {
   DRUID: "#FF7C0A",
 };
 
+export const CLASSIC_CLASS_FILES = [
+  "WARRIOR",
+  "PALADIN",
+  "HUNTER",
+  "ROGUE",
+  "PRIEST",
+  "SHAMAN",
+  "MAGE",
+  "WARLOCK",
+  "DRUID",
+] as const;
+
+export const RULESET_OPTIONS = [
+  { slug: "normal", label: "Normal" },
+  { slug: "pvp", label: "PvP" },
+  { slug: "rp", label: "RP" },
+  { slug: "rp-pvp", label: "RP-PvP" },
+  { slug: "hardcore", label: "Hardcore" },
+] as const;
+
 const FALLBACK_CLASS_COLOR = "#F1EDE4";
 
 export const RULESET_BADGES: Record<string, RulesetBadgeStyle> = {
@@ -224,6 +244,120 @@ export function getItemQualityMeta(
   }
   const key = String(quality).trim().toLowerCase();
   return ITEM_QUALITY_META[key] ?? ITEM_QUALITY_META.common!;
+}
+
+const QUALITY_NAME_TO_RANK: Record<string, number> = {
+  POOR: 0,
+  COMMON: 1,
+  UNCOMMON: 2,
+  RARE: 3,
+  EPIC: 4,
+  LEGENDARY: 5,
+  ARTIFACT: 6,
+  HEIRLOOM: 7,
+};
+
+/**
+ * Parses numeric or string item quality into an integer rank clamped to `[0, maxRank]`.
+ */
+export function parseItemQualityRank(raw: unknown, maxRank = 5): number {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return Math.max(0, Math.min(maxRank, Math.floor(raw)));
+  }
+  if (typeof raw === "string") {
+    const rank = QUALITY_NAME_TO_RANK[raw.trim().toUpperCase()];
+    if (rank !== undefined) {
+      return Math.min(maxRank, rank);
+    }
+  }
+  return 1;
+}
+
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
+
+const MEDIUM_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function parseDateValue(value: string | number | Date | null | undefined): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatShortDate(
+  value: string | number | Date | null | undefined,
+  fallback = "—",
+): string {
+  const date = parseDateValue(value);
+  return date ? SHORT_DATE_FORMATTER.format(date) : fallback;
+}
+
+export function formatMediumDate(
+  value: string | number | Date | null | undefined,
+  fallback = "—",
+): string {
+  const date = parseDateValue(value);
+  return date ? MEDIUM_DATE_FORMATTER.format(date) : fallback;
+}
+
+export function formatDateTime(
+  value: string | number | Date | null | undefined,
+  fallback = "—",
+): string {
+  const date = parseDateValue(value);
+  return date ? DATE_TIME_FORMATTER.format(date) : fallback;
+}
+
+export interface ReputationStandingStyle {
+  text: string;
+  bar: string;
+  badgeClass: string;
+}
+
+const REPUTATION_STANDING_STYLES: Record<number, ReputationStandingStyle> = {
+  1: { text: "#F87171", bar: "#991B1B", badgeClass: "bg-red-950/70 text-red-300 border-red-800/60" },
+  2: { text: "#F87171", bar: "#B91C1C", badgeClass: "bg-red-950/70 text-red-300 border-red-800/60" },
+  3: { text: "#FB923C", bar: "#C2410C", badgeClass: "bg-orange-950/60 text-orange-300 border-orange-800/60" },
+  4: { text: "#FACC15", bar: "#A16207", badgeClass: "bg-amber-950/50 text-amber-200 border-amber-800/50" },
+  5: { text: "#86EFAC", bar: "#15803D", badgeClass: "bg-emerald-950/50 text-emerald-300 border-emerald-800/50" },
+  6: { text: "#34D399", bar: "#059669", badgeClass: "bg-emerald-950/60 text-emerald-300 border-emerald-700/60" },
+  7: { text: "#2DD4BF", bar: "#0D9488", badgeClass: "bg-cyan-950/60 text-cyan-300 border-cyan-700/60" },
+  8: { text: "#FDE047", bar: "#D4AF37", badgeClass: "bg-amber-900/50 text-amber-200 border-amber-600/70" },
+};
+
+const STANDING_NAME_TO_ID: Record<string, number> = {
+  hated: 1,
+  hostile: 2,
+  unfriendly: 3,
+  neutral: 4,
+  friendly: 5,
+  honored: 6,
+  revered: 7,
+  exalted: 8,
+};
+
+export function getReputationStandingStyle(
+  standingOrId: string | number | null | undefined,
+): ReputationStandingStyle {
+  const id =
+    typeof standingOrId === "number"
+      ? Math.min(8, Math.max(1, Math.floor(standingOrId)))
+      : (STANDING_NAME_TO_ID[(standingOrId ?? "neutral").trim().toLowerCase()] ?? 4);
+  return REPUTATION_STANDING_STYLES[id] ?? REPUTATION_STANDING_STYLES[4]!;
 }
 
 /**

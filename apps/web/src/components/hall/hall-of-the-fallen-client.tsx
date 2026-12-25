@@ -2,39 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, Clock, ExternalLink, MapPin, Shield, Skull, Swords, X } from "lucide-react";
+import { Calendar, Clock, ExternalLink, MapPin, Shield, Skull, Swords } from "lucide-react";
+import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import type { HardcoreSurvivalBenchmark } from "@/lib/chronicle/benchmarks";
+import type { FallenEntryDto } from "@/lib/community/hall-of-the-fallen-loader";
 import {
   formatClassName,
+  formatMediumDate,
   formatPlayed,
   formatRaceName,
   getClassColor,
 } from "@/lib/format/wow";
 
-export interface FallenEntryDto {
-  id: string;
-  shareId: string;
-  region: string;
-  firstName: string;
-  surname: string;
-  slug: string;
-  classFile: string;
-  raceFile: string;
-  faction: string;
-  fallenAt: string | null;
-  fallenLevel: number | null;
-  fallenZone: string | null;
-  fallenKiller: string | null;
-  fallenEpitaph: string | null;
-  currentLevel: number;
-  totalPlayedSeconds: number;
-  isPublic: boolean;
-  bnetVerifiedOwner: boolean;
-  avatarUrl: string | null;
-  chroniclePath: string;
-  deathScreenshotUrl: string | null;
-  deathCaption: string | null;
-}
+export type { FallenEntryDto };
 
 interface HallOfTheFallenClientProps {
   isAuthenticated: boolean;
@@ -247,11 +227,7 @@ export function HallOfTheFallenClient({
             const classColor = getClassColor(entry.classFile);
             const fallenLvl = entry.fallenLevel ?? entry.currentLevel;
             const fallenDate = entry.fallenAt
-              ? new Date(entry.fallenAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })
+              ? formatMediumDate(entry.fallenAt, "Unknown date")
               : "Unknown date";
 
             return (
@@ -367,32 +343,13 @@ export function HallOfTheFallenClient({
 
       {/* Lightbox Modal for Death Screenshot */}
       {activeLightbox && activeLightbox.deathScreenshotUrl && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Final moments of ${activeLightbox.firstName} ${activeLightbox.surname}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
-          onClick={() => setActiveLightbox(null)}
-        >
-          <div
-            className="relative max-h-[92vh] w-full max-w-5xl overflow-hidden rounded-xl border border-red-800/60 bg-[var(--bg-surface)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setActiveLightbox(null)}
-              className="absolute top-3 right-3 z-10 rounded-full border border-[var(--border-subtle)] bg-black/75 p-2 text-[var(--text-primary)] hover:border-red-400"
-              aria-label="Close modal"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={activeLightbox.deathScreenshotUrl}
-              alt={`${activeLightbox.firstName} ${activeLightbox.surname}`}
-              className="max-h-[76vh] w-full bg-black object-contain"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-red-900/50 px-5 py-3.5 text-xs">
+        <ImageLightboxModal
+          src={activeLightbox.deathScreenshotUrl}
+          alt={`${activeLightbox.firstName} ${activeLightbox.surname}`}
+          ariaLabel={`Final moments of ${activeLightbox.firstName} ${activeLightbox.surname}`}
+          onClose={() => setActiveLightbox(null)}
+          footer={
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div>
                 <span className="font-display font-semibold text-[var(--text-primary)]">
                   {activeLightbox.firstName} {activeLightbox.surname}
@@ -407,8 +364,8 @@ export function HallOfTheFallenClient({
                 {formatPlayed(activeLightbox.totalPlayedSeconds)}
               </span>
             </div>
-          </div>
-        </div>
+          }
+        />
       )}
     </main>
   );

@@ -1,19 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
-import { hasPaidKeepsakeForCharacter, type ProfileTheme } from "@/lib/billing/entitlements";
+import { isProfileTheme, type ProfileTheme } from "@/lib/billing/constants";
+import { hasPaidKeepsakeForCharacter } from "@/lib/billing/entitlements";
 import { loadFullChronicleWorkspace } from "@/lib/chronicle/load-chronicle";
 import { buildJourneyPosterData } from "@/lib/poster/poster-data";
 import { renderJourneyPosterPng } from "@/lib/poster/render-poster";
 
 export const runtime = "nodejs";
-
-const VALID_THEMES = new Set<ProfileTheme>([
-  "standard",
-  "parchment",
-  "dark_fantasy",
-  "class_themed",
-]);
 
 export async function GET(
   request: NextRequest,
@@ -40,9 +34,7 @@ export async function GET(
   }
 
   const rawTheme = request.nextUrl.searchParams.get("theme") ?? "parchment";
-  const theme: ProfileTheme = VALID_THEMES.has(rawTheme as ProfileTheme)
-    ? (rawTheme as ProfileTheme)
-    : "parchment";
+  const theme: ProfileTheme = isProfileTheme(rawTheme) ? rawTheme : "parchment";
   const wantDownload = request.nextUrl.searchParams.get("download") === "1";
 
   const unlocked =

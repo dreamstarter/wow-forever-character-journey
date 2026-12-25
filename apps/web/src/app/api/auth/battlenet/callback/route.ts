@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
+import { BNET_OAUTH_COOKIES, clearBnetOAuthCookies } from "@/lib/auth/bnet-oauth-cookies";
 import {
   completeBattleNetSsoSignIn,
   createDrizzleBattleNetSsoStore,
@@ -19,41 +20,20 @@ import {
 } from "@/lib/battlenet/hydration";
 import { encryptSecret } from "@/lib/crypto/token-cipher";
 import { getBattleNetEnv, getTokenEncryptionKey } from "@/lib/env";
-
-function clearBnetOAuthCookies(response: NextResponse) {
-  response.cookies.delete("bnet_oauth_state");
-  response.cookies.delete("bnet_oauth_region");
-  response.cookies.delete("bnet_oauth_mode");
-  response.cookies.delete("bnet_oauth_next");
-}
-
-function sanitizeNextPath(nextParam: string | undefined): string {
-  if (!nextParam || !nextParam.startsWith("/") || nextParam.startsWith("//")) {
-    return "/sync";
-  }
-  return nextParam;
-}
-
-function resolveOrigin(request: Request, fallbackOrigin: string): string {
-  const forwardedHost = request.headers.get("x-forwarded-host")?.trim();
-  if (forwardedHost && process.env.NODE_ENV !== "development") {
-    return `https://${forwardedHost}`;
-  }
-  return fallbackOrigin;
-}
+import { resolveForwardedOrigin, sanitizeNextPath } from "@/lib/http/origin";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
-  const origin = resolveOrigin(request, url.origin);
+  const origin = resolveForwardedOrigin(request, url.origin);
 
   const cookieStore = await cookies();
-  const mode = cookieStore.get("bnet_oauth_mode")?.value === "login" ? "login" : "connect";
-  const nextPath = sanitizeNextPath(cookieStore.get("bnet_oauth_next")?.value);
-  const expectedState = cookieStore.get("bnet_oauth_state")?.value;
-  const regionRaw = cookieStore.get("bnet_oauth_region")?.value ?? "us";
+  const mode = cookieStore.get(BNET_OAUTH_COOKIES.mode)?.value === "login" ? "login" : "connect";
+  const nextPath = sanitizeNextPath(cookieStore.get(BNET_OAUTH_COOKIES.next)?.value);
+  const expectedState = cookieStore.get(BNET_OAUTH_COOKIES.state)?.value;
+  const regionRaw = cookieStore.get(BNET_OAUTH_COOKIES.region)?.value ?? "us";
   const regionParsed = RegionSchema.safeParse(regionRaw);
   const region = regionParsed.success ? regionParsed.data : "us";
 

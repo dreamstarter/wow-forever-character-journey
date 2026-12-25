@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { RegionSchema } from "@hearth-and-trail/shared";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import { buildChronicleAnalytics } from "@/lib/chronicle/analytics";
 import {
@@ -7,6 +6,7 @@ import {
   resolveChronicleCharacter,
   type ChronicleLookup,
 } from "@/lib/chronicle/load-chronicle";
+import { handleApiError, parseRegionParam } from "@/lib/http/api-helpers";
 
 export async function GET(
   request: Request,
@@ -14,10 +14,8 @@ export async function GET(
 ) {
   try {
     const { region: rawRegion, slug } = await context.params;
-    const regionParsed = RegionSchema.safeParse(rawRegion.toLowerCase());
-    if (!regionParsed.success) {
-      return NextResponse.json({ error: "Invalid region." }, { status: 400 });
-    }
+    const regionParsed = parseRegionParam(rawRegion);
+    if (!regionParsed.ok) return regionParsed.response;
 
     const url = new URL(request.url);
     const shareId = url.searchParams.get("shareId");
@@ -30,7 +28,7 @@ export async function GET(
     const user = await getOptionalSessionUser();
     const lookup: ChronicleLookup = shareId
       ? { kind: "share", shareId }
-      : { kind: "canonical", region: regionParsed.data, slug: slug.toLowerCase() };
+      : { kind: "canonical", region: regionParsed.region, slug: slug.toLowerCase() };
 
     const resolved = await resolveChronicleCharacter({
       lookup,
@@ -70,12 +68,6 @@ export async function GET(
       offset,
     });
   } catch (err) {
-    return NextResponse.json(
-      {
-        error: "Failed to load character timeline.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Failed to load character timeline.");
   }
 }

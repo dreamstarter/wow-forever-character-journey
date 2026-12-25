@@ -1,15 +1,5 @@
 local _, HT = ...
 
-local function BuildZoneKey(mapId, zone, instanceId)
-  local m = HT.SafeNumber(mapId, 0) or 0
-  local z = HT.SafeString(zone, "") or ""
-  local inst = HT.SafeNumber(instanceId, 0) or 0
-  if m == 0 and z == "" and inst == 0 then
-    return nil
-  end
-  return string.format("%d:%s:%d", math.floor(m), z, math.floor(inst))
-end
-
 --- Non-destructively migrates `HearthAndTrailDB` from Schema v1 to Schema v2.
 --- Preserves all logged events, snapshots, vault caches, and cloud `event_hash` fields.
 function HT.MigrateDatabase()
@@ -102,7 +92,7 @@ function HT.MigrateDatabase()
               end
             end
 
-            local zoneKey = BuildZoneKey(ev.mapId, ev.zone, ev.instanceId)
+            local zoneKey = HT.BuildZoneKey(ev.mapId, ev.zone, ev.instanceId)
             if zoneKey then
               local evTs = HT.SafeNumber(ev.ts, 0) or 0
               local prevTs = HT.SafeNumber(entry.visitedZones[zoneKey], nil)

@@ -10,8 +10,10 @@ import { enrichRosterRows } from "@/lib/chronicle/load-chronicle";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import { normalizeFactionSlug } from "@/lib/community/slugs";
 import { decryptSecret } from "@/lib/crypto/token-cipher";
+import { getChronicleSharePath } from "@/lib/format/wow";
 import { getTokenEncryptionKey } from "@/lib/env";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { signScreenshotPaths } from "@/lib/supabase/storage";
+import { resolveGuildMuseumRole } from "./authorization";
 import { maskDiscordWebhookUrl } from "./discord-recap";
 import { mergeGuildRaidNights, type MergeScreenshotInput } from "./merge-engine";
 import type {
@@ -51,27 +53,7 @@ export async function loadGuildHallData(params: {
 
   let viewerRole: "gm" | "officer" | "member" | null = null;
   if (museumRow && params.viewerUserId) {
-    if (museumRow.ownerUserId === params.viewerUserId) {
-      viewerRole = "gm";
-    } else {
-      const [memberRow] = await db
-        .select({ role: schema.guildMuseumMembers.role })
-        .from(schema.guildMuseumMembers)
-        .where(
-          and(
-            eq(schema.guildMuseumMembers.guildMuseumId, museumRow.id),
-            eq(schema.guildMuseumMembers.userId, params.viewerUserId),
-          ),
-        )
-        .limit(1);
-      if (
-        memberRow?.role === "gm" ||
-        memberRow?.role === "officer" ||
-        memberRow?.role === "member"
-      ) {
-        viewerRole = memberRow.role;
-      }
-    }
+    viewerRole = await resolveGuildMuseumRole(db, museumRow, params.viewerUserId);
   }
 
   // Also check if viewer owns any character in this guild (for Claim button or private access)
@@ -238,35 +220,24 @@ export async function loadGuildHallData(params: {
 
     // Generate short-lived signed URLs for pooled screenshots
     if (shotRows.length > 0) {
-      try {
-        const admin = createAdminSupabaseClient();
-        const paths = shotRows.map((s) => s.storagePath);
-        const { data: signedList } = await admin.storage
-          .from("screenshots")
-          .createSignedUrls(paths, 3600);
-        const signedByPath = new Map<string, string>();
-        for (const item of signedList ?? []) {
-          if (item.path && item.signedUrl) {
-            signedByPath.set(item.path, item.signedUrl);
-          }
-        }
-        mergeShots = shotRows
-          .map((s) => {
-            const url = signedByPath.get(s.storagePath);
-            if (!url) return null;
-            return {
-              id: s.id,
-              characterId: s.characterId,
-              eventId: s.eventId,
-              capturedAt: s.capturedAt,
-              caption: s.caption,
-              signedUrl: url,
-            };
-          })
-          .filter((s): s is MergeScreenshotInput => s !== null);
-      } catch {
-        // Gracefully degrade if storage signing is unavailable
-      }
+      const signedByPath = await signScreenshotPaths(
+        shotRows.map((s) => s.storagePath),
+        3600,
+      );
+      mergeShots = shotRows
+        .map((s) => {
+          const url = signedByPath.get(s.storagePath);
+          if (!url) return null;
+          return {
+            id: s.id,
+            characterId: s.characterId,
+            eventId: s.eventId,
+            capturedAt: s.capturedAt,
+            caption: s.caption,
+            signedUrl: url,
+          };
+        })
+        .filter((s): s is MergeScreenshotInput => s !== null);
     }
 
     // Recent milestones sidebar
@@ -281,8 +252,7 @@ export async function loadGuildHallData(params: {
       .flatMap((ev) => {
         const m = memberById.get(ev.characterId);
         if (!m) return [];
-        const sharePath =
-          m.isPublic && m.bnetVerifiedOwner ? `/c/${m.region}/${m.slug}` : `/c/s/${m.shareId}`;
+        const sharePath = getChronicleSharePath(m);
         const killerName =
           typeof ev.payload?.killerName === "string" && ev.payload.killerName
             ? ev.payload.killerName
@@ -334,8 +304,7 @@ export async function loadGuildHallData(params: {
       surname: m.surname,
       classFile: m.classFile,
       isHardcore: m.isHardcore,
-      sharePath:
-        m.isPublic && m.bnetVerifiedOwner ? `/c/${m.region}/${m.slug}` : `/c/s/${m.shareId}`,
+      sharePath: getChronicleSharePath(m),
     })),
     events: mergeEvents,
     screenshots: mergeShots,

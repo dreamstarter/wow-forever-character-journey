@@ -16,6 +16,9 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { CharacterAvatar } from "@/components/ui/character-avatar";
+import { RulesetBadge } from "@/components/ui/ruleset-badge";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { buildGuildChroniclePath } from "@/lib/community/slugs";
 import type { ChronicleCharacterDto } from "@/lib/chronicle/types";
 import {
@@ -25,7 +28,6 @@ import {
   formatRaceName,
   getChronicleSharePath,
   getClassColor,
-  getRulesetBadge,
 } from "@/lib/format/wow";
 
 interface ChronicleHeaderProps {
@@ -43,7 +45,8 @@ export function ChronicleHeader({
   hardcoreSampleSize = 0,
   onCharacterUpdated,
 }: ChronicleHeaderProps) {
-  const [copied, setCopied] = useState(false);
+  const { isCopied, copy } = useCopyToClipboard();
+  const copied = isCopied("share");
   const [togglingPublic, setTogglingPublic] = useState(false);
   const [refreshingBnet, setRefreshingBnet] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
@@ -83,20 +86,13 @@ export function ChronicleHeader({
   }
 
   const classColor = getClassColor(character.classFile);
-  const badge = getRulesetBadge(character.rulesetSlug);
   const isFallen = character.isHardcore && character.hcStatus === "fallen";
   const sharePath = getChronicleSharePath(character);
 
-  async function handleCopyShare() {
+  function handleCopyShare() {
     const fullUrl =
       typeof window !== "undefined" ? `${window.location.origin}${sharePath}` : sharePath;
-    try {
-      await navigator.clipboard.writeText(fullUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      // ignore clipboard errors
-    }
+    void copy(fullUrl, "share");
   }
 
   async function handleTogglePublic() {
@@ -188,45 +184,35 @@ export function ChronicleHeader({
       />
       <div className="relative flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
         <div className="flex items-start gap-4 sm:items-center">
-          <div
-            className={`relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 bg-[var(--bg-elevated)] sm:h-20 sm:w-20 ${
+          <CharacterAvatar
+            avatarUrl={character.avatarUrl}
+            firstName={character.firstName}
+            surname={character.surname}
+            classFile={character.classFile}
+            isHardcore={character.isHardcore}
+            isFallen={isFallen}
+            sizeClass="h-16 w-16 sm:h-20 sm:w-20"
+            textClass="font-display text-2xl font-bold"
+            imgClassName={isFallen ? "contrast-125" : ""}
+            borderClass={
               character.isHardcore
                 ? "border-red-500 shadow-[0_0_24px_rgba(220,38,38,0.35)]"
                 : character.faction.toLowerCase() === "horde"
                   ? "border-red-500/50"
                   : "border-blue-500/50"
-            }`}
-          >
-            {character.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={character.avatarUrl}
-                alt={`${character.firstName} ${character.surname}`}
-                className={`h-full w-full object-cover ${isFallen ? "grayscale contrast-125" : ""}`}
-              />
-            ) : (
-              <span className="font-display text-2xl font-bold" style={{ color: classColor }}>
-                {character.firstName.slice(0, 1).toUpperCase()}
-              </span>
-            )}
-          </div>
+            }
+          />
 
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-wide text-[var(--text-primary)] sm:text-3xl">
                 {character.firstName} {character.surname}
               </h1>
-              <span
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
-                style={{
-                  backgroundColor: badge.bg,
-                  color: badge.text,
-                  borderColor: badge.border,
-                }}
-              >
-                {character.isHardcore && <Skull className="h-3 w-3" />}
-                {badge.label}
-              </span>
+              <RulesetBadge
+                rulesetSlug={character.rulesetSlug}
+                isHardcore={character.isHardcore}
+                size="sm"
+              />
 
               {character.isHardcore && (
                 <span

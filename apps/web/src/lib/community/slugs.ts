@@ -20,16 +20,23 @@ export const RESERVED_PUBLIC_HANDLES = new Set([
 ]);
 
 /**
- * Converts an in-game or Armory guild name into a clean URL-safe realmless guild slug.
+ * Converts arbitrary display names or faction labels into a lowercase kebab-case slug.
  */
-export function slugifyGuildName(name: string): string {
+export function slugifyIdentifier(name: string, fallback = "unknown"): string {
   const cleaned = name
     .trim()
     .toLowerCase()
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return cleaned || "adventurers";
+  return cleaned || fallback;
+}
+
+/**
+ * Converts an in-game or Armory guild name into a clean URL-safe realmless guild slug.
+ */
+export function slugifyGuildName(name: string): string {
+  return slugifyIdentifier(name, "adventurers");
 }
 
 /**

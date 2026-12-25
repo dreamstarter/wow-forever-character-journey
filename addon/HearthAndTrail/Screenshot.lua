@@ -1,6 +1,6 @@
 local _, HT = ...
 
-local shotFrame = CreateFrame("Frame", "HearthAndTrailScreenshotFrame")
+local shotFrame = CreateFrame("Frame")
 HT.screenshotFrame = shotFrame
 
 local inFlight = false
@@ -11,13 +11,6 @@ local waitingForRegen = false
 local activeWatchdog = nil
 local screenshotDelayTimer = nil
 local combatFallbackTimer = nil
-
-local function CancelShotTimer(timer)
-  if timer and type(timer.Cancel) == "function" then
-    HT.SafeCall(timer.Cancel, timer)
-  end
-  return nil
-end
 
 local function IsInCombatSafe()
   if type(InCombatLockdown) == "function" then
@@ -58,8 +51,8 @@ local function BuildScreenshotHint(epoch)
 end
 
 local function RestoreUI()
-  activeWatchdog = CancelShotTimer(activeWatchdog)
-  screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
+  activeWatchdog = HT.CancelTimer(activeWatchdog)
+  screenshotDelayTimer = HT.CancelTimer(screenshotDelayTimer)
 
   if not uiHiddenByAddon then
     inFlight = false
@@ -127,7 +120,7 @@ local function ExecuteCleanHideCapture()
   if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
     -- Wait 1 render flush so the HUD is transparent before capturing the framebuffer.
     if type(C_Timer.NewTimer) == "function" then
-      screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
+      screenshotDelayTimer = HT.CancelTimer(screenshotDelayTimer)
       screenshotDelayTimer = C_Timer.NewTimer(0.05, function()
         screenshotDelayTimer = nil
         if uiHiddenByAddon then
@@ -144,7 +137,7 @@ local function ExecuteCleanHideCapture()
 
     -- Watchdog guarantees UI restoration even if SCREENSHOT_SUCCEEDED/FAILED never fires.
     if type(C_Timer.NewTimer) == "function" then
-      activeWatchdog = CancelShotTimer(activeWatchdog)
+      activeWatchdog = HT.CancelTimer(activeWatchdog)
       activeWatchdog = C_Timer.NewTimer(0.25, function()
         RestoreUI()
       end)
@@ -199,7 +192,7 @@ function HT.CaptureCleanScreenshot(options)
   -- Wait briefly (up to 1.5s) for combat drop so we get a clean HUD-less frame without taint.
   if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
     waitingForRegen = true
-    combatFallbackTimer = CancelShotTimer(combatFallbackTimer)
+    combatFallbackTimer = HT.CancelTimer(combatFallbackTimer)
     combatFallbackTimer = C_Timer.NewTimer(1.5, function()
       combatFallbackTimer = nil
       if waitingForRegen then
@@ -237,13 +230,13 @@ shotFrame:SetScript("OnEvent", function(_, eventName)
       RestoreUI()
     elseif waitingForRegen then
       waitingForRegen = false
-      combatFallbackTimer = CancelShotTimer(combatFallbackTimer)
+      combatFallbackTimer = HT.CancelTimer(combatFallbackTimer)
       ExecuteCleanHideCapture()
     end
   elseif eventName == "PLAYER_LOGOUT" then
-    combatFallbackTimer = CancelShotTimer(combatFallbackTimer)
-    activeWatchdog = CancelShotTimer(activeWatchdog)
-    screenshotDelayTimer = CancelShotTimer(screenshotDelayTimer)
+    combatFallbackTimer = HT.CancelTimer(combatFallbackTimer)
+    activeWatchdog = HT.CancelTimer(activeWatchdog)
+    screenshotDelayTimer = HT.CancelTimer(screenshotDelayTimer)
     waitingForRegen = false
     if uiHiddenByAddon then
       RestoreUI()

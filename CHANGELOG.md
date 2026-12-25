@@ -2,6 +2,21 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.9.6] - 2026-12-24 (CurseForge Maintenance, Watcher Libs Fix & Architecture Polish)
+
+### HearthAndTrail Addon (`v0.9.6` — Interface `16001`, Schema v2)
+- **Modular Database Layer ([Database.lua](addon/HearthAndTrail/Database.lua), [HearthAndTrail.toc](addon/HearthAndTrail/HearthAndTrail.toc)):** Split `SavedVariables` initialization, character entry lookup, `/played` interpolation, sequence counters, and event appending out of `Core.lua` into `Database.lua` (loaded right after `Utils.lua`).
+- **Consolidated Safe WoW Wrappers & Global Hygiene ([Utils.lua](addon/HearthAndTrail/Utils.lua), [Export.lua](addon/HearthAndTrail/Export.lua)):** Unified `CancelTimer`, `BuildZoneKey`, `GetPlayerLevelSafe`, `GetPlayerMoneySafe`, `GetItemInfoSafe`, and `GetItemLevelSafe`, extracted shared export telemetry copying in `Export.lua`, and switched invisible event frames to anonymous frames to minimize `_G` pollution.
+- **Zero Breaking Changes:** Preserves `HearthAndTrailDB` Schema v2, `HT1:` `LibDeflate` + Base64 `/ht export` format, and 100% free Blizzard ToS compliance.
+
+### Windows Sync Watcher (`v0.5.1`)
+- **Recursive `Libs/` Packaging & Setup Wizard Fix ([build-watcher-release.ps1](scripts/build-watcher-release.ps1), [setup.ts](apps/sync-watcher/src/setup.ts)):** Recursively copies nested `Libs/LibStub` and `Libs/LibDeflate` folders into both the standalone release zip and user WoW AddOns directory so `/ht export` works immediately when installed via the Watcher.
+- **Reliability & Tests:** Added `setup.test.ts` verifying nested `Libs/` installation, atomic file writes (`fs-utils.ts`), and shared schema types.
+
+### Web Companion (`v0.9.6`)
+- **Navigation Fix:** Widened `TopNav` and moved `Settings` into the account cluster to prevent clipping on desktop viewports.
+- **DRY & Maintainability Refactors:** Consolidated API route helpers (`api-helpers.ts`, `schedule-hydration.ts`), Guild Museum officer RBAC, batched screenshot URL signing, Satori OG/Poster primitives, `SyncCenterClient` decomposition (with new `preview-builder.test.ts`), and `AzerothMap` pure marker/toolbar/HUD extraction.
+
 ## [0.9.5] - 2026-12-24 (Forever Chronicle — Phases 1–3 & Pre-Launch QA)
 
 ### HearthAndTrail Addon (`v0.9.5` — Interface `16001`, Schema v2)

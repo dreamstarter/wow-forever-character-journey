@@ -14,6 +14,32 @@ local HIGH_PRIORITY_EVENT_TYPES = {
   QUEST_MILESTONE = true,
 }
 
+local function CopyCommonTelemetryFields(src, out)
+  local played = HT.SafeNumber(src.played, nil)
+  if played ~= nil then out.played = math.floor(played) end
+
+  local money = HT.SafeNumber(src.money, nil)
+  if money ~= nil then out.money = math.floor(money) end
+
+  local mapId = HT.SafeNumber(src.mapId, nil)
+  if mapId ~= nil then out.mapID = math.floor(mapId) end
+
+  local x = HT.SafeNumber(src.x, nil)
+  if x ~= nil then out.x = x end
+
+  local y = HT.SafeNumber(src.y, nil)
+  if y ~= nil then out.y = y end
+
+  local zone = HT.SafeString(src.zone, nil)
+  if zone then out.zone = zone end
+
+  local instId = HT.SafeNumber(src.instanceId, nil)
+  if instId ~= nil then out.instID = math.floor(instId) end
+
+  local instName = HT.SafeString(src.instanceName, nil)
+  if instName then out.instName = instName end
+end
+
 local function CompactEvent(ev)
   local payload = type(ev.payload) == "table" and ev.payload or {}
   local out = {
@@ -23,26 +49,10 @@ local function CompactEvent(ev)
     lvl = HT.SafeNumber(ev.level, 1),
   }
 
-  local mapId = HT.SafeNumber(ev.mapId, nil)
-  if mapId ~= nil then out.mapID = math.floor(mapId) end
-
-  local x = HT.SafeNumber(ev.x, nil)
-  if x ~= nil then out.x = x end
-
-  local y = HT.SafeNumber(ev.y, nil)
-  if y ~= nil then out.y = y end
-
-  local zone = HT.SafeString(ev.zone, nil)
-  if zone then out.zone = zone end
+  CopyCommonTelemetryFields(ev, out)
 
   local subzone = HT.SafeString(ev.subzone, nil)
   if subzone then out.subzone = subzone end
-
-  local instId = HT.SafeNumber(ev.instanceId, nil)
-  if instId ~= nil then out.instID = math.floor(instId) end
-
-  local instName = HT.SafeString(ev.instanceName, nil)
-  if instName then out.instName = instName end
 
   local targetId = HT.SafeNumber(ev.targetId, nil)
   if targetId ~= nil then out.targetID = math.floor(targetId) end
@@ -52,12 +62,6 @@ local function CompactEvent(ev)
 
   local note = HT.SafeString(ev.note, HT.SafeString(payload.note, nil))
   if note then out.note = note end
-
-  local played = HT.SafeNumber(ev.played, nil)
-  if played ~= nil then out.played = math.floor(played) end
-
-  local money = HT.SafeNumber(ev.money, nil)
-  if money ~= nil then out.money = math.floor(money) end
 
   if type(ev.party) == "table" and #ev.party > 0 then
     out.party = ev.party
@@ -92,29 +96,7 @@ local function CompactSnapshot(snap)
     lvl = HT.SafeNumber(snap.level, 1),
   }
 
-  local played = HT.SafeNumber(snap.played, nil)
-  if played ~= nil then out.played = math.floor(played) end
-
-  local money = HT.SafeNumber(snap.money, nil)
-  if money ~= nil then out.money = math.floor(money) end
-
-  local mapId = HT.SafeNumber(snap.mapId, nil)
-  if mapId ~= nil then out.mapID = math.floor(mapId) end
-
-  local x = HT.SafeNumber(snap.x, nil)
-  if x ~= nil then out.x = x end
-
-  local y = HT.SafeNumber(snap.y, nil)
-  if y ~= nil then out.y = y end
-
-  local zone = HT.SafeString(snap.zone, nil)
-  if zone then out.zone = zone end
-
-  local instId = HT.SafeNumber(snap.instanceId, nil)
-  if instId ~= nil then out.instID = math.floor(instId) end
-
-  local instName = HT.SafeString(snap.instanceName, nil)
-  if instName then out.instName = instName end
+  CopyCommonTelemetryFields(snap, out)
 
   if type(snap.equipment) == "table" and next(snap.equipment) ~= nil then
     local eq = {}
@@ -140,11 +122,7 @@ end
 function HT.BuildExportPayload()
   local entry = HT.GetCharacterEntry()
   local meta = entry.meta or {}
-  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  local currentMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
-  if currentMoney == 0 and HT.lastKnownNonZeroMoney and HT.lastKnownNonZeroMoney > 0 then
-    currentMoney = HT.lastKnownNonZeroMoney
-  end
+  local currentMoney = HT.GetPlayerMoneySafe(true)
 
   local rawEvents = type(entry.events) == "table" and entry.events or {}
   local filtered = {}
@@ -235,8 +213,7 @@ function HT.BuildExportPayload()
     compactSnapshots[i] = CompactSnapshot(selectedSnaps[i])
   end
 
-  local levelOk, rawLevel = HT.SafeCall(UnitLevel, "player")
-  local currentLevel = math.floor(math.max(1, levelOk and HT.SafeNumber(rawLevel, 1) or 1))
+  local currentLevel = HT.GetPlayerLevelSafe()
 
   local exportPayload = {
     v = 1,

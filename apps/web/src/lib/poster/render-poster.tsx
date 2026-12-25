@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ImageResponse } from "next/og";
 import type { ProfileTheme } from "@/lib/billing/entitlements";
 import {
@@ -77,6 +78,93 @@ const LOOT_COLORS: Record<number, string> = {
   4: "#9333ea",
   5: "#ea580c",
 };
+
+function PosterKpiItem({
+  label,
+  value,
+  palette,
+  valueColor,
+  valueFontSize = "34px",
+}: {
+  label: string;
+  value: string | number;
+  palette: PosterPalette;
+  valueColor?: string;
+  valueFontSize?: string;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      <div
+        style={{
+          display: "flex",
+          fontSize: "15px",
+          color: palette.textSecondary,
+          letterSpacing: "2px",
+        }}
+      >
+        {label}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          fontSize: valueFontSize,
+          fontWeight: 800,
+          ...(valueColor ? { color: valueColor } : {}),
+        }}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function PosterSectionBox({
+  title,
+  palette,
+  padding = "30px 36px",
+  gap = "18px",
+  titleSize = "18px",
+  titleLetterSpacing = "3px",
+  flex,
+  children,
+}: {
+  title: string;
+  palette: PosterPalette;
+  padding?: string;
+  gap?: string;
+  titleSize?: string;
+  titleLetterSpacing?: string;
+  flex?: number;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        ...(flex !== undefined ? { flex } : {}),
+        display: "flex",
+        flexDirection: "column",
+        gap,
+        backgroundColor: palette.panelBg,
+        border: `2px solid ${palette.border}`,
+        borderRadius: "20px",
+        padding,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          fontSize: titleSize,
+          fontWeight: 700,
+          letterSpacing: titleLetterSpacing,
+          color: palette.accent,
+        }}
+      >
+        {title}
+      </div>
+      {children}
+    </div>
+  );
+}
 
 export function renderJourneyPosterPng(
   data: JourneyPosterData,
@@ -178,62 +266,34 @@ export function renderJourneyPosterPng(
               padding: "30px 36px",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <div style={{ display: "flex", fontSize: "15px", color: pal.textSecondary, letterSpacing: "2px" }}>
-                TIME PLAYED
-              </div>
-              <div style={{ display: "flex", fontSize: "34px", fontWeight: 800 }}>
-                {formatPlayed(data.totalPlayedSeconds)}
-              </div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <div style={{ display: "flex", fontSize: "15px", color: pal.textSecondary, letterSpacing: "2px" }}>
-                BOSS KILLS
-              </div>
-              <div style={{ display: "flex", fontSize: "34px", fontWeight: 800, color: pal.accent }}>
-                {data.totalBossKills}
-              </div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <div style={{ display: "flex", fontSize: "15px", color: pal.textSecondary, letterSpacing: "2px" }}>
-                DEATHS
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: "34px",
-                  fontWeight: 800,
-                  color: data.totalDeaths > 0 ? "#dc2626" : "#16a34a",
-                }}
-              >
-                {data.totalDeaths}
-              </div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-              <div style={{ display: "flex", fontSize: "15px", color: pal.textSecondary, letterSpacing: "2px" }}>
-                GOLD
-              </div>
-              <div style={{ display: "flex", fontSize: "30px", fontWeight: 800, color: pal.accent }}>
-                {formatCopperText(data.currentMoneyCopper)}
-              </div>
-            </div>
+            <PosterKpiItem
+              label="TIME PLAYED"
+              value={formatPlayed(data.totalPlayedSeconds)}
+              palette={pal}
+            />
+            <PosterKpiItem
+              label="BOSS KILLS"
+              value={data.totalBossKills}
+              palette={pal}
+              valueColor={pal.accent}
+            />
+            <PosterKpiItem
+              label="DEATHS"
+              value={data.totalDeaths}
+              palette={pal}
+              valueColor={data.totalDeaths > 0 ? "#dc2626" : "#16a34a"}
+            />
+            <PosterKpiItem
+              label="GOLD"
+              value={formatCopperText(data.currentMoneyCopper)}
+              palette={pal}
+              valueColor={pal.accent}
+              valueFontSize="30px"
+            />
           </div>
 
           {/* Journey Route Strip */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "18px",
-              backgroundColor: pal.panelBg,
-              border: `2px solid ${pal.border}`,
-              borderRadius: "20px",
-              padding: "30px 36px",
-            }}
-          >
-            <div style={{ display: "flex", fontSize: "18px", fontWeight: 700, letterSpacing: "3px", color: pal.accent }}>
-              MAP TRAIL MILESTONES
-            </div>
+          <PosterSectionBox title="MAP TRAIL MILESTONES" palette={pal}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
               {(data.routeStops.length > 0 ? data.routeStops : [{ zone: "Azeroth", level: data.level }]).map(
                 (stop, i) => (
@@ -259,25 +319,19 @@ export function renderJourneyPosterPng(
                 ),
               )}
             </div>
-          </div>
+          </PosterSectionBox>
 
           {/* Two-Column Details: Bosses + Loot */}
           <div style={{ display: "flex", gap: "24px" }}>
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                gap: "16px",
-                backgroundColor: pal.panelBg,
-                border: `2px solid ${pal.border}`,
-                borderRadius: "20px",
-                padding: "28px 32px",
-              }}
+            <PosterSectionBox
+              title="BOSSES SLAIN"
+              palette={pal}
+              flex={1}
+              padding="28px 32px"
+              gap="16px"
+              titleSize="17px"
+              titleLetterSpacing="2px"
             >
-              <div style={{ display: "flex", fontSize: "17px", fontWeight: 700, letterSpacing: "2px", color: pal.accent }}>
-                BOSSES SLAIN
-              </div>
               {data.topBosses.length > 0 ? (
                 data.topBosses.map((boss, i) => (
                   <div
@@ -293,23 +347,17 @@ export function renderJourneyPosterPng(
                   Adventures awaiting boss encounters.
                 </div>
               )}
-            </div>
+            </PosterSectionBox>
 
-            <div
-              style={{
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                gap: "16px",
-                backgroundColor: pal.panelBg,
-                border: `2px solid ${pal.border}`,
-                borderRadius: "20px",
-                padding: "28px 32px",
-              }}
+            <PosterSectionBox
+              title="ICONIC LOOT"
+              palette={pal}
+              flex={1}
+              padding="28px 32px"
+              gap="16px"
+              titleSize="17px"
+              titleLetterSpacing="2px"
             >
-              <div style={{ display: "flex", fontSize: "17px", fontWeight: 700, letterSpacing: "2px", color: pal.accent }}>
-                ICONIC LOOT
-              </div>
               {data.iconicLoot.length > 0 ? (
                 data.iconicLoot.map((item, i) => (
                   <div
@@ -333,24 +381,18 @@ export function renderJourneyPosterPng(
                   Rare drops will appear here.
                 </div>
               )}
-            </div>
+            </PosterSectionBox>
           </div>
 
           {/* Top Allies */}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "16px",
-              backgroundColor: pal.panelBg,
-              border: `2px solid ${pal.border}`,
-              borderRadius: "20px",
-              padding: "28px 36px",
-            }}
+          <PosterSectionBox
+            title="TOP ALLIES"
+            palette={pal}
+            padding="28px 36px"
+            gap="16px"
+            titleSize="17px"
+            titleLetterSpacing="2px"
           >
-            <div style={{ display: "flex", fontSize: "17px", fontWeight: 700, letterSpacing: "2px", color: pal.accent }}>
-              TOP ALLIES
-            </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "16px" }}>
               {data.topAllies.length > 0 ? (
                 data.topAllies.map((ally, i) => (
@@ -387,7 +429,7 @@ export function renderJourneyPosterPng(
                 </div>
               )}
             </div>
-          </div>
+          </PosterSectionBox>
 
           {/* Footer */}
           <div

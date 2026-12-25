@@ -116,6 +116,12 @@ export interface StripeEnvConfig {
   appUrl: string;
 }
 
+export function getAppUrl(): string {
+  return isConfiguredValue(process.env.NEXT_PUBLIC_APP_URL)
+    ? process.env.NEXT_PUBLIC_APP_URL!.trim().replace(/\/+$/, "")
+    : "http://localhost:3000";
+}
+
 export function isStripeConfigured(): boolean {
   return isConfiguredValue(process.env.STRIPE_SECRET_KEY);
 }
@@ -134,9 +140,6 @@ export function getStripeEnv(): StripeEnvConfig {
   const guildMuseumPriceId = isConfiguredValue(process.env.STRIPE_GUILD_MUSEUM_PRICE_ID)
     ? process.env.STRIPE_GUILD_MUSEUM_PRICE_ID!.trim()
     : null;
-  const appUrl = isConfiguredValue(process.env.NEXT_PUBLIC_APP_URL)
-    ? process.env.NEXT_PUBLIC_APP_URL!.trim().replace(/\/+$/, "")
-    : "http://localhost:3000";
 
   return {
     secretKey,
@@ -144,7 +147,7 @@ export function getStripeEnv(): StripeEnvConfig {
     soloProPriceId,
     keepsakePosterPriceId,
     guildMuseumPriceId,
-    appUrl,
+    appUrl: getAppUrl(),
   };
 }
 

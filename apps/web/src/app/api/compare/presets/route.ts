@@ -4,12 +4,12 @@ import { getDb, schema } from "@/db";
 import {
   ensureProfileExists,
   requireSessionUser,
-  UnauthorizedError,
 } from "@/lib/auth/resolve-request-user";
 import {
   ComparePresetCreateSchema,
   type ComparePresetDto,
 } from "@/lib/chronicle/compare-presets-schema";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 
 const MAX_PRESETS_PER_USER = 20;
 
@@ -40,25 +40,19 @@ export async function GET() {
 
     return NextResponse.json({ presets: rows.map(serializePreset) });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to load compare presets." }, { status: 500 });
+    return handleApiError(err, "Failed to load compare presets.");
   }
 }
 
 export async function POST(request: Request) {
   try {
     const user = await requireSessionUser();
-    const body = await request.json().catch(() => null);
-    const parsed = ComparePresetCreateSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid preset payload.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      ComparePresetCreateSchema,
+      "Invalid preset payload.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     await ensureProfileExists(
@@ -99,9 +93,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ preset: serializePreset(created) }, { status: 201 });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to save compare preset." }, { status: 500 });
+    return handleApiError(err, "Failed to save compare preset.");
   }
 }

@@ -1,8 +1,9 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { AccountVaultBatchSchema } from "@hearth-and-trail/shared";
 import { getDb } from "@/db";
-import { requireSyncAuth, UnauthorizedError } from "@/lib/auth/resolve-request-user";
-import { hydrateStaticItems } from "@/lib/battlenet/hydration";
+import { requireSyncAuth } from "@/lib/auth/resolve-request-user";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
+import { scheduleStaticItemHydration } from "@/lib/sync/schedule-hydration";
 import {
   createDrizzleVaultIngestStore,
   ingestAccountVaultPayload,
@@ -11,15 +12,12 @@ import {
 export async function POST(request: Request) {
   try {
     const user = await requireSyncAuth(request);
-    const body = await request.json().catch(() => null);
-    const parsed = AccountVaultBatchSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid Account Vault payload.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      AccountVaultBatchSchema,
+      "Invalid Account Vault payload.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     const store = createDrizzleVaultIngestStore(db);
@@ -28,27 +26,12 @@ export async function POST(request: Request) {
       userId: user.userId,
       payload: parsed.data,
       hydrateItems: async (region, itemIds) => {
-        try {
-          after(() => {
-            void hydrateStaticItems(region, itemIds).catch(() => undefined);
-          });
-        } catch {
-          void hydrateStaticItems(region, itemIds).catch(() => undefined);
-        }
+        scheduleStaticItemHydration(region, itemIds);
       },
     });
 
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json(
-      {
-        error: "Account Vault ingestion failed.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Account Vault ingestion failed.");
   }
 }

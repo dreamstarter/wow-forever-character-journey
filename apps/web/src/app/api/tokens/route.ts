@@ -5,9 +5,9 @@ import { getDb, schema } from "@/db";
 import {
   ensureProfileExists,
   requireSessionUser,
-  UnauthorizedError,
 } from "@/lib/auth/resolve-request-user";
 import { generateSyncToken } from "@/lib/auth/sync-tokens";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 
 const CreateTokenSchema = z.object({
   label: z.string().trim().min(1, "Label is required.").max(80, "Label is too long."),
@@ -36,25 +36,19 @@ export async function GET() {
 
     return NextResponse.json({ tokens });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to list sync tokens." }, { status: 500 });
+    return handleApiError(err, "Failed to list sync tokens.");
   }
 }
 
 export async function POST(request: Request) {
   try {
     const user = await requireSessionUser();
-    const body = await request.json().catch(() => null);
-    const parsed = CreateTokenSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request body.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      CreateTokenSchema,
+      "Invalid request body.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     await ensureProfileExists(db, user.userId, user.email?.split("@")[0]);
@@ -75,10 +69,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ token: created, rawToken }, { status: 201 });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to create sync token." }, { status: 500 });
+    return handleApiError(err, "Failed to create sync token.");
   }
 }
 
@@ -115,9 +106,6 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ revoked });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to revoke sync token." }, { status: 500 });
+    return handleApiError(err, "Failed to revoke sync token.");
   }
 }

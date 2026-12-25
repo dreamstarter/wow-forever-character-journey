@@ -1,3 +1,4 @@
+import { parseItemQualityRank } from "@/lib/format/wow";
 import type {
   GuildEncounterPerspective,
   GuildNotableDrop,
@@ -51,24 +52,7 @@ export interface MergeGuildInput {
 }
 
 function qualityToNumber(raw: unknown): number {
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return Math.max(0, Math.min(5, Math.floor(raw)));
-  }
-  if (typeof raw === "string") {
-    switch (raw.toUpperCase()) {
-      case "LEGENDARY":
-        return 5;
-      case "EPIC":
-        return 4;
-      case "RARE":
-        return 3;
-      case "UNCOMMON":
-        return 2;
-      default:
-        return 1;
-    }
-  }
-  return 1;
+  return parseItemQualityRank(raw, 5);
 }
 
 function extractPartyArray(

@@ -1,40 +1,17 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type {
+  WatcherAccountStatus,
+  WatcherLifecycleState,
+  WatcherStatusSnapshot as SharedWatcherStatusSnapshot,
+  WatcherSyncOutcome,
+} from "@hearth-and-trail/shared";
+import { atomicWriteJson } from "./fs-utils";
 
-export type WatcherLifecycleState = "running" | "stopped" | "error";
+export type { WatcherAccountStatus, WatcherLifecycleState, WatcherSyncOutcome };
 
-export type WatcherSyncOutcome =
-  | "success"
-  | "no_changes"
-  | "warning"
-  | "error"
-  | "offline_queued";
-
-export interface WatcherAccountStatus {
-  accountName: string;
-  charactersParsed: number;
-  eventsInserted: number;
-  eventsSkipped: number;
-  snapshotsInserted: number;
-  screenshotsUploaded: number;
-  retainedBackupsCount: number;
-  lastBackupSkippedReason?: "empty_file" | "unchanged";
-  warnings: string[];
-}
-
-export interface WatcherStatusSnapshot {
+export interface WatcherStatusSnapshot extends SharedWatcherStatusSnapshot {
   schemaVersion: 1;
-  watcherVersion: string;
-  state: WatcherLifecycleState;
-  mode: "continuous" | "once" | "dry_run";
-  updatedAt: string;
-  lastSyncAt?: string;
-  lastOutcome?: WatcherSyncOutcome;
-  lastHttpStatus?: number;
-  lastError?: string;
-  pendingQueueCount: number;
-  retainedBackupsCount: number;
-  accounts: WatcherAccountStatus[];
 }
 
 const STATUS_FILENAME = "watcher-status.json";
@@ -51,10 +28,7 @@ export async function writeWatcherStatus(
   status: WatcherStatusSnapshot,
 ): Promise<string> {
   const statusPath = getWatcherStatusPath(backupRootDir);
-  await mkdir(path.dirname(statusPath), { recursive: true });
-  const tmpPath = `${statusPath}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(status, null, 2), "utf8");
-  await rename(tmpPath, statusPath);
+  await atomicWriteJson(statusPath, status);
   return statusPath;
 }
 

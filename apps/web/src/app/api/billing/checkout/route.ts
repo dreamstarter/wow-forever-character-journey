@@ -2,14 +2,17 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
-import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
 import {
   GUILD_MUSEUM_PRICE_CENTS,
   KEEPSAKE_POSTER_PRICE_CENTS,
+  PROFILE_THEMES,
   SOLO_PRO_PRICE_CENTS,
 } from "@/lib/billing/constants";
 import { getStripeClient, resolveAppOrigin } from "@/lib/billing/stripe";
 import { getStripeEnv, isStripeConfigured } from "@/lib/env";
+import { requireGuildMuseumOfficer } from "@/lib/guild/authorization";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 
 const CheckoutRequestSchema = z.discriminatedUnion("product", [
   z.object({
@@ -18,9 +21,7 @@ const CheckoutRequestSchema = z.discriminatedUnion("product", [
   z.object({
     product: z.literal("keepsake_poster"),
     characterId: z.string().uuid(),
-    posterTheme: z
-      .enum(["standard", "parchment", "dark_fantasy", "class_themed"])
-      .default("parchment"),
+    posterTheme: z.enum(PROFILE_THEMES).default("parchment"),
   }),
   z.object({
     product: z.literal("guild_museum"),
@@ -43,14 +44,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json().catch(() => null);
-    const parsed = CheckoutRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid checkout request.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      CheckoutRequestSchema,
+      "Invalid checkout request.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     const stripe = getStripeClient();
@@ -118,44 +117,16 @@ export async function POST(request: Request) {
     }
 
     if (parsed.data.product === "guild_museum") {
-      const [museum] = await db
-        .select({
-          id: schema.guildMuseums.id,
-          region: schema.guildMuseums.region,
-          faction: schema.guildMuseums.faction,
-          guildSlug: schema.guildMuseums.guildSlug,
-          guildName: schema.guildMuseums.guildName,
-          ownerUserId: schema.guildMuseums.ownerUserId,
-        })
-        .from(schema.guildMuseums)
-        .where(eq(schema.guildMuseums.id, parsed.data.guildMuseumId))
-        .limit(1);
-
-      if (!museum) {
-        return NextResponse.json({ error: "Guild museum not found." }, { status: 404 });
+      const access = await requireGuildMuseumOfficer(
+        db,
+        parsed.data.guildMuseumId,
+        user.userId,
+        "Only the GM or an officer can upgrade this Guild Museum.",
+      );
+      if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status });
       }
-
-      let authorized = museum.ownerUserId === user.userId;
-      if (!authorized) {
-        const [member] = await db
-          .select({ role: schema.guildMuseumMembers.role })
-          .from(schema.guildMuseumMembers)
-          .where(
-            and(
-              eq(schema.guildMuseumMembers.guildMuseumId, museum.id),
-              eq(schema.guildMuseumMembers.userId, user.userId),
-            ),
-          )
-          .limit(1);
-        authorized = member?.role === "gm" || member?.role === "officer";
-      }
-
-      if (!authorized) {
-        return NextResponse.json(
-          { error: "Only the GM or an officer can upgrade this Guild Museum." },
-          { status: 403 },
-        );
-      }
+      const museum = access.museum;
 
       const guildPath = `/g/${museum.region}/${museum.faction}/${museum.guildSlug}`;
       const lineItem = stripeEnv.guildMuseumPriceId
@@ -261,15 +232,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ url: session.url, sessionId: session.id });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json(
-      {
-        error: "Failed to start Stripe checkout session.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Failed to start Stripe checkout session.");
   }
 }

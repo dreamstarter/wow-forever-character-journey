@@ -1,11 +1,16 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
-import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
+import { PROFILE_THEMES } from "@/lib/billing/constants";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { getChronicleSharePath } from "@/lib/format/wow";
+import {
+  handleApiError,
+  parseJsonBody,
+  parseRegionParam,
+} from "@/lib/http/api-helpers";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
 const PatchCharacterSchema = z
@@ -21,9 +26,7 @@ const PatchCharacterSchema = z
       .max(280, "Epitaph must be 280 characters or fewer.")
       .nullable()
       .optional(),
-    profileTheme: z
-      .enum(["standard", "parchment", "dark_fantasy", "class_themed"])
-      .optional(),
+    profileTheme: z.enum(PROFILE_THEMES).optional(),
   })
   .refine(
     (data) =>
@@ -46,19 +49,15 @@ export async function PATCH(
   try {
     const user = await requireSessionUser();
     const { region: rawRegion, slug: rawSlug } = await context.params;
-    const regionParsed = RegionSchema.safeParse(rawRegion.toLowerCase());
-    if (!regionParsed.success) {
-      return NextResponse.json({ error: "Invalid region." }, { status: 400 });
-    }
+    const regionParsed = parseRegionParam(rawRegion);
+    if (!regionParsed.ok) return regionParsed.response;
 
-    const body = await request.json().catch(() => null);
-    const parsed = PatchCharacterSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request body.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      PatchCharacterSchema,
+      "Invalid request body.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     const slug = rawSlug.toLowerCase();
@@ -74,7 +73,7 @@ export async function PATCH(
         .where(
           and(
             eq(schema.characters.userId, user.userId),
-            eq(schema.characters.region, regionParsed.data),
+            eq(schema.characters.region, regionParsed.region),
             eq(schema.characters.slug, slug),
           ),
         )
@@ -147,7 +146,7 @@ export async function PATCH(
       .where(
         and(
           eq(schema.characters.userId, user.userId),
-          eq(schema.characters.region, regionParsed.data),
+          eq(schema.characters.region, regionParsed.region),
           eq(schema.characters.slug, slug),
         ),
       )
@@ -177,26 +176,10 @@ export async function PATCH(
       sharePath: getChronicleSharePath(updated),
     });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    const code = (err as { code?: string } | null)?.code;
-    if (code === "23505") {
-      return NextResponse.json(
-        {
-          error:
-            "Another Battle.net-verified account already holds the public canonical URL for this region and name.",
-        },
-        { status: 409 },
-      );
-    }
-    return NextResponse.json(
-      {
-        error: "Failed to update character settings.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Failed to update character settings.", {
+      conflictMessage:
+        "Another Battle.net-verified account already holds the public canonical URL for this region and name.",
+    });
   }
 }
 
@@ -207,10 +190,8 @@ export async function DELETE(
   try {
     const user = await requireSessionUser();
     const { region: rawRegion, slug: rawSlug } = await context.params;
-    const regionParsed = RegionSchema.safeParse(rawRegion.toLowerCase());
-    if (!regionParsed.success) {
-      return NextResponse.json({ error: "Invalid region." }, { status: 400 });
-    }
+    const regionParsed = parseRegionParam(rawRegion);
+    if (!regionParsed.ok) return regionParsed.response;
 
     const db = getDb();
     const slug = rawSlug.toLowerCase();
@@ -221,7 +202,7 @@ export async function DELETE(
       .where(
         and(
           eq(schema.characters.userId, user.userId),
-          eq(schema.characters.region, regionParsed.data),
+          eq(schema.characters.region, regionParsed.region),
           eq(schema.characters.slug, slug),
         ),
       )
@@ -254,19 +235,10 @@ export async function DELETE(
     return NextResponse.json({
       deleted: true,
       id: owned.id,
-      region: regionParsed.data,
+      region: regionParsed.region,
       slug,
     });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json(
-      {
-        error: "Failed to remove character.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Failed to remove character.");
   }
 }

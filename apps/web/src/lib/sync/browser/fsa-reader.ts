@@ -1,5 +1,6 @@
 "use client";
 
+import type { WatcherStatusSnapshot } from "@hearth-and-trail/shared/vault";
 import type { FsaDirectoryHandle } from "./handle-store";
 
 export interface DiscoveredLuaFile {
@@ -22,19 +23,16 @@ export interface DiscoveredBackupFile {
   lastModifiedMs: number;
 }
 
-export interface LocalWatcherStatus {
-  schemaVersion: number;
+export type LocalWatcherStatus = Omit<
+  WatcherStatusSnapshot,
+  "watcherVersion" | "mode" | "pendingQueueCount" | "retainedBackupsCount" | "accounts"
+> & {
   watcherVersion?: string;
-  state: string;
   mode?: string;
-  updatedAt: string;
-  lastSyncAt?: string;
-  lastOutcome?: string;
-  lastHttpStatus?: number;
-  lastError?: string;
   pendingQueueCount?: number;
   retainedBackupsCount?: number;
-}
+  state: string;
+};
 
 export interface ForeverDirectoryScan {
   rootName: string;

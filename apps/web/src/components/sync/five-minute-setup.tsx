@@ -13,6 +13,7 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
+import { PLATFORM_COMPAT } from "@hearth-and-trail/shared/compat";
 import {
   ADDON_DIRECT_DOWNLOAD_URL,
   CURSEFORGE_ADDON_URL,
@@ -208,7 +209,7 @@ export function FiveMinuteSetup({
               </p>
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {addonInstalled
-                  ? `Detected v${addonVersion ?? "0.3.1"} in Interface/AddOns.`
+                  ? `Detected v${addonVersion ?? PLATFORM_COMPAT.addonVersion} in Interface/AddOns.`
                   : "Extract HearthAndTrail into _forever_/Interface/AddOns or run the Windows Watcher wizard."}
               </p>
             </div>

@@ -2,6 +2,7 @@ import { eq, inArray, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
   computeSnapshotHash,
+  normalizeRulesetSlug,
   type EquipmentSlot,
   type Region,
   type RulesetSlug,
@@ -170,19 +171,8 @@ export function getSharedBattleNetClient(): BattleNetForeverClient {
   return cachedClient;
 }
 
-function normalizeRulesetFromBnet(raw: string | undefined): RulesetSlug {
-  const lower = (raw ?? "normal").trim().toLowerCase();
-  if (lower.includes("hardcore")) return "hardcore";
-  if (
-    (lower.includes("roleplay") && lower.includes("pvp")) ||
-    lower === "rp-pvp" ||
-    lower === "rppvp"
-  ) {
-    return "rp-pvp";
-  }
-  if (lower.includes("roleplay") || lower === "rp") return "rp";
-  if (lower.includes("pvp")) return "pvp";
-  return "normal";
+function normalizeRulesetFromBnet(raw: string | undefined) {
+  return normalizeRulesetSlug(raw);
 }
 
 function titleCaseSegment(segment: string): string {

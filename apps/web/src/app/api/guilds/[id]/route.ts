@@ -1,12 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
-import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
 import { isGuildMuseumSubscriptionActive } from "@/lib/billing/entitlements";
 import { encryptSecret } from "@/lib/crypto/token-cipher";
 import { getTokenEncryptionKey } from "@/lib/env";
+import { requireGuildMuseumOfficer } from "@/lib/guild/authorization";
 import { maskDiscordWebhookUrl, validateDiscordWebhookUrl } from "@/lib/guild/discord-recap";
+import {
+  handleApiError,
+  parseJsonBody,
+  parseUuidParam,
+} from "@/lib/http/api-helpers";
 
 const PatchGuildSchema = z.object({
   motto: z.string().trim().max(200).nullable().optional(),
@@ -30,51 +36,27 @@ export async function PATCH(
   try {
     const user = await requireSessionUser();
     const { id } = await context.params;
-    if (!z.string().uuid().safeParse(id).success) {
-      return NextResponse.json({ error: "Invalid guild museum ID." }, { status: 400 });
-    }
+    const idParsed = parseUuidParam(id, "Invalid guild museum ID.");
+    if (!idParsed.ok) return idParsed.response;
 
-    const body = await request.json().catch(() => null);
-    const parsed = PatchGuildSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid guild settings payload.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      PatchGuildSchema,
+      "Invalid guild settings payload.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
-    const [museum] = await db
-      .select()
-      .from(schema.guildMuseums)
-      .where(eq(schema.guildMuseums.id, id))
-      .limit(1);
-
-    if (!museum) {
-      return NextResponse.json({ error: "Guild museum not found." }, { status: 404 });
+    const access = await requireGuildMuseumOfficer(
+      db,
+      idParsed.id,
+      user.userId,
+      "Only the GM or an officer can edit Guild Museum settings.",
+    );
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
-
-    let authorized = museum.ownerUserId === user.userId;
-    if (!authorized) {
-      const [member] = await db
-        .select({ role: schema.guildMuseumMembers.role })
-        .from(schema.guildMuseumMembers)
-        .where(
-          and(
-            eq(schema.guildMuseumMembers.guildMuseumId, museum.id),
-            eq(schema.guildMuseumMembers.userId, user.userId),
-          ),
-        )
-        .limit(1);
-      authorized = member?.role === "gm" || member?.role === "officer";
-    }
-
-    if (!authorized) {
-      return NextResponse.json(
-        { error: "Only the GM or an officer can edit Guild Museum settings." },
-        { status: 403 },
-      );
-    }
+    const museum = access.museum;
 
     const isMuseumPro = isGuildMuseumSubscriptionActive(museum);
     const requestsPaidFeature =
@@ -169,9 +151,6 @@ export async function PATCH(
       },
     });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to update guild museum." }, { status: 500 });
+    return handleApiError(err, "Failed to update guild museum.");
   }
 }

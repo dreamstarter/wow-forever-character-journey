@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseHearthAndTrailLua } from "@hearth-and-trail/shared";
+import { atomicWriteText } from "./fs-utils";
 
 export interface BackupResult {
   created: boolean;
@@ -271,10 +272,7 @@ export async function restoreLatestBackup(options: {
           "SavedVariables",
           "HearthAndTrail.lua",
         );
-        await mkdir(path.dirname(targetLuaPath), { recursive: true });
-        const tmpPath = `${targetLuaPath}.${process.pid}.${Date.now()}.restore.tmp`;
-        await writeFile(tmpPath, content, "utf8");
-        await rename(tmpPath, targetLuaPath);
+        await atomicWriteText(targetLuaPath, content, "restore.tmp");
 
         restored = {
           accountName: acc,

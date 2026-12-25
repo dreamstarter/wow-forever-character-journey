@@ -1,3 +1,4 @@
+import { formatPlayed } from "@/lib/format/wow";
 import type { RaidNightAlbum } from "./types";
 
 export const DISCORD_WEBHOOK_URL_RE =
@@ -49,10 +50,7 @@ function hexToDiscordInt(hex: string | null | undefined, fallback: number): numb
 }
 
 function formatDurationShort(seconds: number): string {
-  const hrs = Math.floor(seconds / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (hrs > 0) return `${hrs}h ${mins}m`;
-  return `${Math.max(1, mins)}m`;
+  return formatPlayed(Math.max(60, seconds));
 }
 
 /**

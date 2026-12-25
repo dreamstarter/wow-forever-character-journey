@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
-import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
 import { hydrateCharacterFromBattleNet } from "@/lib/battlenet/hydration";
+import { handleApiError, parseRegionParam } from "@/lib/http/api-helpers";
 
 export async function POST(
   request: Request,
@@ -12,10 +12,8 @@ export async function POST(
   try {
     const user = await requireSessionUser();
     const { region: rawRegion, slug } = await context.params;
-    const regionParsed = RegionSchema.safeParse(rawRegion.toLowerCase());
-    if (!regionParsed.success) {
-      return NextResponse.json({ error: "Invalid region." }, { status: 400 });
-    }
+    const regionParsed = parseRegionParam(rawRegion);
+    if (!regionParsed.ok) return regionParsed.response;
 
     const body = (await request.json().catch(() => ({}))) as { force?: boolean };
     const db = getDb();
@@ -25,7 +23,7 @@ export async function POST(
       .where(
         and(
           eq(schema.characters.userId, user.userId),
-          eq(schema.characters.region, regionParsed.data),
+          eq(schema.characters.region, regionParsed.region),
           eq(schema.characters.slug, slug.toLowerCase()),
         ),
       )
@@ -41,15 +39,6 @@ export async function POST(
 
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json(
-      {
-        error: "Failed to refresh character from Battle.net.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Failed to refresh character from Battle.net.");
   }
 }

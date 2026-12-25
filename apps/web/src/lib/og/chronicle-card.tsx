@@ -9,6 +9,7 @@ import {
   getRulesetBadge,
 } from "@/lib/format/wow";
 import { OG_CACHE_CONTROL } from "./og-meta";
+import { OgBadgePill, OgCardShell, OgStatBlock } from "./satori-primitives";
 
 export const OG_SIZE = {
   width: 1200,
@@ -38,102 +39,49 @@ async function resolveSafeAvatarDataUrl(url: string | null): Promise<string | nu
 export function renderGenericOgCard(subtitle = "Chronicles of Azeroth"): ImageResponse {
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          backgroundColor: "#0b0d12",
-          padding: "44px",
-          fontFamily: "sans-serif",
-          color: "#f1ede4",
-        }}
+      <OgCardShell
+        padding="44px"
+        innerPadding="48px 56px"
+        kicker="HEARTH & TRAIL • WOW: FOREVER"
+        kickerSize="20px"
+        kickerLetterSpacing="4px"
+        badge={
+          <OgBadgePill
+            label="CHRONICLE"
+            borderColor="#8a6d29"
+            backgroundColor="#1a2030"
+            textColor="#d4af37"
+          />
+        }
+        footerLeft="hearth-and-trail.vercel.app"
+        footerRight="World of Warcraft: Forever Companion"
+        footerBorderColor="#262d3d"
+        footerPaddingTop="24px"
       >
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            border: "2px solid #8a6d29",
-            borderRadius: "24px",
-            backgroundColor: "#131722",
-            padding: "48px 56px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <div
-              style={{
-                display: "flex",
-                fontSize: "20px",
-                letterSpacing: "4px",
-                color: "#d4af37",
-                fontWeight: 700,
-              }}
-            >
-              HEARTH &amp; TRAIL • WOW: FOREVER
-            </div>
-            <div
-              style={{
-                display: "flex",
-                padding: "8px 18px",
-                borderRadius: "999px",
-                border: "1px solid #8a6d29",
-                backgroundColor: "#1a2030",
-                color: "#d4af37",
-                fontSize: "16px",
-                fontWeight: 700,
-              }}
-            >
-              CHRONICLE
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div
-              style={{
-                display: "flex",
-                fontSize: "64px",
-                fontWeight: 800,
-                color: "#f8fafc",
-                lineHeight: 1.1,
-              }}
-            >
-              {subtitle}
-            </div>
-            <div
-              style={{
-                display: "flex",
-                fontSize: "26px",
-                color: "#94a3b8",
-                lineHeight: 1.4,
-              }}
-            >
-              Level 1 to 60+ Azeroth trail maps, 19-slot Time Machine gear snapshots, and Hardcore memorials.
-            </div>
-          </div>
-
+        <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
           <div
             style={{
               display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderTop: "1px solid #262d3d",
-              paddingTop: "24px",
-              fontSize: "18px",
-              color: "#94a3b8",
+              fontSize: "64px",
+              fontWeight: 800,
+              color: "#f8fafc",
+              lineHeight: 1.1,
             }}
           >
-            <div style={{ display: "flex" }}>hearth-and-trail.vercel.app</div>
-            <div style={{ display: "flex", color: "#d4af37" }}>
-              World of Warcraft: Forever Companion
-            </div>
+            {subtitle}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              fontSize: "26px",
+              color: "#94a3b8",
+              lineHeight: 1.4,
+            }}
+          >
+            Level 1 to 60+ Azeroth trail maps, 19-slot Time Machine gear snapshots, and Hardcore memorials.
           </div>
         </div>
-      </div>
+      </OgCardShell>
     ),
     {
       ...OG_SIZE,
@@ -185,266 +133,173 @@ export async function renderChronicleOgCard(
 
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          backgroundColor: "#0b0d12",
-          padding: "36px",
-          fontFamily: "sans-serif",
-          color: "#f1ede4",
-        }}
+      <OgCardShell
+        cardBg={cardBg}
+        borderColor={borderColor}
+        kicker="HEARTH & TRAIL • WOW: FOREVER"
+        kickerColor={accentColor}
+        badge={
+          <OgBadgePill
+            label={badgeText}
+            borderColor={character.isHardcore ? "#ef4444" : rulesetBadge.border}
+            backgroundColor={character.isHardcore ? "#450a0a" : rulesetBadge.bg}
+            textColor={character.isHardcore ? "#fecaca" : rulesetBadge.text}
+            letterSpacing="1px"
+          />
+        }
+        footerLeft={`${character.region.toUpperCase()} • ${character.faction.toUpperCase()}`}
+        footerRight="hearth-and-trail.vercel.app"
       >
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            backgroundColor: cardBg,
-            border: `2px solid ${borderColor}`,
-            borderRadius: "24px",
-            padding: "40px 48px",
-          }}
-        >
-          {/* Top Header */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        {/* Center Character Identity */}
+        <div style={{ display: "flex", alignItems: "center", gap: "34px" }}>
+          {avatarDataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={avatarDataUrl}
+              width={138}
+              height={138}
+              alt={fullName}
+              style={{
+                borderRadius: "20px",
+                border: `3px solid ${accentColor}`,
+                objectFit: "cover",
+              }}
+            />
+          ) : (
             <div
               style={{
+                width: "138px",
+                height: "138px",
                 display: "flex",
-                fontSize: "19px",
-                letterSpacing: "3px",
-                color: accentColor,
-                fontWeight: 700,
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: "20px",
+                border: `3px solid ${accentColor}`,
+                backgroundColor: "#0b0d12",
+                color: classColor,
+                fontSize: "48px",
+                fontWeight: 800,
               }}
             >
-              HEARTH &amp; TRAIL • WOW: FOREVER
+              {initials || "HT"}
             </div>
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
             <div
               style={{
                 display: "flex",
-                padding: "8px 18px",
-                borderRadius: "999px",
-                border: `1px solid ${character.isHardcore ? "#ef4444" : rulesetBadge.border}`,
-                backgroundColor: character.isHardcore ? "#450a0a" : rulesetBadge.bg,
-                color: character.isHardcore ? "#fecaca" : rulesetBadge.text,
-                fontSize: "16px",
-                fontWeight: 700,
+                fontSize: "54px",
+                fontWeight: 800,
+                color: "#f8fafc",
+                lineHeight: 1.05,
+              }}
+            >
+              {fullName}
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "26px" }}>
+              <div style={{ display: "flex", color: "#e2e8f0", fontWeight: 700 }}>
+                Level {effectiveLevel} {formatRaceName(character.raceFile)}
+              </div>
+              <div style={{ display: "flex", color: classColor, fontWeight: 700 }}>
+                {formatClassName(character.classFile)}
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "16px",
+                fontSize: "19px",
+                color: "#94a3b8",
                 letterSpacing: "1px",
               }}
             >
-              {badgeText}
-            </div>
-          </div>
-
-          {/* Center Character Identity */}
-          <div style={{ display: "flex", alignItems: "center", gap: "34px" }}>
-            {avatarDataUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarDataUrl}
-                width={138}
-                height={138}
-                alt={fullName}
-                style={{
-                  borderRadius: "20px",
-                  border: `3px solid ${accentColor}`,
-                  objectFit: "cover",
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: "138px",
-                  height: "138px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: "20px",
-                  border: `3px solid ${accentColor}`,
-                  backgroundColor: "#0b0d12",
-                  color: classColor,
-                  fontSize: "48px",
-                  fontWeight: 800,
-                }}
-              >
-                {initials || "HT"}
-              </div>
-            )}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: "54px",
-                  fontWeight: 800,
-                  color: "#f8fafc",
-                  lineHeight: 1.05,
-                }}
-              >
-                {fullName}
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "26px" }}>
-                <div style={{ display: "flex", color: "#e2e8f0", fontWeight: 700 }}>
-                  Level {effectiveLevel} {formatRaceName(character.raceFile)}
-                </div>
-                <div style={{ display: "flex", color: classColor, fontWeight: 700 }}>
-                  {formatClassName(character.classFile)}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "16px",
-                  fontSize: "19px",
-                  color: "#94a3b8",
-                  letterSpacing: "1px",
-                }}
-              >
-                <div style={{ display: "flex" }}>{character.region.toUpperCase()}</div>
-                <div style={{ display: "flex" }}>•</div>
-                <div style={{ display: "flex" }}>{character.faction.toUpperCase()}</div>
-                <div style={{ display: "flex" }}>•</div>
-                <div style={{ display: "flex" }}>
-                  {character.bnetVerifiedOwner ? "Battle.net Verified" : "Local Addon Chronicle"}
-                </div>
-              </div>
-
-              {isFallen && character.fallenEpitaph && (
-                <div
-                  style={{
-                    display: "flex",
-                    marginTop: "6px",
-                    fontSize: "20px",
-                    fontStyle: "italic",
-                    color: "#fecaca",
-                  }}
-                >
-                  &ldquo;{character.fallenEpitaph.slice(0, 110)}&rdquo;
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Stats Bar */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderTop: "1px solid rgba(255,255,255,0.12)",
-              paddingTop: "22px",
-              gap: "20px",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                LEVEL
-              </div>
-              <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#d4af37" }}>
-                {effectiveLevel}
+              <div style={{ display: "flex" }}>{character.region.toUpperCase()}</div>
+              <div style={{ display: "flex" }}>•</div>
+              <div style={{ display: "flex" }}>{character.faction.toUpperCase()}</div>
+              <div style={{ display: "flex" }}>•</div>
+              <div style={{ display: "flex" }}>
+                {character.bnetVerifiedOwner ? "Battle.net Verified" : "Local Addon Chronicle"}
               </div>
             </div>
 
-            {typeof summaryStats?.bossKills === "number" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  BOSS KILLS
-                </div>
-                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#fbbf24" }}>
-                  {summaryStats.bossKills}
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  TIME PLAYED
-                </div>
-                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#f8fafc" }}>
-                  {formatPlayed(character.totalPlayedSeconds)}
-                </div>
-              </div>
-            )}
-
-            {typeof summaryStats?.totalDeaths === "number" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  DEATHS
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    fontSize: "24px",
-                    fontWeight: 700,
-                    color: summaryStats.totalDeaths > 0 ? "#f87171" : "#34d399",
-                  }}
-                >
-                  {summaryStats.totalDeaths}
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  {isFallen ? "FINAL TREASURY" : "GOLD ON HAND"}
-                </div>
-                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#d4af37" }}>
-                  {formatCopperText(character.currentMoneyCopper)}
-                </div>
-              </div>
-            )}
-
-            {summaryStats?.topLootName ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxWidth: "360px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  TOP LOOT
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    fontSize: "22px",
-                    fontWeight: 700,
-                    color: LOOT_QUALITY_HEX[summaryStats.topLootQuality ?? 3] ?? "#e2e8f0",
-                  }}
-                >
-                  {summaryStats.topLootName.slice(0, 28)}
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  {isFallen ? "FALLEN LOCATION" : "LAST SEEN"}
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    fontSize: "24px",
-                    fontWeight: 700,
-                    color: isFallen ? "#fca5a5" : "#e2e8f0",
-                  }}
-                >
-                  {zoneLabel}
-                </div>
-              </div>
-            )}
-
-            {isFallen && character.fallenKiller && (
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <div style={{ display: "flex", fontSize: "14px", color: "#94a3b8", letterSpacing: "1px" }}>
-                  SLAIN BY
-                </div>
-                <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: "#f87171" }}>
-                  {character.fallenKiller}
-                </div>
+            {isFallen && character.fallenEpitaph && (
+              <div
+                style={{
+                  display: "flex",
+                  marginTop: "6px",
+                  fontSize: "20px",
+                  fontStyle: "italic",
+                  color: "#fecaca",
+                }}
+              >
+                &ldquo;{character.fallenEpitaph.slice(0, 110)}&rdquo;
               </div>
             )}
           </div>
         </div>
-      </div>
+
+        {/* Bottom Stats Bar */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderTop: "1px solid rgba(255,255,255,0.12)",
+            paddingTop: "22px",
+            gap: "20px",
+          }}
+        >
+          <OgStatBlock label="LEVEL" value={effectiveLevel} valueColor="#d4af37" />
+
+          {typeof summaryStats?.bossKills === "number" ? (
+            <OgStatBlock label="BOSS KILLS" value={summaryStats.bossKills} valueColor="#fbbf24" />
+          ) : (
+            <OgStatBlock
+              label="TIME PLAYED"
+              value={formatPlayed(character.totalPlayedSeconds)}
+              valueColor="#f8fafc"
+            />
+          )}
+
+          {typeof summaryStats?.totalDeaths === "number" ? (
+            <OgStatBlock
+              label="DEATHS"
+              value={summaryStats.totalDeaths}
+              valueColor={summaryStats.totalDeaths > 0 ? "#f87171" : "#34d399"}
+            />
+          ) : (
+            <OgStatBlock
+              label={isFallen ? "FINAL TREASURY" : "GOLD ON HAND"}
+              value={formatCopperText(character.currentMoneyCopper)}
+              valueColor="#d4af37"
+            />
+          )}
+
+          {summaryStats?.topLootName ? (
+            <OgStatBlock
+              label="TOP LOOT"
+              value={summaryStats.topLootName.slice(0, 28)}
+              valueColor={LOOT_QUALITY_HEX[summaryStats.topLootQuality ?? 3] ?? "#e2e8f0"}
+              valueFontSize="22px"
+              maxWidth="360px"
+            />
+          ) : (
+            <OgStatBlock
+              label={isFallen ? "FALLEN LOCATION" : "LAST SEEN"}
+              value={zoneLabel}
+              valueColor={isFallen ? "#fca5a5" : "#e2e8f0"}
+            />
+          )}
+
+          {isFallen && character.fallenKiller && (
+            <OgStatBlock label="SLAIN BY" value={character.fallenKiller} valueColor="#f87171" />
+          )}
+        </div>
+      </OgCardShell>
     ),
     {
       ...OG_SIZE,
@@ -461,86 +316,40 @@ export function renderFallenHallOgCard(stats: {
 }): ImageResponse {
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          backgroundColor: "#0b0d12",
-          padding: "36px",
-          fontFamily: "sans-serif",
-          color: "#f1ede4",
-        }}
+      <OgCardShell
+        innerPadding="44px 52px"
+        cardBg="#170c0f"
+        borderColor="#991b1b"
+        kicker="HEARTH & TRAIL • HARDCORE MEMORIAL"
+        kickerColor="#f87171"
+        kickerSize="20px"
+        badge={
+          <OgBadgePill
+            label={`${stats.totalFallen} FALLEN HEROES`}
+            borderColor="#ef4444"
+            backgroundColor="#450a0a"
+            textColor="#fecaca"
+          />
+        }
+        footerLeft={
+          <div style={{ display: "flex", color: "#fca5a5" }}>
+            {stats.latestHeroName
+              ? `Most Recent Memorial: ${stats.latestHeroName}${stats.latestHeroLevel ? ` (Lv ${stats.latestHeroLevel})` : ""}${stats.latestHeroZone ? ` • ${stats.latestHeroZone}` : ""}`
+              : "One life. Zero compromises."}
+          </div>
+        }
+        footerRight={<div style={{ display: "flex", color: "#d4af37" }}>hearth-and-trail.vercel.app</div>}
+        footerFontSize="20px"
       >
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            backgroundColor: "#170c0f",
-            border: "2px solid #991b1b",
-            borderRadius: "24px",
-            padding: "44px 52px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <div
-              style={{
-                display: "flex",
-                fontSize: "20px",
-                letterSpacing: "3px",
-                color: "#f87171",
-                fontWeight: 700,
-              }}
-            >
-              HEARTH &amp; TRAIL • HARDCORE MEMORIAL
-            </div>
-            <div
-              style={{
-                display: "flex",
-                padding: "8px 18px",
-                borderRadius: "999px",
-                border: "1px solid #ef4444",
-                backgroundColor: "#450a0a",
-                color: "#fecaca",
-                fontSize: "16px",
-                fontWeight: 700,
-              }}
-            >
-              {stats.totalFallen} FALLEN HEROES
-            </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <div style={{ display: "flex", fontSize: "64px", fontWeight: 800, color: "#fef2f2" }}>
+            Hall of the Fallen
           </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div style={{ display: "flex", fontSize: "64px", fontWeight: 800, color: "#fef2f2" }}>
-              Hall of the Fallen
-            </div>
-            <div style={{ display: "flex", fontSize: "26px", color: "#cbd5e1", lineHeight: 1.4 }}>
-              Permanent memorials honoring World of Warcraft: Forever Hardcore adventurers who fell in the line of duty.
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderTop: "1px solid rgba(255,255,255,0.12)",
-              paddingTop: "22px",
-              fontSize: "20px",
-            }}
-          >
-            <div style={{ display: "flex", color: "#fca5a5" }}>
-              {stats.latestHeroName
-                ? `Most Recent Memorial: ${stats.latestHeroName}${stats.latestHeroLevel ? ` (Lv ${stats.latestHeroLevel})` : ""}${stats.latestHeroZone ? ` • ${stats.latestHeroZone}` : ""}`
-                : "One life. Zero compromises."}
-            </div>
-            <div style={{ display: "flex", color: "#d4af37" }}>hearth-and-trail.vercel.app</div>
+          <div style={{ display: "flex", fontSize: "26px", color: "#cbd5e1", lineHeight: 1.4 }}>
+            Permanent memorials honoring World of Warcraft: Forever Hardcore adventurers who fell in the line of duty.
           </div>
         </div>
-      </div>
+      </OgCardShell>
     ),
     {
       ...OG_SIZE,
@@ -584,9 +393,7 @@ export async function renderMilestoneOgCard(params: {
           : "LEVELING MILESTONE";
 
   const headline =
-    kind === "fallen"
-      ? `Fallen at Level ${level}`
-      : `Reached Level ${level}`;
+    kind === "fallen" ? `Fallen at Level ${level}` : `Reached Level ${level}`;
 
   const subline =
     kind === "fallen"
@@ -595,135 +402,81 @@ export async function renderMilestoneOgCard(params: {
 
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          backgroundColor: "#0b0d12",
-          padding: "36px",
-          fontFamily: "sans-serif",
-          color: "#f1ede4",
-        }}
+      <OgCardShell
+        cardBg={bgColor}
+        borderColor={borderColor}
+        kicker={`HEARTH & TRAIL • ${kicker}`}
+        kickerColor={accentColor}
+        kickerSize="18px"
+        badge={
+          <OgBadgePill
+            label={badge.label.toUpperCase()}
+            borderColor={character.isHardcore ? "#ef4444" : badge.border}
+            backgroundColor={character.isHardcore ? "#450a0a" : badge.bg}
+            textColor={character.isHardcore ? "#fecaca" : badge.text}
+            fontSize="15px"
+          />
+        }
+        footerLeft={`${character.region.toUpperCase()} • ${character.faction.toUpperCase()}${character.guildName ? ` • <${character.guildName}>` : ""}`}
+        footerRight="hearth-and-trail.vercel.app"
+        footerPaddingTop="20px"
       >
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            backgroundColor: bgColor,
-            border: `2px solid ${borderColor}`,
-            borderRadius: "24px",
-            padding: "40px 48px",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "34px" }}>
+          {shotDataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={shotDataUrl}
+              width={260}
+              height={156}
+              alt="Milestone Moment"
+              style={{
+                borderRadius: "16px",
+                border: `2px solid ${accentColor}`,
+                objectFit: "cover",
+              }}
+            />
+          ) : avatarDataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={avatarDataUrl}
+              width={138}
+              height={138}
+              alt={character.firstName}
+              style={{
+                borderRadius: "20px",
+                border: `3px solid ${accentColor}`,
+                objectFit: "cover",
+              }}
+            />
+          ) : null}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
+            <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: classColor }}>
+              {character.firstName} {character.surname} • {formatRaceName(character.raceFile)}{" "}
+              {formatClassName(character.classFile)}
+            </div>
             <div
               style={{
                 display: "flex",
-                fontSize: "18px",
-                letterSpacing: "3px",
-                color: accentColor,
-                fontWeight: 700,
+                fontSize: "58px",
+                fontWeight: 800,
+                color: isFallen ? "#fecaca" : "#f8fafc",
+                lineHeight: 1.05,
               }}
             >
-              HEARTH &amp; TRAIL • {kicker}
+              {headline}
             </div>
-            <div
-              style={{
-                display: "flex",
-                padding: "8px 18px",
-                borderRadius: "999px",
-                border: `1px solid ${character.isHardcore ? "#ef4444" : badge.border}`,
-                backgroundColor: character.isHardcore ? "#450a0a" : badge.bg,
-                color: character.isHardcore ? "#fecaca" : badge.text,
-                fontSize: "15px",
-                fontWeight: 700,
-              }}
-            >
-              {badge.label.toUpperCase()}
+            <div style={{ display: "flex", fontSize: "24px", color: "#cbd5e1" }}>
+              {subline}
             </div>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "34px" }}>
-            {shotDataUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={shotDataUrl}
-                width={260}
-                height={156}
-                alt="Milestone Moment"
-                style={{
-                  borderRadius: "16px",
-                  border: `2px solid ${accentColor}`,
-                  objectFit: "cover",
-                }}
-              />
-            ) : avatarDataUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={avatarDataUrl}
-                width={138}
-                height={138}
-                alt={character.firstName}
-                style={{
-                  borderRadius: "20px",
-                  border: `3px solid ${accentColor}`,
-                  objectFit: "cover",
-                }}
-              />
-            ) : null}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
-              <div style={{ display: "flex", fontSize: "24px", fontWeight: 700, color: classColor }}>
-                {character.firstName} {character.surname} • {formatRaceName(character.raceFile)}{" "}
-                {formatClassName(character.classFile)}
+            {epitaph && (
+              <div style={{ display: "flex", fontSize: "19px", fontStyle: "italic", color: "#fca5a5" }}>
+                &ldquo;{epitaph.slice(0, 110)}&rdquo;
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: "58px",
-                  fontWeight: 800,
-                  color: isFallen ? "#fecaca" : "#f8fafc",
-                  lineHeight: 1.05,
-                }}
-              >
-                {headline}
-              </div>
-              <div style={{ display: "flex", fontSize: "24px", color: "#cbd5e1" }}>
-                {subline}
-              </div>
-              {epitaph && (
-                <div style={{ display: "flex", fontSize: "19px", fontStyle: "italic", color: "#fca5a5" }}>
-                  &ldquo;{epitaph.slice(0, 110)}&rdquo;
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderTop: "1px solid rgba(255,255,255,0.12)",
-              paddingTop: "20px",
-              fontSize: "18px",
-              color: "#94a3b8",
-            }}
-          >
-            <div style={{ display: "flex" }}>
-              {character.region.toUpperCase()} • {character.faction.toUpperCase()}
-              {character.guildName ? ` • <${character.guildName}>` : ""}
-            </div>
-            <div style={{ display: "flex", color: accentColor }}>
-              hearth-and-trail.vercel.app
-            </div>
+            )}
           </div>
         </div>
-      </div>
+      </OgCardShell>
     ),
     {
       ...OG_SIZE,

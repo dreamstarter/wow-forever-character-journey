@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import type { Region } from "@hearth-and-trail/shared";
+import { and, asc, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { enrichRosterRows } from "@/lib/chronicle/load-chronicle";
+import { publicDirectoryCharacterWhere } from "@/lib/chronicle/predicates";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import {
   buildGuildChroniclePath,
@@ -30,41 +30,6 @@ export interface PublicRosterPayload {
     faction: string;
     href: string;
   }>;
-}
-
-export interface GuildMilestoneSummary {
-  id: string;
-  eventType: string;
-  occurredAt: string;
-  level: number;
-  zoneName: string | null;
-  killerName: string | null;
-  character: {
-    firstName: string;
-    surname: string;
-    classFile: string;
-    sharePath: string;
-  };
-}
-
-export interface GuildChroniclePayload {
-  region: string;
-  faction: "alliance" | "horde" | "neutral";
-  guildName: string;
-  guildSlug: string;
-  livingMembers: RosterCharacterSummary[];
-  fallenMembers: RosterCharacterSummary[];
-  stats: {
-    memberCount: number;
-    livingCount: number;
-    fallenCount: number;
-    avgLevel: number;
-    maxLevel: number;
-    totalPlayedSeconds: number;
-    hardcoreAlive: number;
-  };
-  classBreakdown: Array<{ classFile: string; count: number }>;
-  recentMilestones: GuildMilestoneSummary[];
 }
 
 export interface ActiveGuildListing {
@@ -114,13 +79,7 @@ export async function loadPublicUserRoster(
   const charRows = await db
     .select()
     .from(schema.characters)
-    .where(
-      and(
-        eq(schema.characters.userId, profile.id),
-        eq(schema.characters.isPublic, true),
-        eq(schema.characters.allowDirectoryListing, true),
-      ),
-    )
+    .where(and(eq(schema.characters.userId, profile.id), publicDirectoryCharacterWhere()))
     .orderBy(desc(schema.characters.currentLevel), asc(schema.characters.firstName));
 
   const characters = await enrichRosterRows(charRows);
@@ -176,141 +135,6 @@ export async function loadPublicUserRoster(
       hardcoreFallen,
     },
     guilds: Array.from(guildMap.values()),
-  };
-}
-
-/**
- * Loads a realmless Guild Chronicle (`/g/[region]/[faction]/[guild_slug]`) containing
- * only members who opted into `is_public = true AND guild_opt_in = true`.
- */
-export async function loadGuildChronicle(params: {
-  region: Region;
-  faction: string;
-  guildSlug: string;
-}): Promise<GuildChroniclePayload | null> {
-  const region = params.region.toLowerCase();
-  const factionSlug = normalizeFactionSlug(params.faction);
-  const guildSlug = params.guildSlug.toLowerCase();
-
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(schema.characters)
-    .where(
-      and(
-        eq(schema.characters.region, region),
-        sql`lower(${schema.characters.faction}) = ${factionSlug}`,
-        eq(schema.characters.guildSlug, guildSlug),
-        eq(schema.characters.isPublic, true),
-        eq(schema.characters.guildOptIn, true),
-      ),
-    )
-    .orderBy(desc(schema.characters.currentLevel), asc(schema.characters.firstName));
-
-  if (rows.length === 0) {
-    return null;
-  }
-
-  const members = await enrichRosterRows(rows);
-  const guildName = members[0]!.guildName ?? guildSlug;
-
-  const livingMembers: RosterCharacterSummary[] = [];
-  const fallenMembers: RosterCharacterSummary[] = [];
-  const classCounts = new Map<string, number>();
-
-  let levelSum = 0;
-  let maxLevel = 0;
-  let totalPlayedSeconds = 0;
-  let hardcoreAlive = 0;
-
-  for (const m of members) {
-    levelSum += m.currentLevel;
-    if (m.currentLevel > maxLevel) maxLevel = m.currentLevel;
-    totalPlayedSeconds += m.totalPlayedSeconds;
-
-    classCounts.set(m.classFile, (classCounts.get(m.classFile) ?? 0) + 1);
-
-    if (m.isHardcore && m.hcStatus === "fallen") {
-      fallenMembers.push(m);
-    } else {
-      livingMembers.push(m);
-      if (m.isHardcore) {
-        hardcoreAlive += 1;
-      }
-    }
-  }
-
-  const memberById = new Map(members.map((m) => [m.id, m]));
-  const memberIds = members.map((m) => m.id);
-
-  const milestoneRows = await db
-    .select({
-      id: schema.journeyEvents.id,
-      characterId: schema.journeyEvents.characterId,
-      eventType: schema.journeyEvents.eventType,
-      occurredAt: schema.journeyEvents.occurredAt,
-      level: schema.journeyEvents.level,
-      zoneName: schema.journeyEvents.zoneName,
-      payload: schema.journeyEvents.payload,
-    })
-    .from(schema.journeyEvents)
-    .where(
-      and(
-        inArray(schema.journeyEvents.characterId, memberIds),
-        inArray(schema.journeyEvents.eventType, ["LEVEL_UP", "DEATH"]),
-      ),
-    )
-    .orderBy(desc(schema.journeyEvents.occurredAt))
-    .limit(18);
-
-  const recentMilestones: GuildMilestoneSummary[] = [];
-  for (const ev of milestoneRows) {
-    const member = memberById.get(ev.characterId);
-    if (!member) continue;
-    const rawKiller = ev.payload?.killerName;
-    const sharePath =
-      member.isPublic && member.bnetVerifiedOwner
-        ? `/c/${member.region}/${member.slug}`
-        : `/c/s/${member.shareId}`;
-
-    recentMilestones.push({
-      id: ev.id,
-      eventType: ev.eventType,
-      occurredAt: ev.occurredAt.toISOString(),
-      level: ev.level,
-      zoneName: ev.zoneName,
-      killerName: typeof rawKiller === "string" && rawKiller ? rawKiller : null,
-      character: {
-        firstName: member.firstName,
-        surname: member.surname,
-        classFile: member.classFile,
-        sharePath,
-      },
-    });
-  }
-
-  const classBreakdown = Array.from(classCounts.entries())
-    .map(([classFile, count]) => ({ classFile, count }))
-    .sort((a, b) => b.count - a.count || a.classFile.localeCompare(b.classFile));
-
-  return {
-    region,
-    faction: factionSlug,
-    guildName,
-    guildSlug,
-    livingMembers,
-    fallenMembers,
-    stats: {
-      memberCount: members.length,
-      livingCount: livingMembers.length,
-      fallenCount: fallenMembers.length,
-      avgLevel: Math.round(levelSum / members.length),
-      maxLevel,
-      totalPlayedSeconds,
-      hardcoreAlive,
-    },
-    classBreakdown,
-    recentMilestones,
   };
 }
 

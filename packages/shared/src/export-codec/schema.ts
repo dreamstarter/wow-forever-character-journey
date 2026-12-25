@@ -4,7 +4,7 @@ import {
   EventTypeSchema,
   PartyMemberSchema,
   RegionSchema,
-  RulesetSlugSchema,
+  RulesetInputSchema,
 } from "../schemas/sync";
 
 export const EXPORT_PREFIX = "HT1:";
@@ -15,12 +15,7 @@ export const ExportMetaSchema = z.object({
   schemaVersion: z.number().int().positive().default(2),
   addonVersion: z.string().min(1).optional(),
   region: RegionSchema.default("us"),
-  ruleset: z
-    .union([
-      RulesetSlugSchema,
-      z.enum(["Normal", "PvP", "RP", "RP-PvP", "Hardcore"]),
-    ])
-    .default("Normal"),
+  ruleset: RulesetInputSchema.default("Normal"),
   isHardcore: z.boolean().default(false),
   realm: z.string().min(1).optional(),
   name: z.string().min(1),

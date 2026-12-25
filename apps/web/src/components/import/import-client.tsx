@@ -20,6 +20,7 @@ import {
   getMockLevel60ExportString,
   type DecodedChronicleExport,
 } from "@hearth-and-trail/shared/export-codec";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { ChronicleWorkspaceClient } from "@/components/chronicle/chronicle-workspace-client";
 import {
   buildWorkspaceFromImportPayload,
@@ -38,7 +39,7 @@ export function ImportClient() {
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareResult, setShareResult] = useState<ShareResult | null>(null);
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const { isCopied, copy } = useCopyToClipboard();
 
   const parseOutcome = useMemo<{
     decoded: DecodedChronicleExport | null;
@@ -99,15 +100,9 @@ export function ImportClient() {
   }
 
   async function copyFullUrl(path: string) {
-    try {
-      const fullUrl =
-        typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
-      await navigator.clipboard.writeText(fullUrl);
-      setCopiedPath(path);
-      setTimeout(() => setCopiedPath((prev) => (prev === path ? null : prev)), 2000);
-    } catch {
-      // Clipboard API may be blocked in insecure contexts
-    }
+    const fullUrl =
+      typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+    await copy(fullUrl, path);
   }
 
   return (
@@ -257,7 +252,7 @@ export function ImportClient() {
                     aria-label={`Copy ${link.label}`}
                     className="rounded p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
-                    {copiedPath === link.path ? (
+                    {isCopied(link.path) ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
                     ) : (
                       <Copy className="h-3.5 w-3.5" />

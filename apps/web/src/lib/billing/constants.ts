@@ -1,5 +1,24 @@
 export type PlanTier = "free" | "solo_pro";
-export type ProfileTheme = "standard" | "parchment" | "dark_fantasy" | "class_themed";
+
+export const PROFILE_THEMES = [
+  "standard",
+  "parchment",
+  "dark_fantasy",
+  "class_themed",
+] as const;
+
+export type ProfileTheme = (typeof PROFILE_THEMES)[number];
+
+export function isProfileTheme(value: unknown): value is ProfileTheme {
+  return typeof value === "string" && (PROFILE_THEMES as readonly string[]).includes(value);
+}
+
+export function parseProfileTheme(
+  value: unknown,
+  fallback: ProfileTheme = "standard",
+): ProfileTheme {
+  return isProfileTheme(value) ? value : fallback;
+}
 
 export const FREE_TIER_MAX_CHARACTERS = 1;
 export const FREE_TIER_MAX_SCREENSHOTS = 20;

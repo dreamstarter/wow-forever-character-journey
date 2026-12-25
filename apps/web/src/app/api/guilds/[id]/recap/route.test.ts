@@ -12,10 +12,10 @@ vi.mock("@/lib/auth/resolve-request-user", () => ({
 
 vi.mock("@/lib/env", () => ({
   getTokenEncryptionKey: () => "0".repeat(64),
-  getStripeEnv: () => ({ appUrl: "https://hearth-and-trail.vercel.app" }),
+  getAppUrl: () => "https://hearth-and-trail.vercel.app",
 }));
 
-vi.mock("@/lib/billing/stripe", () => ({
+vi.mock("@/lib/http/origin", () => ({
   resolveAppOrigin: () => "https://hearth-and-trail.vercel.app",
 }));
 

@@ -1,6 +1,6 @@
 local _, HT = ...
 
-local eventFrame = CreateFrame("Frame", "HearthAndTrailEventFrame")
+local eventFrame = CreateFrame("Frame")
 HT.eventFrame = eventFrame
 
 local lastMoney = nil
@@ -14,13 +14,6 @@ local lastVaultRefreshUptime = 0
 local turnedInQuests = {}
 local recentBossKills = {}
 local lastHonorableKills = nil
-
-local function CancelTimer(timer)
-  if timer and type(timer.Cancel) == "function" then
-    HT.SafeCall(timer.Cancel, timer)
-  end
-  return nil
-end
 
 local function TakeMilestoneScreenshot(now)
   if type(HT.CaptureCleanScreenshot) == "function" then
@@ -56,11 +49,9 @@ function HT.RequestTimePlayed()
   end
 end
 
-HT.RequestTimePlayedSilent = HT.RequestTimePlayed
-
 --- Flushes accumulated copper changes into a `MONEY_DELTA` event.
 function HT.FlushPendingMoney()
-  moneyTimer = CancelTimer(moneyTimer)
+  moneyTimer = HT.CancelTimer(moneyTimer)
   local delta = pendingMoneyDelta
   pendingMoneyDelta = 0
 
@@ -94,20 +85,11 @@ end
 local function OnPlayerLogin()
   local entry = HT.GetCharacterEntry()
 
-  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  lastMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
-  if lastMoney > 0 then
-    HT.lastKnownNonZeroMoney = lastMoney
-  end
+  lastMoney = HT.GetPlayerMoneySafe(false)
   pendingMoneyDelta = 0
 
   local loc = HT.GetLocationInfo()
-  lastZoneKey = string.format(
-    "%s:%s:%s",
-    tostring(loc.mapId or 0),
-    tostring(loc.zone or ""),
-    tostring(loc.instanceId or 0)
-  )
+  lastZoneKey = HT.BuildZoneKey(loc.mapId, loc.zone, loc.instanceId)
   lastZoneEventUptime = HT.GetUptime()
 
   HT.AppendEvent("LOGIN", {
@@ -124,7 +106,7 @@ local function OnPlayerLogin()
     HT.CaptureSnapshot("GEAR_CHANGE")
   end
 
-  HT.RequestTimePlayedSilent()
+  HT.RequestTimePlayed()
   lastHonorableKills = ReadHonorableKillsSafe()
   if type(RequestRaidInfo) == "function" then
     HT.SafeCall(RequestRaidInfo)
@@ -168,9 +150,7 @@ local function OnTimePlayedMsg(totalTimePlayed, levelTimePlayed)
 end
 
 local function OnPlayerLevelUp(newLevel)
-  local levelOk, unitLevel = HT.SafeCall(UnitLevel, "player")
-  local fallbackLevel = levelOk and HT.SafeNumber(unitLevel, 1) or 1
-  local level = math.floor(math.max(1, HT.SafeNumber(newLevel, fallbackLevel)))
+  local level = HT.GetPlayerLevelSafe(newLevel)
 
   local now = HT.GetTimestamp()
   local settings = HT.GetSettings()
@@ -193,18 +173,13 @@ local function OnPlayerLevelUp(newLevel)
   })
 
   HT.CaptureSnapshot("LEVEL_UP", { level = level })
-  HT.RequestTimePlayedSilent()
+  HT.RequestTimePlayed()
 end
 
 local function OnZoneChangedNewArea()
   local loc = HT.GetLocationInfo()
   local nowUptime = HT.GetUptime()
-  local zoneKey = string.format(
-    "%s:%s:%s",
-    tostring(loc.mapId or 0),
-    tostring(loc.zone or ""),
-    tostring(loc.instanceId or 0)
-  )
+  local zoneKey = HT.BuildZoneKey(loc.mapId, loc.zone, loc.instanceId)
 
   if zoneKey == lastZoneKey and (nowUptime - lastZoneEventUptime) < 15 then
     return
@@ -218,7 +193,7 @@ local function OnZoneChangedNewArea()
 
   local entry = HT.GetCharacterEntry()
   local isFirstVisit = false
-  if zoneKey ~= "0::0" then
+  if zoneKey then
     entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
     if entry.visitedZones[zoneKey] == nil then
       entry.visitedZones[zoneKey] = HT.GetTimestamp()
@@ -538,11 +513,7 @@ local function OnChatMsgLoot(text)
 end
 
 local function OnPlayerMoney()
-  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  local currentMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
-  if currentMoney > 0 then
-    HT.lastKnownNonZeroMoney = currentMoney
-  end
+  local currentMoney = HT.GetPlayerMoneySafe(false)
 
   if lastMoney == nil then
     lastMoney = currentMoney
@@ -562,7 +533,7 @@ local function OnPlayerMoney()
     return
   end
 
-  moneyTimer = CancelTimer(moneyTimer)
+  moneyTimer = HT.CancelTimer(moneyTimer)
   moneyTimer = C_Timer.NewTimer(10, function()
     HT.FlushPendingMoney()
   end)
@@ -570,7 +541,7 @@ end
 
 local function OnPlayerEquipmentChanged(equipmentSlot, hasCurrent)
   local _ = equipmentSlot, hasCurrent
-  gearTimer = CancelTimer(gearTimer)
+  gearTimer = HT.CancelTimer(gearTimer)
 
   if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
     gearTimer = C_Timer.NewTimer(30, function()
@@ -584,7 +555,7 @@ end
 
 local function OnBankFrameOpened()
   HT.bankOpen = true
-  bankTimer = CancelTimer(bankTimer)
+  bankTimer = HT.CancelTimer(bankTimer)
   if type(HT.CaptureVaultSnapshot) == "function" then
     HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_OPEN")
   end
@@ -594,7 +565,7 @@ local function OnPlayerBankSlotsChanged()
   if HT.bankOpen ~= true then
     return
   end
-  bankTimer = CancelTimer(bankTimer)
+  bankTimer = HT.CancelTimer(bankTimer)
   if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
     bankTimer = C_Timer.NewTimer(2, function()
       bankTimer = nil
@@ -608,7 +579,7 @@ local function OnPlayerBankSlotsChanged()
 end
 
 local function OnBankFrameClosed()
-  bankTimer = CancelTimer(bankTimer)
+  bankTimer = HT.CancelTimer(bankTimer)
   if type(HT.CaptureVaultSnapshot) == "function" then
     HT.SafeCall(HT.CaptureVaultSnapshot, "BANK_CLOSE")
   end
@@ -616,8 +587,8 @@ local function OnBankFrameClosed()
 end
 
 local function OnPlayerLogout()
-  gearTimer = CancelTimer(gearTimer)
-  bankTimer = CancelTimer(bankTimer)
+  gearTimer = HT.CancelTimer(gearTimer)
+  bankTimer = HT.CancelTimer(bankTimer)
   HT.FlushPendingMoney()
 
   local entry = HT.GetCharacterEntry()
@@ -627,11 +598,7 @@ local function OnPlayerLogout()
     entry.meta.lastSavedAt = now
   end
 
-  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  local logoutMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
-  if logoutMoney == 0 and HT.lastKnownNonZeroMoney and HT.lastKnownNonZeroMoney > 0 then
-    logoutMoney = HT.lastKnownNonZeroMoney
-  end
+  local logoutMoney = HT.GetPlayerMoneySafe(true)
 
   HT.AppendEvent("LOGOUT", {
     sessionSeconds = math.floor(HT.GetUptime()),

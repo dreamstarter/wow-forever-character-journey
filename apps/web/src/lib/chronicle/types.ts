@@ -1,3 +1,5 @@
+import type { EquipmentSlot } from "@hearth-and-trail/shared/vault";
+import type { ProfileTheme } from "@/lib/billing/constants";
 import type { ChronicleAnalytics } from "./analytics";
 import type { ChronicleBenchmarks } from "./benchmarks";
 
@@ -34,7 +36,7 @@ export interface ChronicleCharacterDto {
   avatarUrl: string | null;
   renderUrl: string | null;
   bnetSyncStatus: string;
-  profileTheme?: "standard" | "parchment" | "dark_fantasy" | "class_themed";
+  profileTheme?: ProfileTheme;
   lastAddonSyncAt: string | null;
   lastBnetSyncAt: string | null;
 }
@@ -69,13 +71,7 @@ export interface ChronicleScreenshotDto {
   signedUrl: string | null;
 }
 
-export interface SnapshotEquipmentEntry {
-  itemId: number;
-  enchantId?: number;
-  name?: string;
-  quality?: string | number;
-  itemLevel?: number;
-}
+export type SnapshotEquipmentEntry = EquipmentSlot;
 
 export interface ChronicleSnapshotDto {
   id: string;
@@ -127,40 +123,9 @@ export interface ChronicleWorkspacePayload {
   benchmarks?: ChronicleBenchmarks;
 }
 
-export interface RosterCharacterSummary {
-  id: string;
-  shareId: string;
-  region: string;
-  firstName: string;
-  surname: string;
-  slug: string;
-  rulesetSlug: string;
-  isHardcore: boolean;
-  hcStatus: "alive" | "fallen";
-  fallenLevel: number | null;
-  fallenZone: string | null;
-  fallenKiller: string | null;
-  fallenEpitaph: string | null;
-  classFile: string;
-  raceFile: string;
-  faction: string;
-  currentLevel: number;
-  currentMoneyCopper: number;
-  totalPlayedSeconds: number;
-  isPublic: boolean;
-  allowDirectoryListing?: boolean;
-  guildOptIn?: boolean;
-  leaderboardOptIn?: boolean;
-  guildName?: string | null;
-  guildSlug?: string | null;
-  guildRank?: string | null;
-  bnetVerifiedOwner: boolean;
-  avatarUrl: string | null;
-  renderUrl: string | null;
-  bnetSyncStatus: string;
+export interface RosterCharacterSummary
+  extends Omit<ChronicleCharacterDto, "fallenAt" | "fallenEventId" | "profileTheme"> {
   lastZone: string | null;
-  lastAddonSyncAt: string | null;
-  lastBnetSyncAt: string | null;
   counts: {
     events: number;
     snapshots: number;

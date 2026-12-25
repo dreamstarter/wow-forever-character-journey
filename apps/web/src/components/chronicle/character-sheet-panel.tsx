@@ -21,7 +21,11 @@ import type {
   ChronicleSnapshotDto,
   StaticItemDto,
 } from "@/lib/chronicle/types";
-import { getWowheadAchievementUrl } from "@/lib/format/wow";
+import {
+  formatMediumDate,
+  getReputationStandingStyle,
+  getWowheadAchievementUrl,
+} from "@/lib/format/wow";
 
 interface CharacterSheetPanelProps {
   character: ChronicleCharacterDto;
@@ -35,47 +39,8 @@ function getStandingStyles(standingName: string): {
   badgeClass: string;
   barColor: string;
 } {
-  const lower = standingName.trim().toLowerCase();
-  if (lower.includes("exalted")) {
-    return {
-      badgeClass: "border-cyan-600/60 bg-cyan-950/50 text-cyan-200",
-      barColor: "#22d3ee",
-    };
-  }
-  if (lower.includes("revered")) {
-    return {
-      badgeClass: "border-teal-600/60 bg-teal-950/50 text-teal-200",
-      barColor: "#14b8a6",
-    };
-  }
-  if (lower.includes("honored")) {
-    return {
-      badgeClass: "border-emerald-600/60 bg-emerald-950/50 text-emerald-200",
-      barColor: "#10b981",
-    };
-  }
-  if (lower.includes("friendly")) {
-    return {
-      badgeClass: "border-lime-600/60 bg-lime-950/50 text-lime-200",
-      barColor: "#84cc16",
-    };
-  }
-  if (lower.includes("neutral")) {
-    return {
-      badgeClass: "border-amber-600/60 bg-amber-950/40 text-amber-200",
-      barColor: "#f59e0b",
-    };
-  }
-  if (lower.includes("unfriendly") || lower.includes("hostile") || lower.includes("hated")) {
-    return {
-      badgeClass: "border-red-700/60 bg-red-950/50 text-red-200",
-      barColor: "#ef4444",
-    };
-  }
-  return {
-    badgeClass: "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]",
-    barColor: "var(--accent-gold)",
-  };
+  const style = getReputationStandingStyle(standingName);
+  return { badgeClass: style.badgeClass, barColor: style.bar };
 }
 
 export function CharacterSheetPanel({
@@ -485,11 +450,7 @@ export function CharacterSheetPanel({
             ) : (
               <ul className="mt-3 divide-y divide-[var(--border-subtle)]/60">
                 {summary.achievements.recentEvents.map((ach) => {
-                  const dateText = new Date(ach.timestampMs).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  });
+                  const dateText = formatMediumDate(ach.timestampMs);
                   return (
                     <li
                       key={`${ach.id ?? ach.name}-${ach.timestampMs}`}

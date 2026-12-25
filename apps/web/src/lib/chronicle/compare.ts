@@ -5,6 +5,7 @@ import {
   type ZoneTimeSource,
 } from "./analytics";
 import type { LevelingCohortBenchmark } from "./benchmarks";
+import type { ChronicleCharacterDto } from "./types";
 
 export const COMPARE_SERIES_COLORS = [
   "#d4af37",
@@ -19,26 +20,27 @@ export const COHORT_MEDIAN_SERIES_KEY = "__cohort_median__";
 
 export type CompareNormalizeMode = "none" | "class" | "ruleset" | "class_ruleset";
 
-export interface CompareCharacterMeta {
-  id: string;
-  shareId: string;
-  region: string;
-  firstName: string;
-  surname: string;
-  slug: string;
-  rulesetSlug: string;
-  isHardcore: boolean;
-  hcStatus: "alive" | "fallen";
-  classFile: string;
-  raceFile: string;
-  faction: string;
-  currentLevel: number;
-  currentMoneyCopper: number;
-  totalPlayedSeconds: number;
-  isPublic: boolean;
-  bnetVerifiedOwner: boolean;
-  avatarUrl: string | null;
-}
+export type CompareCharacterMeta = Pick<
+  ChronicleCharacterDto,
+  | "id"
+  | "shareId"
+  | "region"
+  | "firstName"
+  | "surname"
+  | "slug"
+  | "rulesetSlug"
+  | "isHardcore"
+  | "hcStatus"
+  | "classFile"
+  | "raceFile"
+  | "faction"
+  | "currentLevel"
+  | "currentMoneyCopper"
+  | "totalPlayedSeconds"
+  | "isPublic"
+  | "bnetVerifiedOwner"
+  | "avatarUrl"
+>;
 
 export interface CompareCharacterInput {
   character: CompareCharacterMeta;

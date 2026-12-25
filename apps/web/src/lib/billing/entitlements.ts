@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import {
   FREE_TIER_MAX_CHARACTERS,
@@ -49,19 +49,28 @@ export interface UserEntitlements {
   paidKeepsakeCharacterIds: string[];
 }
 
+const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
+
+function isSubscriptionPeriodActive(
+  status: string | null | undefined,
+  currentPeriodEnd: Date | null | undefined,
+): boolean {
+  const normalizedStatus = status ?? null;
+  const statusOk = normalizedStatus === null || ACTIVE_SUBSCRIPTION_STATUSES.has(normalizedStatus);
+  const notExpired =
+    !currentPeriodEnd || currentPeriodEnd.getTime() > Date.now() - 24 * 3600 * 1000;
+  return statusOk && notExpired;
+}
+
 export function isGuildMuseumSubscriptionActive(row: {
   planTier: string | null | undefined;
   subscriptionStatus: string | null | undefined;
   subscriptionCurrentPeriodEnd: Date | null | undefined;
 }): boolean {
-  if (row.planTier !== "guild_museum") return false;
-  const activeStatuses = new Set(["active", "trialing"]);
-  const status = row.subscriptionStatus ?? null;
-  const statusOk = status === null || activeStatuses.has(status);
-  const notExpired =
-    !row.subscriptionCurrentPeriodEnd ||
-    row.subscriptionCurrentPeriodEnd.getTime() > Date.now() - 24 * 3600 * 1000;
-  return statusOk && notExpired;
+  return (
+    row.planTier === "guild_museum" &&
+    isSubscriptionPeriodActive(row.subscriptionStatus, row.subscriptionCurrentPeriodEnd)
+  );
 }
 
 /**
@@ -69,11 +78,8 @@ export function isGuildMuseumSubscriptionActive(row: {
  */
 export function evaluateEntitlements(input: EntitlementEvaluationInput): UserEntitlements {
   const status = input.subscriptionStatus ?? null;
-  const activeStatuses = new Set(["active", "trialing"]);
-  const hasActiveStatus = status === null || activeStatuses.has(status);
-  const notExpired =
-    !input.currentPeriodEnd || input.currentPeriodEnd.getTime() > Date.now() - 24 * 3600 * 1000;
-  const isSoloPro = input.planTier === "solo_pro" && hasActiveStatus && notExpired;
+  const isSoloPro =
+    input.planTier === "solo_pro" && isSubscriptionPeriodActive(status, input.currentPeriodEnd);
 
   const maxCharacters = isSoloPro ? null : FREE_TIER_MAX_CHARACTERS;
   const maxScreenshots = isSoloPro ? null : FREE_TIER_MAX_SCREENSHOTS;
@@ -103,47 +109,44 @@ export function evaluateEntitlements(input: EntitlementEvaluationInput): UserEnt
 export async function getUserEntitlements(userId: string): Promise<UserEntitlements> {
   const db = getDb();
 
-  const [profile] = await db
-    .select({
-      planTier: schema.profiles.planTier,
-      subscriptionStatus: schema.profiles.subscriptionStatus,
-      subscriptionCurrentPeriodEnd: schema.profiles.subscriptionCurrentPeriodEnd,
-    })
-    .from(schema.profiles)
-    .where(eq(schema.profiles.id, userId))
-    .limit(1);
-
-  const userChars = await db
-    .select({ id: schema.characters.id })
-    .from(schema.characters)
-    .where(eq(schema.characters.userId, userId));
-
-  const charIds = userChars.map((c) => c.id);
-  let cloudScreenshots = 0;
-
-  if (charIds.length > 0) {
-    const [shotCount] = await db
+  const [profileRows, userChars, shotCountRows, paidOrders] = await Promise.all([
+    db
+      .select({
+        planTier: schema.profiles.planTier,
+        subscriptionStatus: schema.profiles.subscriptionStatus,
+        subscriptionCurrentPeriodEnd: schema.profiles.subscriptionCurrentPeriodEnd,
+      })
+      .from(schema.profiles)
+      .where(eq(schema.profiles.id, userId))
+      .limit(1),
+    db
+      .select({ id: schema.characters.id })
+      .from(schema.characters)
+      .where(eq(schema.characters.userId, userId)),
+    db
       .select({ count: sql<number>`count(*)::int` })
       .from(schema.screenshots)
-      .where(inArray(schema.screenshots.characterId, charIds));
-    cloudScreenshots = shotCount?.count ?? 0;
-  }
-
-  const paidOrders = await db
-    .select({ characterId: schema.keepsakeOrders.characterId })
-    .from(schema.keepsakeOrders)
-    .where(
-      and(
-        eq(schema.keepsakeOrders.userId, userId),
-        eq(schema.keepsakeOrders.status, "paid"),
+      .innerJoin(schema.characters, eq(schema.screenshots.characterId, schema.characters.id))
+      .where(eq(schema.characters.userId, userId)),
+    db
+      .select({ characterId: schema.keepsakeOrders.characterId })
+      .from(schema.keepsakeOrders)
+      .where(
+        and(
+          eq(schema.keepsakeOrders.userId, userId),
+          eq(schema.keepsakeOrders.status, "paid"),
+        ),
       ),
-    );
+  ]);
+
+  const profile = profileRows[0];
+  const cloudScreenshots = shotCountRows[0]?.count ?? 0;
 
   return evaluateEntitlements({
     planTier: profile?.planTier,
     subscriptionStatus: profile?.subscriptionStatus,
     currentPeriodEnd: profile?.subscriptionCurrentPeriodEnd,
-    activeCharacters: charIds.length,
+    activeCharacters: userChars.length,
     cloudScreenshots,
     paidKeepsakeCharacterIds: paidOrders.map((o) => o.characterId),
   });

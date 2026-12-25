@@ -84,10 +84,16 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "4/5 Bundling HearthAndTrail WoW addon and player helpers..."
 $OutAddonDir = Join-Path $ReleaseRoot "HearthAndTrail"
 New-Item -ItemType Directory -Path $OutAddonDir -Force | Out-Null
-Get-ChildItem -Path $AddonSource -File | Where-Object {
+Get-ChildItem -Path $AddonSource -Recurse -File | Where-Object {
   $_.Extension -eq ".toc" -or $_.Extension -eq ".lua"
 } | ForEach-Object {
-  Copy-Item -Path $_.FullName -Destination (Join-Path $OutAddonDir $_.Name) -Force
+  $RelativePath = $_.FullName.Substring($AddonSource.Length).TrimStart('\', '/')
+  $DestPath = Join-Path $OutAddonDir $RelativePath
+  $DestParent = Split-Path -Path $DestPath -Parent
+  if (-not (Test-Path $DestParent)) {
+    New-Item -ItemType Directory -Path $DestParent -Force | Out-Null
+  }
+  Copy-Item -Path $_.FullName -Destination $DestPath -Force
 }
 
 $ConfigureBat = @"

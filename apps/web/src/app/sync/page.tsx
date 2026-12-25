@@ -1,4 +1,4 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import {
   SyncCenterClient,
   type SyncCharacterOverview,
@@ -6,6 +6,7 @@ import {
 } from "@/components/sync/sync-center-client";
 import { getDb, schema } from "@/db";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import { loadOwnedRosterCharacters } from "@/lib/chronicle/load-chronicle";
 import type { SyncTokenHealthSummary } from "@/lib/sync/diagnostics";
 import { loadUserSyncTokenHealth } from "@/lib/sync/token-health";
 
@@ -38,83 +39,8 @@ export default async function SyncPage({
 
     bnetBattletag = profile?.bnetBattletag ?? null;
 
-    const chars = await db
-      .select()
-      .from(schema.characters)
-      .where(eq(schema.characters.userId, user.userId))
-      .orderBy(desc(schema.characters.lastAddonSyncAt), desc(schema.characters.currentLevel));
-
-    const charIds = chars.map((c) => c.id);
-    const eventCounts = new Map<string, number>();
-    const snapshotCounts = new Map<string, number>();
-    const screenshotCounts = new Map<string, number>();
-
-    if (charIds.length > 0) {
-      const [evRows, snapRows, shotRows] = await Promise.all([
-        db
-          .select({
-            characterId: schema.journeyEvents.characterId,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(schema.journeyEvents)
-          .where(inArray(schema.journeyEvents.characterId, charIds))
-          .groupBy(schema.journeyEvents.characterId),
-        db
-          .select({
-            characterId: schema.characterSnapshots.characterId,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(schema.characterSnapshots)
-          .where(inArray(schema.characterSnapshots.characterId, charIds))
-          .groupBy(schema.characterSnapshots.characterId),
-        db
-          .select({
-            characterId: schema.screenshots.characterId,
-            count: sql<number>`count(*)::int`,
-          })
-          .from(schema.screenshots)
-          .where(inArray(schema.screenshots.characterId, charIds))
-          .groupBy(schema.screenshots.characterId),
-      ]);
-
-      for (const r of evRows) eventCounts.set(r.characterId, r.count);
-      for (const r of snapRows) snapshotCounts.set(r.characterId, r.count);
-      for (const r of shotRows) screenshotCounts.set(r.characterId, r.count);
-    }
-
-    initialCharacters = chars.map((c) => ({
-      id: c.id,
-      shareId: c.shareId,
-      region: c.region,
-      firstName: c.firstName,
-      surname: c.surname,
-      slug: c.slug,
-      rulesetSlug: c.rulesetSlug,
-      isHardcore: c.isHardcore,
-      hcStatus: c.hcStatus,
-      fallenLevel: c.fallenLevel,
-      fallenZone: c.fallenZone,
-      fallenKiller: c.fallenKiller,
-      classFile: c.classFile,
-      raceFile: c.raceFile,
-      faction: c.faction,
-      currentLevel: c.currentLevel,
-      currentMoneyCopper: c.currentMoneyCopper,
-      totalPlayedSeconds: c.totalPlayedSeconds,
-      isPublic: c.isPublic,
-      bnetVerifiedOwner: c.bnetVerifiedOwner,
-      avatarUrl: c.avatarUrl,
-      bnetSyncStatus: c.bnetSyncStatus,
-      lastAddonSyncAt: c.lastAddonSyncAt ? c.lastAddonSyncAt.toISOString() : null,
-      lastBnetSyncAt: c.lastBnetSyncAt ? c.lastBnetSyncAt.toISOString() : null,
-      counts: {
-        events: eventCounts.get(c.id) ?? 0,
-        snapshots: snapshotCounts.get(c.id) ?? 0,
-        screenshots: screenshotCounts.get(c.id) ?? 0,
-      },
-    }));
-
-    const [runs, tokenHealth] = await Promise.all([
+    const [ownedChars, runs, tokenHealth] = await Promise.all([
+      loadOwnedRosterCharacters(user.userId),
       db
         .select()
         .from(schema.syncRuns)
@@ -123,6 +49,7 @@ export default async function SyncPage({
         .limit(10),
       loadUserSyncTokenHealth(user.userId),
     ]);
+    initialCharacters = ownedChars;
     initialTokenHealth = tokenHealth;
 
     initialSyncRuns = runs.map((run) => ({

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -11,6 +10,8 @@ import {
   Info,
   ShieldAlert,
 } from "lucide-react";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { formatDateTime } from "@/lib/format/wow";
 import type { DiscoveredBackupFile } from "@/lib/sync/browser/fsa-reader";
 import type {
   SyncDiagnosticItem,
@@ -96,17 +97,12 @@ export function SyncDiagnosticsPanel({
   retainedBackups,
   onLoadBackupIntoPreview,
 }: SyncDiagnosticsPanelProps) {
-  const [copiedRestoreCmd, setCopiedRestoreCmd] = useState(false);
+  const { isCopied, copy } = useCopyToClipboard();
+  const copiedRestoreCmd = isCopied("restore");
 
-  async function copyRestoreCommand() {
+  function copyRestoreCommand() {
     if (typeof window === "undefined") return;
-    try {
-      await navigator.clipboard.writeText(RESTORE_CLI_CMD);
-      setCopiedRestoreCmd(true);
-      setTimeout(() => setCopiedRestoreCmd(false), 2000);
-    } catch {
-      // ignore clipboard errors
-    }
+    void copy(RESTORE_CLI_CMD, "restore");
   }
 
   const { primary, items } = evaluation;
@@ -171,7 +167,7 @@ export function SyncDiagnosticsPanel({
                     <span className="font-mono text-[var(--text-primary)]">
                       {newestBackup.accountName}/{newestBackup.filename}
                     </span>{" "}
-                    (<span suppressHydrationWarning>{new Date(newestBackup.lastModifiedMs).toLocaleString()}</span>).
+                    (<span suppressHydrationWarning>{formatDateTime(newestBackup.lastModifiedMs)}</span>).
                   </p>
                 ) : (
                   <p className="mt-0.5 text-[var(--text-secondary)]">

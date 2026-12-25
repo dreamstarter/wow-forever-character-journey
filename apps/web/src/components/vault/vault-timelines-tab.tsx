@@ -12,7 +12,8 @@ import {
   YAxis,
 } from "recharts";
 import { Coins, Hammer, Shield } from "lucide-react";
-import { getClassColor } from "@/lib/format/wow";
+import { DARK_CHART_TOOLTIP_STYLE } from "@/components/ui/chart-theme";
+import { getClassColor, getReputationStandingStyle } from "@/lib/format/wow";
 import type { VaultCharacterSummaryDto } from "@/lib/vault/types";
 import {
   buildCurrencyTimelineSeries,
@@ -33,12 +34,7 @@ const LINE_PALETTE = [
 ];
 
 function standingBadgeColor(standingId: number): string {
-  if (standingId >= 8) return "bg-emerald-950/70 text-emerald-300 border-emerald-500/40";
-  if (standingId >= 7) return "bg-teal-950/70 text-teal-200 border-teal-500/40";
-  if (standingId >= 6) return "bg-sky-950/70 text-sky-200 border-sky-500/40";
-  if (standingId >= 5) return "bg-green-950/60 text-green-200 border-green-500/35";
-  if (standingId <= 3) return "bg-red-950/60 text-red-200 border-red-500/35";
-  return "bg-slate-900/80 text-slate-300 border-slate-700";
+  return getReputationStandingStyle(standingId).badgeClass;
 }
 
 export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
@@ -170,14 +166,7 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
                   <CartesianGrid stroke="#1f2937" strokeDasharray="3 3" />
                   <XAxis dataKey="label" stroke="#9AA6BD" tick={{ fontSize: 11 }} />
                   <YAxis stroke="#9AA6BD" tick={{ fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0B0E14",
-                      borderColor: "#263044",
-                      borderRadius: "0.75rem",
-                      fontSize: "12px",
-                    }}
-                  />
+                  <Tooltip contentStyle={DARK_CHART_TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
                   {currencySeries.seriesKeys.map((seriesKey, idx) => (
                     <Line
@@ -232,14 +221,7 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
                   <CartesianGrid stroke="#1f2937" strokeDasharray="3 3" />
                   <XAxis dataKey="label" stroke="#9AA6BD" tick={{ fontSize: 11 }} />
                   <YAxis stroke="#9AA6BD" tick={{ fontSize: 11 }} domain={[0, "auto"]} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0B0E14",
-                      borderColor: "#263044",
-                      borderRadius: "0.75rem",
-                      fontSize: "12px",
-                    }}
-                  />
+                  <Tooltip contentStyle={DARK_CHART_TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
                   {professionSeries.seriesKeys.map((seriesKey, idx) => (
                     <Line

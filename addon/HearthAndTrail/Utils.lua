@@ -1,7 +1,7 @@
 local addonName, HT = ...
 
 HT.ADDON_NAME = addonName or "HearthAndTrail"
-HT.ADDON_VERSION = "0.9.5"
+HT.ADDON_VERSION = "0.9.6"
 HT.SCHEMA_VERSION = 2
 
 local HUGE = math.huge
@@ -68,25 +68,113 @@ function HT.GetUptime()
   return HT.SafeNumber(ok and uptime or nil, 0)
 end
 
+--- Cancels a `C_Timer` handle safely and returns `nil` for inline reassignment.
+function HT.CancelTimer(timer)
+  if timer and type(timer.Cancel) == "function" then
+    HT.SafeCall(timer.Cancel, timer)
+  end
+  return nil
+end
+
+--- Builds a canonical `visitedZones` key (`"%d:%s:%d"`), or `nil` when location is empty.
+function HT.BuildZoneKey(mapId, zone, instanceId)
+  local m = HT.SafeNumber(mapId, 0) or 0
+  local z = HT.SafeString(zone, "") or ""
+  local inst = HT.SafeNumber(instanceId, 0) or 0
+  if m == 0 and z == "" and inst == 0 then
+    return nil
+  end
+  return string.format("%d:%s:%d", math.floor(m), z, math.floor(inst))
+end
+
+--- Safely reads the player's current level clamped `>= 1`, with optional numeric `override`.
+function HT.GetPlayerLevelSafe(override)
+  local overrideLevel = HT.SafeNumber(override, nil)
+  if overrideLevel ~= nil then
+    return math.floor(math.max(1, overrideLevel))
+  end
+  local ok, rawLevel = HT.SafeCall(UnitLevel, "player")
+  local level = ok and HT.SafeNumber(rawLevel, 1) or 1
+  return math.floor(math.max(1, level))
+end
+
+--- Safely reads the player's current copper, updating `HT.lastKnownNonZeroMoney` when `> 0`.
+--- When `useFallback` is true and current copper is `0`, falls back to `HT.lastKnownNonZeroMoney`.
+function HT.GetPlayerMoneySafe(useFallback)
+  local ok, rawMoney = HT.SafeCall(GetMoney)
+  local current = math.floor(math.max(0, ok and HT.SafeNumber(rawMoney, 0) or 0))
+  if current > 0 then
+    HT.lastKnownNonZeroMoney = current
+  elseif useFallback and HT.lastKnownNonZeroMoney and HT.lastKnownNonZeroMoney > 0 then
+    return HT.lastKnownNonZeroMoney
+  end
+  return current
+end
+
+--- Resolves `(itemName, quality, itemLevel)` via `C_Item.GetItemInfo` with Classic fallback.
+function HT.GetItemInfoSafe(itemLinkOrId)
+  local getItemInfoFn = (type(C_Item) == "table" and C_Item.GetItemInfo) or GetItemInfo
+  if type(getItemInfoFn) ~= "function" then
+    return nil, nil, nil
+  end
+  local ok, cachedName, _, cachedQuality, cachedItemLevel = HT.SafeCall(getItemInfoFn, itemLinkOrId)
+  if not ok then
+    return nil, nil, nil
+  end
+  return HT.SafeString(cachedName, nil), HT.SafeNumber(cachedQuality, nil), HT.SafeNumber(cachedItemLevel, nil)
+end
+
+--- Resolves an item's effective item level via `C_Item.GetDetailedItemLevelInfo` or `GetItemInfo`.
+function HT.GetItemLevelSafe(itemLinkOrId)
+  if type(C_Item) == "table" and type(C_Item.GetDetailedItemLevelInfo) == "function" then
+    local ok, rawLvl = HT.SafeCall(C_Item.GetDetailedItemLevelInfo, itemLinkOrId)
+    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
+    if lvl and lvl > 0 then
+      return math.floor(lvl)
+    end
+  end
+
+  if type(GetDetailedItemLevelInfo) == "function" then
+    local ok, rawLvl = HT.SafeCall(GetDetailedItemLevelInfo, itemLinkOrId)
+    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
+    if lvl and lvl > 0 then
+      return math.floor(lvl)
+    end
+  end
+
+  local _, _, cachedItemLevel = HT.GetItemInfoSafe(itemLinkOrId)
+  if cachedItemLevel and cachedItemLevel > 0 then
+    return math.floor(cachedItemLevel)
+  end
+
+  return nil
+end
+
+local function NormalizeRegionCode(raw)
+  local safe = HT.SafeString(raw, nil)
+  if not safe then
+    return nil
+  end
+  local normalized = string.upper(string.sub(safe, 1, 2))
+  if normalized == "US" or normalized == "EU" or normalized == "KR" or normalized == "TW" then
+    return normalized
+  end
+  return nil
+end
+
 --- Resolves the uppercase Battle.net region code (`US`, `EU`, `KR`, `TW`).
 function HT.GetRegionCode()
   local ok, portal = HT.SafeCall(GetCVar, "portal")
-  local safePortal = ok and HT.SafeString(portal, nil) or nil
-  if safePortal then
-    local normalized = string.upper(string.sub(safePortal, 1, 2))
-    if normalized == "US" or normalized == "EU" or normalized == "KR" or normalized == "TW" then
-      return normalized
-    end
+  local portalRegion = ok and NormalizeRegionCode(portal) or nil
+  if portalRegion then
+    return portalRegion
   end
 
   if type(GetCurrentRegionName) == "function" then
     local regionOk, regionName = HT.SafeCall(GetCurrentRegionName)
-    local safeRegion = regionOk and HT.SafeString(regionName, nil) or nil
-    if safeRegion then
-      local normalized = string.upper(string.sub(safeRegion, 1, 2))
-      if normalized == "US" or normalized == "EU" or normalized == "KR" or normalized == "TW" then
-        return normalized
-      end
+    local apiRegion = regionOk and NormalizeRegionCode(regionName) or nil
+    if apiRegion then
+      return apiRegion
     end
   end
 
@@ -203,6 +291,24 @@ function HT.NormalizeRuleset(raw)
   return nil, false
 end
 
+local function ClassifyRulesetText(raw)
+  local safe = HT.SafeString(raw, nil)
+  if not safe then
+    return nil, false
+  end
+  local lower = string.lower(safe)
+  if string.find(lower, "hardcore", 1, true) then
+    return "Hardcore", true
+  elseif string.find(lower, "rp%-pvp") or string.find(lower, "rppvp", 1, true) then
+    return "RP-PvP", false
+  elseif string.find(lower, "pvp", 1, true) then
+    return "PvP", false
+  elseif string.find(lower, "rp", 1, true) then
+    return "RP", false
+  end
+  return nil, false
+end
+
 --- Detects Forever ruleset (`ruleset`, `isHardcore`) via game rule APIs or realm/mode naming.
 function HT.DetectRulesetInfo()
   if type(C_GameRules) == "table" then
@@ -215,36 +321,18 @@ function HT.DetectRulesetInfo()
 
     if type(C_GameRules.GetActiveGameMode) == "function" then
       local modeOk, mode = HT.SafeCall(C_GameRules.GetActiveGameMode)
-      local safeMode = modeOk and HT.SafeString(mode, nil) or nil
-      if safeMode then
-        local lowerMode = string.lower(safeMode)
-        if string.find(lowerMode, "hardcore", 1, true) then
-          return "Hardcore", true
-        elseif string.find(lowerMode, "rp%-pvp") or string.find(lowerMode, "rppvp", 1, true) then
-          return "RP-PvP", false
-        elseif string.find(lowerMode, "pvp", 1, true) then
-          return "PvP", false
-        elseif string.find(lowerMode, "rp", 1, true) then
-          return "RP", false
-        end
+      local ruleset, isHc = ClassifyRulesetText(modeOk and mode or nil)
+      if ruleset then
+        return ruleset, isHc
       end
     end
   end
 
   if type(GetRealmName) == "function" then
     local realmOk, realmName = HT.SafeCall(GetRealmName)
-    local safeRealm = realmOk and HT.SafeString(realmName, nil) or nil
-    if safeRealm then
-      local lowerRealm = string.lower(safeRealm)
-      if string.find(lowerRealm, "hardcore", 1, true) then
-        return "Hardcore", true
-      elseif string.find(lowerRealm, "rp%-pvp") or string.find(lowerRealm, "rppvp", 1, true) then
-        return "RP-PvP", false
-      elseif string.find(lowerRealm, "pvp", 1, true) then
-        return "PvP", false
-      elseif string.find(lowerRealm, "rp", 1, true) then
-        return "RP", false
-      end
+    local ruleset, isHc = ClassifyRulesetText(realmOk and realmName or nil)
+    if ruleset then
+      return ruleset, isHc
     end
   end
 
@@ -394,28 +482,12 @@ function HT.ParseItemLink(text)
     or safeText
   local quality = namedQuality
 
-  if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
-    local ok, cachedName, _, cachedQuality = HT.SafeCall(C_Item.GetItemInfo, itemId)
-    if ok then
-      local resolvedQuality = HT.SafeNumber(cachedQuality, nil)
-      if resolvedQuality ~= nil then
-        quality = resolvedQuality
-      end
-      if not itemName then
-        itemName = HT.SafeString(cachedName, nil)
-      end
-    end
-  elseif type(GetItemInfo) == "function" then
-    local ok, cachedName, _, cachedQuality = HT.SafeCall(GetItemInfo, itemId)
-    if ok then
-      local resolvedQuality = HT.SafeNumber(cachedQuality, nil)
-      if resolvedQuality ~= nil then
-        quality = resolvedQuality
-      end
-      if not itemName then
-        itemName = HT.SafeString(cachedName, nil)
-      end
-    end
+  local cachedName, cachedQuality = HT.GetItemInfoSafe(itemId)
+  if cachedQuality ~= nil then
+    quality = cachedQuality
+  end
+  if not itemName then
+    itemName = cachedName
   end
 
   if quality == nil and colorHex then

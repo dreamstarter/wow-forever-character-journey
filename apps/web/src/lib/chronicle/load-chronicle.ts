@@ -2,10 +2,12 @@ import { cache } from "react";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
+import { parseProfileTheme } from "@/lib/billing/constants";
 import { getChronicleSharePath } from "@/lib/format/wow";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { signScreenshotPaths } from "@/lib/supabase/storage";
 import { buildChronicleAnalytics } from "./analytics";
 import { loadCharacterBenchmarks } from "./benchmarks-loader";
+import { publicDirectoryCharacterWhere } from "./predicates";
 import type {
   ChronicleCharacterDto,
   ChronicleEventDto,
@@ -26,7 +28,7 @@ export type ChronicleLookup =
 
 type DbCharacterRow = typeof schema.characters.$inferSelect;
 
-function serializeCharacter(row: DbCharacterRow): ChronicleCharacterDto {
+export function serializeCharacter(row: DbCharacterRow): ChronicleCharacterDto {
   return {
     id: row.id,
     shareId: row.shareId,
@@ -60,12 +62,7 @@ function serializeCharacter(row: DbCharacterRow): ChronicleCharacterDto {
     avatarUrl: row.avatarUrl,
     renderUrl: row.renderUrl,
     bnetSyncStatus: row.bnetSyncStatus,
-    profileTheme:
-      row.profileTheme === "parchment" ||
-      row.profileTheme === "dark_fantasy" ||
-      row.profileTheme === "class_themed"
-        ? row.profileTheme
-        : "standard",
+    profileTheme: parseProfileTheme(row.profileTheme),
     lastAddonSyncAt: row.lastAddonSyncAt ? row.lastAddonSyncAt.toISOString() : null,
     lastBnetSyncAt: row.lastBnetSyncAt ? row.lastBnetSyncAt.toISOString() : null,
   };
@@ -268,28 +265,20 @@ export async function loadChronicleTimelineData(
     note: row.note,
   }));
 
-  const admin = shotRows.length > 0 ? createAdminSupabaseClient() : null;
-  const screenshots: ChronicleScreenshotDto[] = await Promise.all(
-    shotRows.map(async (shot) => {
-      let signedUrl: string | null = null;
-      if (admin) {
-        const { data } = await admin.storage
-          .from("screenshots")
-          .createSignedUrl(shot.storagePath, 3600);
-        signedUrl = data?.signedUrl ?? null;
-      }
-      return {
-        id: shot.id,
-        eventId: shot.eventId,
-        originalFilename: shot.originalFilename,
-        capturedAt: shot.capturedAt.toISOString(),
-        width: shot.width,
-        height: shot.height,
-        caption: shot.caption,
-        signedUrl,
-      };
-    }),
+  const signedUrls = await signScreenshotPaths(
+    shotRows.map((shot) => shot.storagePath),
+    3600,
   );
+  const screenshots: ChronicleScreenshotDto[] = shotRows.map((shot) => ({
+    id: shot.id,
+    eventId: shot.eventId,
+    originalFilename: shot.originalFilename,
+    capturedAt: shot.capturedAt.toISOString(),
+    width: shot.width,
+    height: shot.height,
+    caption: shot.caption,
+    signedUrl: signedUrls.get(shot.storagePath) ?? null,
+  }));
 
   return {
     events,
@@ -344,28 +333,38 @@ export async function loadChronicleSnapshotsData(
     };
   });
 
-  const staticItems: Record<number, StaticItemDto> = {};
-  const idList = Array.from(itemIds);
-  if (idList.length > 0) {
-    const itemRows = await db
-      .select()
-      .from(schema.staticItems)
-      .where(inArray(schema.staticItems.itemId, idList));
+  const staticItems = await loadStaticItemsMap(itemIds);
+  return { snapshots, staticItems };
+}
 
-    for (const item of itemRows) {
-      staticItems[item.itemId] = {
-        itemId: item.itemId,
-        name: item.name,
-        quality: item.quality,
-        itemLevel: item.itemLevel,
-        inventoryType: item.inventoryType,
-        iconUrl: item.iconUrl,
-        tooltipData: item.tooltipData ?? {},
-      };
-    }
+export async function loadStaticItemsMap(
+  itemIds: Iterable<number>,
+): Promise<Record<number, StaticItemDto>> {
+  const idList = Array.from(new Set(itemIds));
+  const staticItems: Record<number, StaticItemDto> = {};
+  if (idList.length === 0) {
+    return staticItems;
   }
 
-  return { snapshots, staticItems };
+  const db = getDb();
+  const itemRows = await db
+    .select()
+    .from(schema.staticItems)
+    .where(inArray(schema.staticItems.itemId, idList));
+
+  for (const item of itemRows) {
+    staticItems[item.itemId] = {
+      itemId: item.itemId,
+      name: item.name,
+      quality: item.quality,
+      itemLevel: item.itemLevel,
+      inventoryType: item.inventoryType,
+      iconUrl: item.iconUrl,
+      tooltipData: item.tooltipData ?? {},
+    };
+  }
+
+  return staticItems;
 }
 
 const loadFullChronicleWorkspaceCached = cache(
@@ -580,12 +579,7 @@ export async function loadPublicShowcaseCharacters(limit = 6): Promise<RosterCha
   const rows = await db
     .select()
     .from(schema.characters)
-    .where(
-      and(
-        eq(schema.characters.isPublic, true),
-        eq(schema.characters.allowDirectoryListing, true),
-      ),
-    )
+    .where(publicDirectoryCharacterWhere())
     .orderBy(desc(schema.characters.currentLevel), desc(schema.characters.lastAddonSyncAt))
     .limit(limit);
 

@@ -3,14 +3,20 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RegionSchema } from "@hearth-and-trail/shared";
 import { getDb, schema } from "@/db";
-import { requireSessionUser, UnauthorizedError } from "@/lib/auth/resolve-request-user";
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
 import { isGuildMuseumSubscriptionActive } from "@/lib/billing/entitlements";
-import { resolveAppOrigin } from "@/lib/billing/stripe";
 import { decryptSecret } from "@/lib/crypto/token-cipher";
 import { getTokenEncryptionKey } from "@/lib/env";
+import { requireGuildMuseumOfficer } from "@/lib/guild/authorization";
 import { buildDiscordRecapEmbed, sendDiscordRecap } from "@/lib/guild/discord-recap";
 import { loadGuildHallData } from "@/lib/guild/guild-hall-loader";
 import type { RaidNightAlbum } from "@/lib/guild/types";
+import {
+  handleApiError,
+  parseJsonBody,
+  parseUuidParam,
+} from "@/lib/http/api-helpers";
+import { resolveAppOrigin } from "@/lib/http/origin";
 
 const RecapRequestSchema = z.object({
   albumKey: z.string().min(1).max(200).optional(),
@@ -25,48 +31,28 @@ export async function POST(
   try {
     const user = await requireSessionUser();
     const { id } = await context.params;
-    if (!z.string().uuid().safeParse(id).success) {
-      return NextResponse.json({ error: "Invalid guild museum ID." }, { status: 400 });
-    }
+    const idParsed = parseUuidParam(id, "Invalid guild museum ID.");
+    if (!idParsed.ok) return idParsed.response;
 
-    const body = await request.json().catch(() => null);
-    const parsed = RecapRequestSchema.safeParse(body ?? {});
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid recap request." }, { status: 400 });
-    }
+    const parsed = await parseJsonBody(
+      request,
+      RecapRequestSchema,
+      "Invalid recap request.",
+      { defaultEmptyObject: true, includeIssues: false },
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
-    const [museum] = await db
-      .select()
-      .from(schema.guildMuseums)
-      .where(eq(schema.guildMuseums.id, id))
-      .limit(1);
-
-    if (!museum) {
-      return NextResponse.json({ error: "Guild museum not found." }, { status: 404 });
+    const access = await requireGuildMuseumOfficer(
+      db,
+      idParsed.id,
+      user.userId,
+      "Only the GM or an officer can dispatch Discord recaps.",
+    );
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
-
-    let authorized = museum.ownerUserId === user.userId;
-    if (!authorized) {
-      const [member] = await db
-        .select({ role: schema.guildMuseumMembers.role })
-        .from(schema.guildMuseumMembers)
-        .where(
-          and(
-            eq(schema.guildMuseumMembers.guildMuseumId, museum.id),
-            eq(schema.guildMuseumMembers.userId, user.userId),
-          ),
-        )
-        .limit(1);
-      authorized = member?.role === "gm" || member?.role === "officer";
-    }
-
-    if (!authorized) {
-      return NextResponse.json(
-        { error: "Only the GM or an officer can dispatch Discord recaps." },
-        { status: 403 },
-      );
-    }
+    const museum = access.museum;
 
     if (!isGuildMuseumSubscriptionActive(museum) && !parsed.data.test) {
       return NextResponse.json(
@@ -241,9 +227,6 @@ export async function POST(
 
     return NextResponse.json({ ok: true, albumKey, sentAt: now.toISOString() });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to dispatch Discord recap." }, { status: 500 });
+    return handleApiError(err, "Failed to dispatch Discord recap.");
   }
 }

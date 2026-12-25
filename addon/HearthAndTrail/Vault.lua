@@ -24,15 +24,12 @@ local SECONDARY_PROFESSION_KEYS = {
 }
 
 local function GetBagNumSlotsSafe(bagId)
-  if type(C_Container) == "table" and type(C_Container.GetContainerNumSlots) == "function" then
-    local ok, rawSlots = HT.SafeCall(C_Container.GetContainerNumSlots, bagId)
-    return math.floor(math.max(0, ok and HT.SafeNumber(rawSlots, 0) or 0))
+  local fn = (type(C_Container) == "table" and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+  if type(fn) ~= "function" then
+    return 0
   end
-  if type(GetContainerNumSlots) == "function" then
-    local ok, rawSlots = HT.SafeCall(GetContainerNumSlots, bagId)
-    return math.floor(math.max(0, ok and HT.SafeNumber(rawSlots, 0) or 0))
-  end
-  return 0
+  local ok, rawSlots = HT.SafeCall(fn, bagId)
+  return math.floor(math.max(0, ok and HT.SafeNumber(rawSlots, 0) or 0))
 end
 
 local function GetBagNameSafe(bagId)
@@ -42,14 +39,9 @@ local function GetBagNameSafe(bagId)
     return "Main Bank"
   end
 
-  if type(C_Container) == "table" and type(C_Container.GetBagName) == "function" then
-    local ok, rawName = HT.SafeCall(C_Container.GetBagName, bagId)
-    local name = ok and HT.SafeString(rawName, nil) or nil
-    if name then
-      return name
-    end
-  elseif type(GetBagName) == "function" then
-    local ok, rawName = HT.SafeCall(GetBagName, bagId)
+  local fn = (type(C_Container) == "table" and C_Container.GetBagName) or GetBagName
+  if type(fn) == "function" then
+    local ok, rawName = HT.SafeCall(fn, bagId)
     local name = ok and HT.SafeString(rawName, nil) or nil
     if name then
       return name
@@ -67,12 +59,10 @@ local function GetBagItemIdSafe(bagId)
     return nil
   end
 
+  local toInvFn = (type(C_Container) == "table" and C_Container.ContainerIDToInventoryID) or ContainerIDToInventoryID
   local invSlot = nil
-  if type(C_Container) == "table" and type(C_Container.ContainerIDToInventoryID) == "function" then
-    local ok, rawSlot = HT.SafeCall(C_Container.ContainerIDToInventoryID, bagId)
-    invSlot = ok and HT.SafeNumber(rawSlot, nil) or nil
-  elseif type(ContainerIDToInventoryID) == "function" then
-    local ok, rawSlot = HT.SafeCall(ContainerIDToInventoryID, bagId)
+  if type(toInvFn) == "function" then
+    local ok, rawSlot = HT.SafeCall(toInvFn, bagId)
     invSlot = ok and HT.SafeNumber(rawSlot, nil) or nil
   end
 
@@ -84,30 +74,6 @@ local function GetBagItemIdSafe(bagId)
   local itemId = ok and HT.SafeNumber(rawItemId, nil) or nil
   if itemId and itemId > 0 then
     return math.floor(itemId)
-  end
-  return nil
-end
-
-local function ResolveVaultItemLevel(itemLinkOrId)
-  if type(C_Item) == "table" and type(C_Item.GetDetailedItemLevelInfo) == "function" then
-    local ok, rawLvl = HT.SafeCall(C_Item.GetDetailedItemLevelInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  end
-  if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
-    local ok, _, _, _, rawLvl = HT.SafeCall(C_Item.GetItemInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  elseif type(GetItemInfo) == "function" then
-    local ok, _, _, _, rawLvl = HT.SafeCall(GetItemInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
   end
   return nil
 end
@@ -140,12 +106,12 @@ local function ReadContainerSlot(bagId, slotId)
     end
   end
 
-  if not itemLink and type(C_Container) == "table" and type(C_Container.GetContainerItemLink) == "function" then
-    local ok, link = HT.SafeCall(C_Container.GetContainerItemLink, bagId, slotId)
-    itemLink = ok and HT.SafeString(link, nil) or nil
-  elseif not itemLink and type(GetContainerItemLink) == "function" then
-    local ok, link = HT.SafeCall(GetContainerItemLink, bagId, slotId)
-    itemLink = ok and HT.SafeString(link, nil) or nil
+  if not itemLink then
+    local linkFn = (type(C_Container) == "table" and C_Container.GetContainerItemLink) or GetContainerItemLink
+    if type(linkFn) == "function" then
+      local ok, link = HT.SafeCall(linkFn, bagId, slotId)
+      itemLink = ok and HT.SafeString(link, nil) or nil
+    end
   end
 
   local itemName = nil
@@ -167,22 +133,10 @@ local function ReadContainerSlot(bagId, slotId)
   end
 
   if not itemName then
-    if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
-      local ok, cachedName, _, cachedQuality = HT.SafeCall(C_Item.GetItemInfo, itemId)
-      if ok then
-        itemName = HT.SafeString(cachedName, nil)
-        if quality == nil then
-          quality = HT.SafeNumber(cachedQuality, nil)
-        end
-      end
-    elseif type(GetItemInfo) == "function" then
-      local ok, cachedName, _, cachedQuality = HT.SafeCall(GetItemInfo, itemId)
-      if ok then
-        itemName = HT.SafeString(cachedName, nil)
-        if quality == nil then
-          quality = HT.SafeNumber(cachedQuality, nil)
-        end
-      end
+    local cachedName, cachedQuality = HT.GetItemInfoSafe(itemId)
+    itemName = cachedName
+    if quality == nil then
+      quality = cachedQuality
     end
   end
 
@@ -199,7 +153,7 @@ local function ReadContainerSlot(bagId, slotId)
     count = math.floor(math.max(1, stackCount or 1)),
     name = itemName,
     quality = resolvedQuality,
-    itemLevel = ResolveVaultItemLevel(itemLink or itemId),
+    itemLevel = HT.GetItemLevelSafe(itemLink or itemId),
     isBound = isBound,
   }
 end
@@ -332,6 +286,22 @@ function HT.ScanBank(existingVault)
   }
 end
 
+local function AppendCurrencyRecord(out, currencyId, name, qty, maxQty, iconId)
+  local safeId = HT.SafeNumber(currencyId, nil)
+  if not name or qty == nil or not safeId or safeId <= 0 then
+    return
+  end
+  local safeMax = HT.SafeNumber(maxQty, nil)
+  local safeIcon = HT.SafeNumber(iconId, nil)
+  table.insert(out, {
+    currencyId = math.floor(safeId),
+    name = name,
+    quantity = math.floor(math.max(0, qty)),
+    maxQuantity = (safeMax and safeMax > 0) and math.floor(safeMax) or nil,
+    iconFileId = (safeIcon and safeIcon > 0) and math.floor(safeIcon) or nil,
+  })
+end
+
 --- Safely scans currencies using `C_CurrencyInfo` with Classic fallback.
 function HT.ScanCurrencies()
   local currencies = {}
@@ -342,8 +312,6 @@ function HT.ScanCurrencies()
     for i = 1, size do
       local ok, info = HT.SafeCall(C_CurrencyInfo.GetCurrencyListInfo, i)
       if ok and type(info) == "table" and not HT.IsSecretValue(info) and info.isHeader ~= true then
-        local name = HT.SafeString(info.name, nil)
-        local qty = HT.SafeNumber(info.quantity, nil)
         local currencyId = HT.SafeNumber(info.currencyID, nil)
         if (not currencyId or currencyId <= 0) and type(C_CurrencyInfo.GetCurrencyListLink) == "function" then
           local linkOk, link = HT.SafeCall(C_CurrencyInfo.GetCurrencyListLink, i)
@@ -352,17 +320,14 @@ function HT.ScanCurrencies()
             currencyId = tonumber(string.match(safeLink, "currency:(%d+)"))
           end
         end
-        if name and qty ~= nil and currencyId and currencyId > 0 then
-          local maxQty = HT.SafeNumber(info.maxQuantity, nil)
-          local iconId = HT.SafeNumber(info.iconFileID, nil)
-          table.insert(currencies, {
-            currencyId = math.floor(currencyId),
-            name = name,
-            quantity = math.floor(math.max(0, qty)),
-            maxQuantity = (maxQty and maxQty > 0) and math.floor(maxQty) or nil,
-            iconFileId = (iconId and iconId > 0) and math.floor(iconId) or nil,
-          })
-        end
+        AppendCurrencyRecord(
+          currencies,
+          currencyId,
+          HT.SafeString(info.name, nil),
+          HT.SafeNumber(info.quantity, nil),
+          info.maxQuantity,
+          info.iconFileID
+        )
       end
     end
     return currencies
@@ -374,8 +339,6 @@ function HT.ScanCurrencies()
     for i = 1, size do
       local ok, name, isHeader, _, _, _, count, icon, maximum = HT.SafeCall(GetCurrencyListInfo, i)
       if ok and not HT.IsSecretValue(isHeader) and not isHeader then
-        local safeName = HT.SafeString(name, nil)
-        local qty = HT.SafeNumber(count, nil)
         local currencyId = nil
         if type(GetCurrencyListLink) == "function" then
           local linkOk, link = HT.SafeCall(GetCurrencyListLink, i)
@@ -384,17 +347,7 @@ function HT.ScanCurrencies()
             currencyId = tonumber(string.match(safeLink, "currency:(%d+)"))
           end
         end
-        if safeName and qty ~= nil and currencyId and currencyId > 0 then
-          local maxQty = HT.SafeNumber(maximum, nil)
-          local iconId = HT.SafeNumber(icon, nil)
-          table.insert(currencies, {
-            currencyId = math.floor(currencyId),
-            name = safeName,
-            quantity = math.floor(math.max(0, qty)),
-            maxQuantity = (maxQty and maxQty > 0) and math.floor(maxQty) or nil,
-            iconFileId = (iconId and iconId > 0) and math.floor(iconId) or nil,
-          })
-        end
+        AppendCurrencyRecord(currencies, currencyId, HT.SafeString(name, nil), HT.SafeNumber(count, nil), maximum, icon)
       end
     end
   end
@@ -486,6 +439,23 @@ local function MakeFactionKey(name, factionId)
   return "unknown"
 end
 
+local function AppendReputationRecord(out, factionId, name, standingRaw, barMinRaw, barMaxRaw, barValRaw)
+  local standingId = math.floor(math.min(8, math.max(1, HT.SafeNumber(standingRaw, 4))))
+  local barMin = HT.SafeNumber(barMinRaw, 0)
+  local barMax = HT.SafeNumber(barMaxRaw, 0)
+  local barVal = HT.SafeNumber(barValRaw, 0)
+  local fid = HT.SafeNumber(factionId, nil)
+  table.insert(out, {
+    factionId = (fid and fid > 0) and math.floor(fid) or nil,
+    factionKey = MakeFactionKey(name, fid),
+    name = name,
+    standingId = standingId,
+    standingName = STANDING_NAMES[standingId] or "Neutral",
+    currentValue = math.floor(barVal - barMin),
+    maxValue = math.floor(math.max(0, barMax - barMin)),
+  })
+end
+
 --- Safely scans known faction standings across `C_Reputation` and Classic APIs.
 function HT.ScanReputations()
   local reputations = {}
@@ -499,20 +469,15 @@ function HT.ScanReputations()
         local name = HT.SafeString(data.name, nil)
         local isPureHeader = data.isHeader == true and data.isHeaderWithRep ~= true
         if name and not isPureHeader then
-          local standingId = math.floor(math.min(8, math.max(1, HT.SafeNumber(data.reaction, 4))))
-          local barMin = HT.SafeNumber(data.currentReactionThreshold, 0)
-          local barMax = HT.SafeNumber(data.nextReactionThreshold, 0)
-          local barVal = HT.SafeNumber(data.currentStanding, 0)
-          local factionId = HT.SafeNumber(data.factionID, nil)
-          table.insert(reputations, {
-            factionId = (factionId and factionId > 0) and math.floor(factionId) or nil,
-            factionKey = MakeFactionKey(name, factionId),
-            name = name,
-            standingId = standingId,
-            standingName = STANDING_NAMES[standingId] or "Neutral",
-            currentValue = math.floor(barVal - barMin),
-            maxValue = math.floor(math.max(0, barMax - barMin)),
-          })
+          AppendReputationRecord(
+            reputations,
+            data.factionID,
+            name,
+            data.reaction,
+            data.currentReactionThreshold,
+            data.nextReactionThreshold,
+            data.currentStanding
+          )
         end
       end
     end
@@ -530,20 +495,7 @@ function HT.ScanReputations()
         local isPureHeader = (not HT.IsSecretValue(isHeader) and isHeader == true)
           and (HT.IsSecretValue(hasRep) or hasRep ~= true)
         if safeName and not isPureHeader then
-          local standingId = math.floor(math.min(8, math.max(1, HT.SafeNumber(standingID, 4))))
-          local minV = HT.SafeNumber(barMin, 0)
-          local maxV = HT.SafeNumber(barMax, 0)
-          local val = HT.SafeNumber(barValue, 0)
-          local fid = HT.SafeNumber(factionID, nil)
-          table.insert(reputations, {
-            factionId = (fid and fid > 0) and math.floor(fid) or nil,
-            factionKey = MakeFactionKey(safeName, fid),
-            name = safeName,
-            standingId = standingId,
-            standingName = STANDING_NAMES[standingId] or "Neutral",
-            currentValue = math.floor(val - minV),
-            maxValue = math.floor(math.max(0, maxV - minV)),
-          })
+          AppendReputationRecord(reputations, factionID, safeName, standingID, barMin, barMax, barValue)
         end
       end
     end

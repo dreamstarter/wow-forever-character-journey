@@ -28,40 +28,6 @@ local function CopyEquipmentTable(src)
   return copy
 end
 
-local function ResolveEquippedItemLevel(itemLinkOrId)
-  if type(C_Item) == "table" and type(C_Item.GetDetailedItemLevelInfo) == "function" then
-    local ok, rawLvl = HT.SafeCall(C_Item.GetDetailedItemLevelInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  end
-
-  if type(GetDetailedItemLevelInfo) == "function" then
-    local ok, rawLvl = HT.SafeCall(GetDetailedItemLevelInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  end
-
-  if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
-    local ok, _, _, _, rawLvl = HT.SafeCall(C_Item.GetItemInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  elseif type(GetItemInfo) == "function" then
-    local ok, _, _, _, rawLvl = HT.SafeCall(GetItemInfo, itemLinkOrId)
-    local lvl = ok and HT.SafeNumber(rawLvl, nil) or nil
-    if lvl and lvl > 0 then
-      return math.floor(lvl)
-    end
-  end
-
-  return nil
-end
-
 --- Safely inspects all 19 inventory equipment slots for the player.
 --- Caches the last non-empty equipment table so PLAYER_LOGOUT unit teardown never
 --- overwrites a character's gear with an empty table.
@@ -96,26 +62,14 @@ function HT.InspectEquipment()
       end
 
       if not itemName then
-        if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
-          local nameOk, cachedName, _, cachedQuality = HT.SafeCall(C_Item.GetItemInfo, itemId)
-          if nameOk then
-            itemName = HT.SafeString(cachedName, nil)
-            if itemQuality == nil then
-              itemQuality = HT.SafeNumber(cachedQuality, nil)
-            end
-          end
-        elseif type(GetItemInfo) == "function" then
-          local nameOk, cachedName, _, cachedQuality = HT.SafeCall(GetItemInfo, itemId)
-          if nameOk then
-            itemName = HT.SafeString(cachedName, nil)
-            if itemQuality == nil then
-              itemQuality = HT.SafeNumber(cachedQuality, nil)
-            end
-          end
+        local cachedName, cachedQuality = HT.GetItemInfoSafe(itemId)
+        itemName = cachedName
+        if itemQuality == nil then
+          itemQuality = cachedQuality
         end
       end
 
-      local itemLevel = ResolveEquippedItemLevel(itemLink or itemId)
+      local itemLevel = HT.GetItemLevelSafe(itemLink or itemId)
 
       equipment[slotId] = {
         itemId = math.floor(itemId),
@@ -253,16 +207,8 @@ function HT.CaptureSnapshot(reason, overrides)
   local normalizedReason = VALID_SNAPSHOT_REASONS[reason] and reason or "LOGOUT"
   local entry = HT.GetCharacterEntry()
 
-  local levelOk, rawLevel = HT.SafeCall(UnitLevel, "player")
-  local detectedLevel = levelOk and HT.SafeNumber(rawLevel, nil) or nil
-  local overrideLevel = overrides and HT.SafeNumber(overrides.level, nil) or nil
-  local level = math.floor(math.max(1, overrideLevel or detectedLevel or 1))
-
-  local moneyOk, rawMoney = HT.SafeCall(GetMoney)
-  local detectedMoney = math.floor(math.max(0, moneyOk and HT.SafeNumber(rawMoney, 0) or 0))
-  if detectedMoney > 0 then
-    HT.lastKnownNonZeroMoney = detectedMoney
-  end
+  local level = HT.GetPlayerLevelSafe(overrides and overrides.level)
+  local detectedMoney = HT.GetPlayerMoneySafe(false)
   local overrideMoney = overrides and HT.SafeNumber(overrides.money, nil) or nil
   local money = math.floor(math.max(0, overrideMoney or detectedMoney))
 

@@ -6,10 +6,10 @@ import {
   Clock,
   Flag,
   ShieldCheck,
-  Skull,
   Trophy,
   Users,
 } from "lucide-react";
+import { RulesetBadge } from "@/components/ui/ruleset-badge";
 import type { ActiveGuildListing } from "@/lib/community/community-loader";
 import type {
   LeaderboardBoardSummary,
@@ -17,10 +17,11 @@ import type {
   LeaderboardEntryDto,
 } from "@/lib/community/leaderboards";
 import {
+  CLASSIC_CLASS_FILES,
   formatClassName,
   formatPlayed,
   getClassColor,
-  getRulesetBadge,
+  RULESET_OPTIONS,
 } from "@/lib/format/wow";
 
 const CATEGORIES: Array<{
@@ -190,11 +191,11 @@ export function LeaderboardsClient({
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--border-brass)] focus:outline-none"
             >
               <option value="all">All Rulesets</option>
-              <option value="normal">Normal</option>
-              <option value="pvp">PvP</option>
-              <option value="rp">RP</option>
-              <option value="rp-pvp">RP-PvP</option>
-              <option value="hardcore">Hardcore</option>
+              {RULESET_OPTIONS.map((opt) => (
+                <option key={opt.slug} value={opt.slug}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
 
             <select
@@ -204,13 +205,11 @@ export function LeaderboardsClient({
               className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--border-brass)] focus:outline-none"
             >
               <option value="all">All Classes</option>
-              {["WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"].map(
-                (cls) => (
-                  <option key={cls} value={cls}>
-                    {formatClassName(cls)}
-                  </option>
-                ),
-              )}
+              {CLASSIC_CLASS_FILES.map((cls) => (
+                <option key={cls} value={cls}>
+                  {formatClassName(cls)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -249,7 +248,6 @@ export function LeaderboardsClient({
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]/70">
                 {filteredEntries.map((entry, idx) => {
-                  const badge = getRulesetBadge(entry.rulesetSlug);
                   const classColor = getClassColor(entry.classFile);
                   const isFallen = entry.isHardcore && entry.hcStatus === "fallen";
                   return (
@@ -268,13 +266,12 @@ export function LeaderboardsClient({
                         </div>
                       </td>
                       <td className="py-3 pr-4">
-                        <span
-                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium"
-                          style={{ backgroundColor: badge.bg, color: badge.text }}
-                        >
-                          {isFallen && <Skull className="h-3 w-3" />}
-                          {isFallen ? "Fallen HC" : badge.label}
-                        </span>
+                        <RulesetBadge
+                          rulesetSlug={entry.rulesetSlug}
+                          isHardcore={entry.isHardcore}
+                          hcStatus={entry.hcStatus}
+                          showHardcoreStatus={isFallen}
+                        />
                       </td>
                       <td className="py-3 pr-4 text-[var(--text-secondary)]">
                         {entry.guildName && entry.guildHref ? (

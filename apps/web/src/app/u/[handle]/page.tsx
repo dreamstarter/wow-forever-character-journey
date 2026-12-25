@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, ShieldCheck, Skull, Sparkles, Users, UserSquare2 } from "lucide-react";
+import { Clock, ShieldCheck, Sparkles, Users, UserSquare2 } from "lucide-react";
+import { RulesetBadge } from "@/components/ui/ruleset-badge";
 import { loadPublicUserRoster } from "@/lib/community/community-loader";
 import {
   formatClassName,
@@ -9,7 +10,6 @@ import {
   formatPlayed,
   getChronicleSharePath,
   getClassColor,
-  getRulesetBadge,
 } from "@/lib/format/wow";
 
 export const dynamic = "force-dynamic";
@@ -124,7 +124,6 @@ export default async function PublicUserRosterPage({
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {roster.characters.map((char) => {
             const classColor = getClassColor(char.classFile);
-            const badge = getRulesetBadge(char.rulesetSlug);
             const sharePath = getChronicleSharePath(char);
             const isFallen = char.isHardcore && char.hcStatus === "fallen";
 
@@ -152,17 +151,12 @@ export default async function PublicUserRosterPage({
                         • {char.region.toUpperCase()} {char.faction}
                       </p>
                     </div>
-                    <span
-                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold"
-                      style={{
-                        backgroundColor: badge.bg,
-                        color: badge.text,
-                        borderColor: badge.border,
-                      }}
-                    >
-                      {char.isHardcore && <Skull className="h-3 w-3" />}
-                      {isFallen ? "Fallen HC" : badge.label}
-                    </span>
+                    <RulesetBadge
+                      rulesetSlug={char.rulesetSlug}
+                      isHardcore={char.isHardcore}
+                      hcStatus={char.hcStatus}
+                      showHardcoreStatus={isFallen}
+                    />
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono-tabular text-xs text-[var(--text-secondary)]">

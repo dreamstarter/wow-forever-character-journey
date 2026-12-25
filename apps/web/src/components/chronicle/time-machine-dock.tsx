@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, History, Pause, Play, Shield } from "lucide-react";
 import { resolveSnapshotMoneyCopper } from "@/lib/chronicle/snapshot-fallback";
 import type { ChronicleSnapshotDto } from "@/lib/chronicle/types";
-import { formatCopperText, formatPlayed } from "@/lib/format/wow";
+import { formatCopperText, formatMediumDate, formatPlayed } from "@/lib/format/wow";
 
 export type ScrubMode = "level" | "date" | "played";
 
@@ -53,11 +53,7 @@ export function TimeMachineDock({
         ? `${formatPlayed(current.playedSeconds)} /played`
         : `Level ${current.level}`;
     }
-    return new Date(current.capturedAt).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+    return formatMediumDate(current.capturedAt);
   }
 
   return (

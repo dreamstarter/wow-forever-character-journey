@@ -9,6 +9,8 @@ import {
   PLATFORM_COMPAT,
   type AccountVaultBatch,
   type HashedSyncBatch,
+  type SyncEventsResponse,
+  type SyncedEventRef,
 } from "@hearth-and-trail/shared";
 import {
   createRollingBackup,
@@ -20,35 +22,8 @@ import type { WatcherConfig } from "./config";
 import type { OfflineSyncQueue, UploadedScreenshotTracker } from "./queue";
 import { decodeTgaToRgba } from "./tga";
 
-export interface SyncedEventRef {
-  eventId: string;
-  eventHash: string;
-  type: string;
-  ts: number;
-  screenshotRequestedAt?: number;
-  level: number;
-  zone?: string;
-}
-
-export interface ApiSyncEventsResponse {
-  status: "success" | "warning";
-  preservedCloudData: boolean;
-  syncRunId: string;
-  character: {
-    id: string;
-    firstName: string;
-    surname: string;
-    currentLevel: number;
-    hcStatus: "alive" | "fallen";
-  } | null;
-  eventsInserted: number;
-  eventsSkipped: number;
-  snapshotsInserted: number;
-  snapshotsSkipped: number;
-  warnings: string[];
-  eventRefs: SyncedEventRef[];
-  hcTransitionedToFallen: boolean;
-}
+export type { SyncedEventRef };
+export type ApiSyncEventsResponse = SyncEventsResponse;
 
 export interface ProcessLuaResult {
   accountName: string;

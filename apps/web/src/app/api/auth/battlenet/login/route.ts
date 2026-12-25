@@ -1,15 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { RegionSchema } from "@hearth-and-trail/shared";
+import { setBnetOAuthCookies } from "@/lib/auth/bnet-oauth-cookies";
 import { buildBattleNetAuthorizeUrl } from "@/lib/battlenet/client";
 import { getBattleNetEnv } from "@/lib/env";
-
-function sanitizeNextPath(nextParam: string | null): string {
-  if (!nextParam || !nextParam.startsWith("/") || nextParam.startsWith("//")) {
-    return "/sync";
-  }
-  return nextParam;
-}
+import { sanitizeNextPath } from "@/lib/http/origin";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -30,36 +25,7 @@ export async function GET(request: Request) {
     });
 
     const response = NextResponse.redirect(authorizeUrl);
-    const secure = process.env.NODE_ENV === "production";
-
-    response.cookies.set("bnet_oauth_state", state, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: 600,
-    });
-    response.cookies.set("bnet_oauth_region", region, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: 600,
-    });
-    response.cookies.set("bnet_oauth_mode", "login", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: 600,
-    });
-    response.cookies.set("bnet_oauth_next", nextPath, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: 600,
-    });
+    setBnetOAuthCookies(response, { state, region, mode: "login", nextPath });
 
     return response;
   } catch {

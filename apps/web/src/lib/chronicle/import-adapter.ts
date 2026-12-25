@@ -3,6 +3,8 @@ import type {
   ExportEvent,
   ExportSnapshot,
 } from "@hearth-and-trail/shared/export-codec";
+import { normalizeRulesetSlug } from "@hearth-and-trail/shared/vault";
+import { getItemQualityMeta, parseItemQualityRank } from "@/lib/format/wow";
 import { buildChronicleAnalytics } from "./analytics";
 import type {
   ChronicleCharacterDto,
@@ -21,39 +23,8 @@ export interface ImportedChronicleSummaryStats {
   lastZone: string | null;
 }
 
-const QUALITY_NAME_BY_NUM: Record<number, string> = {
-  0: "POOR",
-  1: "COMMON",
-  2: "UNCOMMON",
-  3: "RARE",
-  4: "EPIC",
-  5: "LEGENDARY",
-  6: "ARTIFACT",
-  7: "HEIRLOOM",
-};
-
 function parseQualityNumber(raw: unknown): number {
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return Math.max(0, Math.min(7, Math.floor(raw)));
-  }
-  if (typeof raw === "string") {
-    const upper = raw.toUpperCase();
-    for (const [num, name] of Object.entries(QUALITY_NAME_BY_NUM)) {
-      if (upper === name) return Number(num);
-    }
-  }
-  return 1;
-}
-
-function normalizeRulesetSlug(raw: string, isHardcore: boolean): string {
-  if (isHardcore) return "hardcore";
-  const lower = raw.trim().toLowerCase();
-  if (lower.includes("hardcore")) return "hardcore";
-  if (lower.includes("roleplay") && lower.includes("pvp")) return "rp-pvp";
-  if (lower === "rp-pvp" || lower === "rppvp" || lower === "rp pvp") return "rp-pvp";
-  if (lower.includes("pvp")) return "pvp";
-  if (lower.includes("roleplay") || lower === "rp") return "rp";
-  return "normal";
+  return parseItemQualityRank(raw, 7);
 }
 
 function splitCharacterName(meta: ExportChroniclePayload["meta"]): {
@@ -298,7 +269,12 @@ export function buildWorkspaceFromImportPayload(
       staticItems[ev.itemID] = {
         itemId: ev.itemID,
         name,
-        quality: QUALITY_NAME_BY_NUM[qNum] ?? "COMMON",
+        quality:
+          qNum === 6
+            ? "ARTIFACT"
+            : qNum === 7
+              ? "HEIRLOOM"
+              : getItemQualityMeta(qNum).label.toUpperCase(),
         itemLevel: null,
         inventoryType: null,
         iconUrl: null,

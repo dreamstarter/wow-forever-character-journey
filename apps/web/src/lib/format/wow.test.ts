@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeRulesetSlug } from "@hearth-and-trail/shared/vault";
 import {
   CLASS_COLORS,
   ITEM_QUALITY_META,
@@ -9,14 +10,18 @@ import {
   RULESET_BADGES,
   formatClassName,
   formatCopperText,
+  formatDateTime,
+  formatMediumDate,
   formatPlayed,
   formatRaceName,
+  formatShortDate,
   getChronicleSharePath,
   getClassColor,
   getItemQualityMeta,
   getRulesetBadge,
   getWowheadAchievementUrl,
   getWowheadItemUrl,
+  parseItemQualityRank,
   splitCopper,
 } from "./wow";
 
@@ -113,5 +118,28 @@ describe("class, race, ruleset, quality, and paper-doll helpers", () => {
     expect(getWowheadAchievementUrl(773)).toBe(
       "https://www.wowhead.com/forever/achievement=773",
     );
+  });
+
+  it("normalizes Forever ruleset aliases and checks Roleplay PvP before Roleplay/PvP", () => {
+    expect(normalizeRulesetSlug("Roleplay PvP")).toBe("rp-pvp");
+    expect(normalizeRulesetSlug("rppvp")).toBe("rp-pvp");
+    expect(normalizeRulesetSlug("RP PvP")).toBe("rp-pvp");
+    expect(normalizeRulesetSlug("Roleplay")).toBe("rp");
+    expect(normalizeRulesetSlug("PvP")).toBe("pvp");
+    expect(normalizeRulesetSlug("Normal", true)).toBe("hardcore");
+    expect(normalizeRulesetSlug("Hardcore")).toBe("hardcore");
+    expect(normalizeRulesetSlug("Unknown")).toBe("normal");
+  });
+
+  it("parses item quality ranks and formats pinned dates safely", () => {
+    expect(parseItemQualityRank("LEGENDARY")).toBe(5);
+    expect(parseItemQualityRank("ARTIFACT", 7)).toBe(6);
+    expect(parseItemQualityRank(4)).toBe(4);
+    expect(parseItemQualityRank(9, 5)).toBe(5);
+    expect(parseItemQualityRank("invalid")).toBe(1);
+
+    expect(formatShortDate("invalid-date")).toBe("—");
+    expect(formatMediumDate("2026-07-15T12:00:00.000Z")).toContain("2026");
+    expect(formatDateTime("2026-07-15T12:00:00.000Z")).toContain("Jul");
   });
 });

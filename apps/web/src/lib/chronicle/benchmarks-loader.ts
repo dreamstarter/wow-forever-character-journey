@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { formatClassName, getRulesetBadge } from "@/lib/format/wow";
+import { publicDirectoryCharacterWhere } from "./predicates";
 import { buildLevelingCurve } from "./analytics";
 import {
   buildHardcoreSurvivalBenchmark,
@@ -31,10 +32,7 @@ async function queryCohortLevelingBenchmark(params: {
   const db = getDb();
   const scopeLabel = formatCohortScopeLabel(params.rulesetSlug, params.classFile);
 
-  const filters: SQL[] = [
-    eq(schema.characters.isPublic, true),
-    eq(schema.characters.allowDirectoryListing, true),
-  ];
+  const filters: SQL[] = [publicDirectoryCharacterWhere()];
   if (params.rulesetSlug) {
     filters.push(eq(schema.characters.rulesetSlug, params.rulesetSlug));
   }
@@ -168,8 +166,7 @@ async function queryPublicZoneLethality(zones: string[]): Promise<ZoneLethalityB
     )
     .where(
       and(
-        eq(schema.characters.isPublic, true),
-        eq(schema.characters.allowDirectoryListing, true),
+        publicDirectoryCharacterWhere(),
         inArray(schema.journeyEvents.zoneName, cleanZones),
       ),
     )
@@ -204,8 +201,7 @@ export async function loadHardcoreCohortOverview(target?: {
     .from(schema.characters)
     .where(
       and(
-        eq(schema.characters.isPublic, true),
-        eq(schema.characters.allowDirectoryListing, true),
+        publicDirectoryCharacterWhere(),
         eq(schema.characters.isHardcore, true),
       ),
     )

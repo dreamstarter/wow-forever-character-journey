@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { AccountVaultBatch, HashedSyncBatch } from "@hearth-and-trail/shared";
+import { atomicWriteJson } from "./fs-utils";
 
 export interface EmptyFileNoticePayload {
   accountName: string;
@@ -24,13 +25,6 @@ const BACKOFF_SECONDS = [5, 15, 45, 120, 300] as const;
 export function computeBackoffMs(attempts: number): number {
   const idx = Math.min(Math.max(0, attempts - 1), BACKOFF_SECONDS.length - 1);
   return BACKOFF_SECONDS[idx]! * 1000;
-}
-
-async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
-  await rename(tmpPath, filePath);
 }
 
 /**

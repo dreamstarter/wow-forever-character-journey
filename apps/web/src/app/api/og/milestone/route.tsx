@@ -1,13 +1,13 @@
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
-import type { ChronicleCharacterDto } from "@/lib/chronicle/types";
+import { serializeCharacter } from "@/lib/chronicle/load-chronicle";
 import {
   renderGenericOgCard,
   renderMilestoneOgCard,
   type MilestoneCardKind,
 } from "@/lib/og/chronicle-card";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { signScreenshotPaths } from "@/lib/supabase/storage";
 
 export const runtime = "nodejs";
 
@@ -37,42 +37,7 @@ export async function GET(request: Request) {
     return renderGenericOgCard("Private Chronicle");
   }
 
-  const dto: ChronicleCharacterDto = {
-    id: row.id,
-    shareId: row.shareId,
-    region: row.region,
-    firstName: row.firstName,
-    surname: row.surname,
-    slug: row.slug,
-    rulesetSlug: row.rulesetSlug,
-    isHardcore: row.isHardcore,
-    hcStatus: row.hcStatus === "fallen" ? "fallen" : "alive",
-    fallenAt: row.fallenAt ? row.fallenAt.toISOString() : null,
-    fallenEventId: row.fallenEventId,
-    fallenLevel: row.fallenLevel,
-    fallenZone: row.fallenZone,
-    fallenKiller: row.fallenKiller,
-    fallenEpitaph: row.fallenEpitaph,
-    classFile: row.classFile,
-    raceFile: row.raceFile,
-    faction: row.faction,
-    currentLevel: row.currentLevel,
-    currentMoneyCopper: row.currentMoneyCopper,
-    totalPlayedSeconds: row.totalPlayedSeconds,
-    isPublic: row.isPublic,
-    allowDirectoryListing: row.allowDirectoryListing,
-    guildOptIn: row.guildOptIn,
-    leaderboardOptIn: row.leaderboardOptIn,
-    guildName: row.guildName,
-    guildSlug: row.guildSlug,
-    guildRank: row.guildRank,
-    bnetVerifiedOwner: row.bnetVerifiedOwner,
-    avatarUrl: row.avatarUrl,
-    renderUrl: row.renderUrl,
-    bnetSyncStatus: row.bnetSyncStatus,
-    lastAddonSyncAt: row.lastAddonSyncAt ? row.lastAddonSyncAt.toISOString() : null,
-    lastBnetSyncAt: row.lastBnetSyncAt ? row.lastBnetSyncAt.toISOString() : null,
-  };
+  const dto = serializeCharacter(row);
 
   let targetEventId: string | null =
     rawEventId && UUID_SCHEMA.safeParse(rawEventId).success ? rawEventId : null;
@@ -116,15 +81,8 @@ export async function GET(request: Request) {
         .limit(1);
 
       if (shot) {
-        try {
-          const admin = createAdminSupabaseClient();
-          const { data } = await admin.storage
-            .from("screenshots")
-            .createSignedUrl(shot.storagePath, 300);
-          deathScreenshotUrl = data?.signedUrl ?? null;
-        } catch {
-          // soft-fail screenshot signing
-        }
+        const signed = await signScreenshotPaths([shot.storagePath], 300);
+        deathScreenshotUrl = signed.get(shot.storagePath) ?? null;
       }
     }
   } else {

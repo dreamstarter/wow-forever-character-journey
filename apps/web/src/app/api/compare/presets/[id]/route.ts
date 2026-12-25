@@ -1,13 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { getDb, schema } from "@/db";
-import {
-  requireSessionUser,
-  UnauthorizedError,
-} from "@/lib/auth/resolve-request-user";
-
-const UUID_SCHEMA = z.string().uuid();
+import { requireSessionUser } from "@/lib/auth/resolve-request-user";
+import { handleApiError, parseUuidParam } from "@/lib/http/api-helpers";
 
 export async function DELETE(
   _request: Request,
@@ -16,16 +11,15 @@ export async function DELETE(
   try {
     const user = await requireSessionUser();
     const { id } = await context.params;
-    if (!UUID_SCHEMA.safeParse(id).success) {
-      return NextResponse.json({ error: "Invalid preset ID." }, { status: 400 });
-    }
+    const idParsed = parseUuidParam(id, "Invalid preset ID.");
+    if (!idParsed.ok) return idParsed.response;
 
     const db = getDb();
     const [deleted] = await db
       .delete(schema.comparePresets)
       .where(
         and(
-          eq(schema.comparePresets.id, id),
+          eq(schema.comparePresets.id, idParsed.id),
           eq(schema.comparePresets.userId, user.userId),
         ),
       )
@@ -37,9 +31,6 @@ export async function DELETE(
 
     return NextResponse.json({ deleted: true, id: deleted.id });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to delete preset." }, { status: 500 });
+    return handleApiError(err, "Failed to delete preset.");
   }
 }

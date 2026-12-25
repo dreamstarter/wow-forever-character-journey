@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, schema } from "@/db";
-import { requireSyncAuth, UnauthorizedError } from "@/lib/auth/resolve-request-user";
-import { getUserEntitlements } from "@/lib/billing/entitlements";
+import { getDb } from "@/db";
+import { requireSyncAuth } from "@/lib/auth/resolve-request-user";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { verifyScreenshotUploadAccess } from "@/lib/sync/screenshot-guard";
 
 const SignScreenshotSchema = z.object({
   characterId: z.string().uuid(),
@@ -23,74 +23,32 @@ const CONTENT_TYPE_EXT: Record<"image/webp" | "image/jpeg" | "image/png", string
 export async function POST(request: Request) {
   try {
     const user = await requireSyncAuth(request);
-    const body = await request.json().catch(() => null);
-    const parsed = SignScreenshotSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid screenshot sign request.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
-
-    const db = getDb();
-    const [character] = await db
-      .select({ id: schema.characters.id, userId: schema.characters.userId })
-      .from(schema.characters)
-      .where(
-        and(
-          eq(schema.characters.id, parsed.data.characterId),
-          eq(schema.characters.userId, user.userId),
-        ),
-      )
-      .limit(1);
-
-    if (!character) {
-      return NextResponse.json({ error: "Character not found." }, { status: 404 });
-    }
-
-    if (parsed.data.eventId) {
-      const [event] = await db
-        .select({ id: schema.journeyEvents.id })
-        .from(schema.journeyEvents)
-        .where(
-          and(
-            eq(schema.journeyEvents.id, parsed.data.eventId),
-            eq(schema.journeyEvents.characterId, character.id),
-          ),
-        )
-        .limit(1);
-
-      if (!event) {
-        return NextResponse.json(
-          { error: "Event does not belong to target character." },
-          { status: 400 },
-        );
-      }
-    }
+    const parsed = await parseJsonBody(
+      request,
+      SignScreenshotSchema,
+      "Invalid screenshot sign request.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const ext = CONTENT_TYPE_EXT[parsed.data.contentType];
-    const storagePath = `${user.userId}/${character.id}/${parsed.data.eventHash}.${ext}`;
+    const storagePath = `${user.userId}/${parsed.data.characterId}/${parsed.data.eventHash}.${ext}`;
+    const db = getDb();
 
-    // Allow overwriting an existing screenshot path without counting against the Free tier cap.
-    const [existingShot] = await db
-      .select({ id: schema.screenshots.id })
-      .from(schema.screenshots)
-      .where(eq(schema.screenshots.storagePath, storagePath))
-      .limit(1);
-
-    if (!existingShot) {
-      const entitlements = await getUserEntitlements(user.userId);
-      if (!entitlements.canUploadScreenshot) {
-        return NextResponse.json(
-          {
-            error:
-              "Free tier limit reached (20 cloud screenshots). Upgrade to Solo Pro for unlimited HD screenshot storage.",
-            upgradeUrl: "/pricing",
-          },
-          { status: 402 },
-        );
-      }
+    const access = await verifyScreenshotUploadAccess({
+      db,
+      userId: user.userId,
+      characterId: parsed.data.characterId,
+      eventId: parsed.data.eventId,
+      storagePath,
+    });
+    if (!access.ok) {
+      return NextResponse.json(
+        {
+          error: access.error,
+          ...(access.upgradeUrl ? { upgradeUrl: access.upgradeUrl } : {}),
+        },
+        { status: access.status },
+      );
     }
 
     const admin = createAdminSupabaseClient();
@@ -111,9 +69,6 @@ export async function POST(request: Request) {
       token: data.token,
     });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to sign screenshot upload." }, { status: 500 });
+    return handleApiError(err, "Failed to sign screenshot upload.");
   }
 }

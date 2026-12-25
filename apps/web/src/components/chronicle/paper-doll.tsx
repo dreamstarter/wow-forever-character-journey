@@ -15,6 +15,7 @@ import type {
 import {
   formatClassName,
   formatCopperText,
+  formatDateTime,
   formatPlayed,
   formatRaceName,
   getClassColor,
@@ -229,7 +230,7 @@ export function PaperDoll({
             {snapshot
               ? `Snapshot at Level ${snapshot.level} (${snapshot.reason ?? snapshot.source}) • ${
                   snapshot.zoneName ?? "Azeroth"
-                } • ${new Date(snapshot.capturedAt).toLocaleString()}`
+                } • ${formatDateTime(snapshot.capturedAt)}`
               : "No equipment snapshots recorded yet."}
           </p>
         </div>

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { normalizeRulesetSlug } from "@hearth-and-trail/shared/vault";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -42,17 +43,6 @@ function checkRateLimit(ip: string): boolean {
 
 function generateShortId(): string {
   return randomBytes(8).toString("base64url").slice(0, 10);
-}
-
-function normalizeRulesetSlug(raw: string, isHardcore: boolean): string {
-  if (isHardcore) return "hardcore";
-  const lower = raw.trim().toLowerCase();
-  if (lower.includes("hardcore")) return "hardcore";
-  if (lower.includes("roleplay") && lower.includes("pvp")) return "rp-pvp";
-  if (lower === "rp-pvp" || lower === "rppvp" || lower === "rp pvp") return "rp-pvp";
-  if (lower.includes("pvp")) return "pvp";
-  if (lower.includes("roleplay") || lower === "rp") return "rp";
-  return "normal";
 }
 
 export async function POST(request: NextRequest) {

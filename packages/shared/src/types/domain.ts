@@ -1,36 +1,15 @@
-export type Region = "us" | "eu" | "kr" | "tw";
+import type { z } from "zod";
+import type {
+  EventTypeSchema,
+  HardcoreStatusSchema,
+  RegionSchema,
+  RulesetSlugSchema,
+  SnapshotReasonSchema,
+} from "../schemas/sync";
 
-export type RulesetSlug = "normal" | "pvp" | "rp" | "rp-pvp" | "hardcore";
-
-export type HardcoreStatus = "alive" | "fallen";
-
-export type EventType =
-  | "LEVEL_UP"
-  | "BOSS_KILL"
-  | "RARE_DROP"
-  | "DEATH"
-  | "ZONE_FIRST"
-  | "PVP_KILL"
-  | "QUEST_MILESTONE"
-  | "ZONE_CHANGE"
-  | "QUEST_TURN_IN"
-  | "LOOT"
-  | "MONEY_DELTA"
-  | "LOGIN"
-  | "LOGOUT";
-
+export type Region = z.infer<typeof RegionSchema>;
+export type RulesetSlug = z.infer<typeof RulesetSlugSchema>;
+export type HardcoreStatus = z.infer<typeof HardcoreStatusSchema>;
+export type EventType = z.infer<typeof EventTypeSchema>;
+export type SnapshotReason = z.infer<typeof SnapshotReasonSchema>;
 export type SnapshotSource = "addon" | "blizzard_api";
-
-export type SnapshotReason = "LEVEL_UP" | "GEAR_CHANGE" | "DEATH" | "LOGOUT";
-
-export interface CharacterIdentity {
-  region: Region;
-  firstName: string;
-  surname: string;
-  slug: string;
-  rulesetSlug: RulesetSlug;
-  isHardcore: boolean;
-  classFile: string;
-  raceFile: string;
-  faction: string;
-}

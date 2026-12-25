@@ -5,10 +5,10 @@
  */
 export const PLATFORM_COMPAT = {
   app: "hearth-and-trail",
-  webVersion: "0.9.5",
-  addonVersion: "0.9.5",
+  webVersion: "0.9.6",
+  addonVersion: "0.9.6",
   minAddonVersion: "0.2.0",
-  watcherVersion: "0.5.0",
+  watcherVersion: "0.5.1",
   minWatcherVersion: "0.1.0",
   wowForeverBuild: "1.60.1",
   wowInterface: 16001,

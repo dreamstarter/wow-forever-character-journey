@@ -1,7 +1,9 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { extractCharacterSheetSummary } from "@/lib/chronicle/character-sheet";
-import type { ChronicleSnapshotDto, StaticItemDto } from "@/lib/chronicle/types";
+import { loadStaticItemsMap } from "@/lib/chronicle/load-chronicle";
+import { slugifyIdentifier } from "@/lib/community/slugs";
+import type { ChronicleSnapshotDto } from "@/lib/chronicle/types";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import type {
   AccountVaultPayload,
@@ -355,7 +357,7 @@ export async function loadAccountVault(userId: string): Promise<AccountVaultPayl
       }
       if (latestRepMap.size === 0) {
         for (const r of sheet.reputations) {
-          const key = r.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          const key = slugifyIdentifier(r.name, "unknown");
           latestRepMap.set(key, {
             factionKey: key,
             factionId: r.id,
@@ -426,25 +428,7 @@ export async function loadAccountVault(userId: string): Promise<AccountVaultPayl
     });
   }
 
-  const staticItems: Record<number, StaticItemDto> = {};
-  const itemIdList = Array.from(referencedItemIds);
-  if (itemIdList.length > 0) {
-    const staticRows = await db
-      .select()
-      .from(schema.staticItems)
-      .where(inArray(schema.staticItems.itemId, itemIdList));
-    for (const sRow of staticRows) {
-      staticItems[sRow.itemId] = {
-        itemId: sRow.itemId,
-        name: sRow.name,
-        quality: sRow.quality,
-        itemLevel: sRow.itemLevel,
-        inventoryType: sRow.inventoryType,
-        iconUrl: sRow.iconUrl,
-        tooltipData: sRow.tooltipData ?? {},
-      };
-    }
-  }
+  const staticItems = await loadStaticItemsMap(referencedItemIds);
 
   let vaultSyncedCount = 0;
   let totalGoldCopper = 0;

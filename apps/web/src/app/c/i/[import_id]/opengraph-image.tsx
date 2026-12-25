@@ -1,12 +1,7 @@
 import { eq } from "drizzle-orm";
-import { ExportChroniclePayloadSchema } from "@hearth-and-trail/shared/export-codec";
 import { getDb, schema } from "@/db";
-import { buildWorkspaceFromImportPayload } from "@/lib/chronicle/import-adapter";
-import {
-  OG_SIZE,
-  renderChronicleOgCard,
-  renderGenericOgCard,
-} from "@/lib/og/chronicle-card";
+import { OG_SIZE, renderGenericOgCard } from "@/lib/og/chronicle-card";
+import { renderImportedRowOgCard } from "@/lib/og/load-og-data";
 
 export const runtime = "nodejs";
 export const size = OG_SIZE;
@@ -28,21 +23,5 @@ export default async function ImportedChronicleOgImage({
     return renderGenericOgCard("Chronicle Not Found");
   }
 
-  const parsed = ExportChroniclePayloadSchema.safeParse(row.payload);
-  if (!parsed.success) {
-    return renderGenericOgCard("Chronicle Unavailable");
-  }
-
-  const workspace = buildWorkspaceFromImportPayload(parsed.data, {
-    importId: row.shortId,
-    sharePath: `/c/i/${row.shortId}`,
-    createdAt: row.createdAt.toISOString(),
-  });
-
-  return renderChronicleOgCard(workspace.character, row.lastZone, {
-    totalDeaths: row.totalDeaths,
-    bossKills: row.bossKills,
-    topLootName: row.topLootName,
-    topLootQuality: row.topLootQuality,
-  });
+  return renderImportedRowOgCard(row, `/c/i/${row.shortId}`);
 }

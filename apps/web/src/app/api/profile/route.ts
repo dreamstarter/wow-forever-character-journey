@@ -5,9 +5,9 @@ import { getDb, schema } from "@/db";
 import {
   ensureProfileExists,
   requireSessionUser,
-  UnauthorizedError,
 } from "@/lib/auth/resolve-request-user";
 import { validatePublicHandle } from "@/lib/community/slugs";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 
 const UpdateProfileSchema = z
   .object({
@@ -55,24 +55,19 @@ export async function GET() {
       },
     });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json({ error: "Failed to load profile." }, { status: 500 });
+    return handleApiError(err, "Failed to load profile.");
   }
 }
 
 export async function PATCH(request: Request) {
   try {
     const user = await requireSessionUser();
-    const body = await request.json().catch(() => null);
-    const parsed = UpdateProfileSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid profile payload.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      UpdateProfileSchema,
+      "Invalid profile payload.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     await ensureProfileExists(
@@ -141,16 +136,8 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ profile: updated });
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    const code = (err as { code?: string } | null)?.code;
-    if (code === "23505") {
-      return NextResponse.json(
-        { error: "That public roster handle is already taken." },
-        { status: 409 },
-      );
-    }
-    return NextResponse.json({ error: "Failed to update profile." }, { status: 500 });
+    return handleApiError(err, "Failed to update profile.", {
+      conflictMessage: "That public roster handle is already taken.",
+    });
   }
 }

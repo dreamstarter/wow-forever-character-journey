@@ -1,25 +1,23 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { requireSyncAuth, UnauthorizedError } from "@/lib/auth/resolve-request-user";
-import { hydrateStaticItems } from "@/lib/battlenet/hydration";
+import { requireSyncAuth } from "@/lib/auth/resolve-request-user";
+import { handleApiError, parseJsonBody } from "@/lib/http/api-helpers";
 import {
   createDrizzleSyncIngestStore,
   ingestSyncPayload,
   SyncEventsRequestSchema,
 } from "@/lib/sync/ingest-service";
+import { scheduleStaticItemHydration } from "@/lib/sync/schedule-hydration";
 
 export async function POST(request: Request) {
   try {
     const user = await requireSyncAuth(request);
-    const body = await request.json().catch(() => null);
-    const parsed = SyncEventsRequestSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid sync payload.", issues: parsed.error.flatten() },
-        { status: 400 },
-      );
-    }
+    const parsed = await parseJsonBody(
+      request,
+      SyncEventsRequestSchema,
+      "Invalid sync payload.",
+    );
+    if (!parsed.ok) return parsed.response;
 
     const db = getDb();
     const store = createDrizzleSyncIngestStore(db);
@@ -28,27 +26,12 @@ export async function POST(request: Request) {
       userId: user.userId,
       payload: parsed.data,
       hydrateItems: async (region, itemIds) => {
-        try {
-          after(() => {
-            void hydrateStaticItems(region, itemIds).catch(() => undefined);
-          });
-        } catch {
-          void hydrateStaticItems(region, itemIds).catch(() => undefined);
-        }
+        scheduleStaticItemHydration(region, itemIds);
       },
     });
 
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return NextResponse.json({ error: err.message }, { status: 401 });
-    }
-    return NextResponse.json(
-      {
-        error: "Sync ingestion failed.",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 },
-    );
+    return handleApiError(err, "Sync ingestion failed.");
   }
 }

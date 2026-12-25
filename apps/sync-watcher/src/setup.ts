@@ -90,13 +90,30 @@ export function findBundledAddonSource(): string | null {
   return null;
 }
 
+function copyAddonTree(srcDir: string, destDir: string): number {
+  let count = 0;
+  mkdirSync(destDir, { recursive: true });
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      count += copyAddonTree(srcPath, destPath);
+    } else if (entry.isFile() && /\.(toc|lua)$/i.test(entry.name)) {
+      copyFileSync(srcPath, destPath);
+      count += 1;
+    }
+  }
+  return count;
+}
+
 /**
  * Installs bundled `HearthAndTrail` addon files into `<wowDir>\Interface\AddOns\HearthAndTrail`.
  */
 export function installBundledAddon(
   wowDir: string,
+  addonSourceOverride?: string,
 ): { installed: boolean; destDir: string; fileCount: number; reason?: string } {
-  const sourceDir = findBundledAddonSource();
+  const sourceDir = addonSourceOverride ?? findBundledAddonSource();
   const destDir = path.join(wowDir, "Interface", "AddOns", "HearthAndTrail");
 
   if (!sourceDir) {
@@ -108,19 +125,12 @@ export function installBundledAddon(
     };
   }
 
-  const files = readdirSync(sourceDir, { withFileTypes: true }).filter(
-    (e) => e.isFile() && /\.(toc|lua)$/i.test(e.name),
-  );
-
-  mkdirSync(destDir, { recursive: true });
-  for (const file of files) {
-    copyFileSync(path.join(sourceDir, file.name), path.join(destDir, file.name));
-  }
+  const fileCount = copyAddonTree(sourceDir, destDir);
 
   return {
     installed: true,
     destDir,
-    fileCount: files.length,
+    fileCount,
   };
 }
 

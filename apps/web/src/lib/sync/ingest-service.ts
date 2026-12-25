@@ -4,12 +4,16 @@ import { z } from "zod";
 import {
   computeEventHash,
   computeSnapshotHash,
+  normalizeRulesetSlug as normalizeSharedRulesetSlug,
   SyncBatchSchema,
   type CharacterMeta,
   type Region,
   type RulesetSlug,
   type SyncBatch,
+  type SyncedEventRef,
 } from "@hearth-and-trail/shared";
+
+export type { SyncedEventRef };
 import * as schema from "@/db/schema";
 import { slugifyGuildName } from "@/lib/community/slugs";
 
@@ -43,16 +47,6 @@ export interface CharacterRecordSummary {
   currentLevel: number;
   currentMoneyCopper: number;
   totalPlayedSeconds: number;
-}
-
-export interface SyncedEventRef {
-  eventId: string;
-  eventHash: string;
-  type: string;
-  ts: number;
-  screenshotRequestedAt?: number;
-  level: number;
-  zone?: string;
 }
 
 export interface UpsertCharacterInput {
@@ -162,12 +156,7 @@ export interface IngestSyncResult {
 }
 
 export function normalizeRulesetSlug(ruleset: CharacterMeta["ruleset"]): RulesetSlug {
-  const normalized = ruleset.trim().toLowerCase();
-  if (normalized === "hardcore") return "hardcore";
-  if (normalized === "pvp") return "pvp";
-  if (normalized === "rp") return "rp";
-  if (normalized === "rp-pvp") return "rp-pvp";
-  return "normal";
+  return normalizeSharedRulesetSlug(ruleset);
 }
 
 function collectReferencedItemIds(batch: SyncBatch): number[] {

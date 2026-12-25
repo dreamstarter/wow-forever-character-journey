@@ -12,6 +12,35 @@ export const RulesetSlugSchema = z.enum([
 
 export const HardcoreStatusSchema = z.enum(["alive", "fallen"]);
 
+export const RulesetInputSchema = z.union([
+  RulesetSlugSchema,
+  z.enum(["Normal", "PvP", "RP", "RP-PvP", "Hardcore"]),
+]);
+
+/**
+ * Normalizes any ruleset display name, alias, or slug into a canonical WoW: Forever RulesetSlug.
+ * Checks both "roleplay" + "pvp" before either alone so "Roleplay PvP" maps to "rp-pvp".
+ */
+export function normalizeRulesetSlug(
+  raw: string | null | undefined,
+  isHardcore = false,
+): z.infer<typeof RulesetSlugSchema> {
+  if (isHardcore) return "hardcore";
+  const lower = (raw ?? "normal").trim().toLowerCase();
+  if (lower.includes("hardcore")) return "hardcore";
+  if (
+    (lower.includes("roleplay") && lower.includes("pvp")) ||
+    lower === "rp-pvp" ||
+    lower === "rppvp" ||
+    lower === "rp pvp"
+  ) {
+    return "rp-pvp";
+  }
+  if (lower.includes("pvp")) return "pvp";
+  if (lower.includes("roleplay") || lower === "rp") return "rp";
+  return "normal";
+}
+
 export const PartyMemberSchema = z.object({
   name: z.string().min(1),
   class: z.string().min(1).optional(),
@@ -215,10 +244,7 @@ export const CharacterMetaSchema = z.object({
   guild: z.string().trim().min(1).max(100).optional(),
   guildName: z.string().trim().min(1).max(100).optional(),
   guildRank: z.string().trim().min(1).max(80).optional(),
-  ruleset: z.union([
-    RulesetSlugSchema,
-    z.enum(["Normal", "PvP", "RP", "RP-PvP", "Hardcore"]),
-  ]),
+  ruleset: RulesetInputSchema,
   isHardcore: z.boolean(),
   rulesetOverride: z.boolean().optional(),
   lastKnownPlayedSeconds: z.number().int().nonnegative().optional(),
@@ -288,3 +314,69 @@ export type CharacterVaultSnapshot = z.infer<typeof CharacterVaultSnapshotSchema
 export type AccountVaultBatch = z.infer<typeof AccountVaultBatchSchema>;
 export type HashedJourneyEvent = z.infer<typeof HashedJourneyEventSchema>;
 export type HashedCharacterSnapshot = z.infer<typeof HashedCharacterSnapshotSchema>;
+
+export interface SyncedEventRef {
+  eventId: string;
+  eventHash: string;
+  type: string;
+  ts: number;
+  screenshotRequestedAt?: number;
+  level: number;
+  zone?: string;
+}
+
+export interface SyncEventsResponse {
+  status: "success" | "warning";
+  preservedCloudData: boolean;
+  syncRunId: string;
+  character: {
+    id: string;
+    firstName: string;
+    surname: string;
+    currentLevel: number;
+    hcStatus: "alive" | "fallen";
+  } | null;
+  eventsInserted: number;
+  eventsSkipped: number;
+  snapshotsInserted: number;
+  snapshotsSkipped: number;
+  warnings: string[];
+  eventRefs: SyncedEventRef[];
+  hcTransitionedToFallen: boolean;
+}
+
+export type WatcherLifecycleState = "running" | "stopped" | "error";
+
+export type WatcherSyncOutcome =
+  | "success"
+  | "no_changes"
+  | "warning"
+  | "error"
+  | "offline_queued";
+
+export interface WatcherAccountStatus {
+  accountName: string;
+  charactersParsed: number;
+  eventsInserted: number;
+  eventsSkipped: number;
+  snapshotsInserted: number;
+  screenshotsUploaded: number;
+  retainedBackupsCount: number;
+  lastBackupSkippedReason?: "empty_file" | "unchanged";
+  warnings: string[];
+}
+
+export interface WatcherStatusSnapshot {
+  schemaVersion: number;
+  watcherVersion: string;
+  state: WatcherLifecycleState;
+  mode: "continuous" | "once" | "dry_run";
+  updatedAt: string;
+  lastSyncAt?: string;
+  lastOutcome?: WatcherSyncOutcome;
+  lastHttpStatus?: number;
+  lastError?: string;
+  pendingQueueCount: number;
+  retainedBackupsCount: number;
+  accounts: WatcherAccountStatus[];
+}

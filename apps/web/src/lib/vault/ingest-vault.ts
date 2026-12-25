@@ -8,6 +8,7 @@ import {
   type VaultItem,
 } from "@hearth-and-trail/shared";
 import * as schema from "@/db/schema";
+import { slugifyIdentifier } from "@/lib/community/slugs";
 import { normalizeRulesetSlug } from "@/lib/sync/ingest-service";
 
 export interface VaultInventoryInsertRow {
@@ -127,11 +128,7 @@ export interface IngestVaultResult {
 }
 
 function makeFactionKey(name: string, factionId?: number): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const slug = slugifyIdentifier(name, "");
   if (slug.length > 0) return slug;
   return factionId ? `faction-${factionId}` : "unknown";
 }
