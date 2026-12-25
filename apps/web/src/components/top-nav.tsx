@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
-import { TopNavLinks } from "./top-nav-links";
+import { AccountSettingsLink, TopNavLinks } from "./top-nav-links";
 
 export async function TopNav() {
   let user: { userId: string; email?: string; displayName?: string } | null = null;
@@ -20,7 +20,7 @@ export async function TopNav() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--border-subtle)]/90 bg-[var(--bg-canvas)]/88 shadow-[0_4px_20px_rgba(0,0,0,0.35)] backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-5">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5 lg:gap-5">
           <Link
             href="/"
@@ -46,9 +46,10 @@ export async function TopNav() {
         <div className="flex shrink-0 items-center gap-2.5 text-xs">
           {user ? (
             <>
-              <span className="hidden max-w-[180px] truncate font-mono-tabular text-[var(--text-secondary)] xl:inline">
+              <span className="hidden max-w-[150px] truncate font-mono-tabular text-[var(--text-secondary)] 2xl:inline">
                 {accountLabel}
               </span>
+              <AccountSettingsLink label={accountLabel} />
               <form action="/auth/signout" method="post" className="shrink-0">
                 <button
                   type="submit"

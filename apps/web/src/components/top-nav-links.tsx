@@ -60,7 +60,7 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
   return (
     <nav
       aria-label="Primary Navigation"
-      className="hat-scrollbar-none flex items-center gap-1.5 overflow-x-auto text-xs font-medium sm:gap-2.5 xl:gap-4"
+      className="hat-scrollbar-none flex items-center gap-1.5 overflow-x-auto text-xs font-medium sm:gap-2.5 xl:gap-3"
     >
       <Link
         href="/"
@@ -95,8 +95,8 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/hall-of-the-fallen", "crimson")}
       >
         <Skull className="h-3.5 w-3.5 text-red-400" />
-        <span className="hidden xl:inline">Hall of the Fallen</span>
-        <span className="xl:hidden">Fallen</span>
+        <span className="hidden 2xl:inline">Hall of the Fallen</span>
+        <span className="2xl:hidden">Fallen</span>
         {indicator("/hall-of-the-fallen", "crimson")}
       </Link>
 
@@ -157,7 +157,7 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/pricing")}
       >
         <Sparkles className="h-3.5 w-3.5 text-[var(--accent-gold)]/85" />
-        <span className="hidden xl:inline">Pricing</span>
+        <span className="hidden lg:inline">Pricing</span>
         {indicator("/pricing")}
       </Link>
 
@@ -169,24 +169,32 @@ export function TopNavLinks({ isAuthenticated }: TopNavLinksProps) {
         className={linkClass("/sync")}
       >
         <RefreshCw className="h-3.5 w-3.5" />
-        <span className="hidden xl:inline">Sync Center</span>
-        <span className="hidden sm:inline xl:hidden">Sync</span>
+        <span className="hidden 2xl:inline">Sync Center</span>
+        <span className="hidden sm:inline 2xl:hidden">Sync</span>
         {indicator("/sync")}
       </Link>
-
-      {isAuthenticated && (
-        <Link
-          href="/settings"
-          aria-label="Account Settings"
-          title="Account Settings"
-          aria-current={isActive("/settings") ? "page" : undefined}
-          className={linkClass("/settings")}
-        >
-          <Settings className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Settings</span>
-          {indicator("/settings")}
-        </Link>
-      )}
     </nav>
+  );
+}
+
+export function AccountSettingsLink({ label }: { label?: string | null }) {
+  const pathname = usePathname() ?? "/";
+  const active = pathname === "/settings" || pathname.startsWith("/settings/");
+
+  return (
+    <Link
+      href="/settings"
+      aria-label={label ? `Account Settings (${label})` : "Account Settings"}
+      title={label ? `Account Settings (${label})` : "Account Settings"}
+      aria-current={active ? "page" : undefined}
+      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1.5 font-medium transition ${
+        active
+          ? "border-[var(--border-brass)] bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+          : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+      }`}
+    >
+      <Settings className="h-3.5 w-3.5 shrink-0" />
+      <span className="hidden sm:inline">Settings</span>
+    </Link>
   );
 }
