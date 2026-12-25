@@ -1,6 +1,7 @@
 import { computeEventHash, computeSnapshotHash } from "../hash/event-hash";
 import { extractSyncBatches } from "../lua-parser/normalize";
 import type {
+  BreadcrumbPoint,
   CharacterMeta,
   HashedCharacterSnapshot,
   HashedJourneyEvent,
@@ -14,6 +15,7 @@ export interface HashedSyncBatch {
   meta: CharacterMeta;
   events: HashedJourneyEvent[];
   snapshots: HashedCharacterSnapshot[];
+  breadcrumbs?: BreadcrumbPoint[];
 }
 
 /**
@@ -66,5 +68,8 @@ export function buildHashedSyncBatches(
         talents: snapshot.talents,
       }),
     })),
+    ...(batch.breadcrumbs && batch.breadcrumbs.length > 0
+      ? { breadcrumbs: batch.breadcrumbs }
+      : {}),
   }));
 }

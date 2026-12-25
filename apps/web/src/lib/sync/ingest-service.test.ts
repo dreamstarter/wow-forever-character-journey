@@ -5,6 +5,7 @@ import { extractSyncBatches, parseHearthAndTrailLua } from "@hearth-and-trail/sh
 import {
   ingestSyncPayload,
   SyncEventsRequestSchema,
+  type BreadcrumbInsertRow,
   type CharacterRecordSummary,
   type EventInsertRow,
   type SnapshotInsertRow,
@@ -24,12 +25,14 @@ function createInMemorySyncIngestStore(): {
   characters: Map<string, CharacterRecordSummary>;
   events: Map<string, EventInsertRow & { id: string }>;
   snapshots: Map<string, SnapshotInsertRow & { id: string }>;
+  breadcrumbs: Map<string, BreadcrumbInsertRow>;
   syncRuns: Array<SyncRunInsert & { id: string }>;
 } {
   const profiles = new Set<string>();
   const characters = new Map<string, CharacterRecordSummary>();
   const events = new Map<string, EventInsertRow & { id: string }>();
   const snapshots = new Map<string, SnapshotInsertRow & { id: string }>();
+  const breadcrumbs = new Map<string, BreadcrumbInsertRow>();
   const syncRuns: Array<SyncRunInsert & { id: string }> = [];
   let idCounter = 1;
 
@@ -128,6 +131,18 @@ function createInMemorySyncIngestStore(): {
       return { insertedCount };
     },
 
+    async insertCharacterBreadcrumbs(rows) {
+      let insertedCount = 0;
+      for (const row of rows) {
+        const key = `${row.characterId}:${row.recordedAt.getTime()}:${row.mapId}`;
+        if (!breadcrumbs.has(key)) {
+          breadcrumbs.set(key, row);
+          insertedCount += 1;
+        }
+      }
+      return { insertedCount };
+    },
+
     async markCharacterFallen(characterId, death) {
       for (const [key, char] of characters.entries()) {
         if (char.id === characterId) {
@@ -154,7 +169,7 @@ function createInMemorySyncIngestStore(): {
     },
   };
 
-  return { store, characters, events, snapshots, syncRuns };
+  return { store, characters, events, snapshots, breadcrumbs, syncRuns };
 }
 
 describe("ingestSyncPayload", () => {
@@ -334,5 +349,54 @@ describe("ingestSyncPayload", () => {
     });
 
     expect(logoutOnlyZero.character?.currentMoneyCopper).toBe(preservedGold);
+  });
+
+  it("ingests Wave 4A breadcrumbs idempotently and never marks Hardcore characters fallen on CLOSE_CALL", async () => {
+    const mem = createInMemorySyncIngestStore();
+    const payload = {
+      source: "node_watcher" as const,
+      characterKey: "US:Iron-Survivor",
+      meta: {
+        region: "us" as const,
+        firstName: "Iron",
+        surname: "Survivor",
+        slug: "iron-survivor",
+        classFile: "WARRIOR",
+        raceFile: "Dwarf",
+        faction: "Alliance",
+        ruleset: "Hardcore" as const,
+        isHardcore: true,
+      },
+      events: [
+        {
+          seq: 1,
+          type: "CLOSE_CALL" as const,
+          ts: 1797600800,
+          level: 28,
+          mapId: 1433,
+          x: 41.2,
+          y: 66.5,
+          zone: "Redridge Mountains",
+          payload: { hp: 32, maxHp: 800, hpPct: 4.0, targetName: "Blackrock Outrunner" },
+        },
+      ],
+      snapshots: [],
+      breadcrumbs: [
+        { mapId: 1429, x: 42.1, y: 65.3, ts: 1797600100, level: 28 },
+        { mapId: 1429, x: 44.0, y: 66.0, ts: 1797600145, level: 28 },
+      ],
+    };
+
+    const first = await ingestSyncPayload({ store: mem.store, userId: "user-hc", payload });
+    expect(first.status).toBe("success");
+    expect(first.breadcrumbsInserted).toBe(2);
+    expect(first.breadcrumbsSkipped).toBe(0);
+    expect(first.hcTransitionedToFallen).toBe(false);
+    expect(first.character?.hcStatus).toBe("alive");
+
+    const second = await ingestSyncPayload({ store: mem.store, userId: "user-hc", payload });
+    expect(second.breadcrumbsInserted).toBe(0);
+    expect(second.breadcrumbsSkipped).toBe(2);
+    expect(second.character?.hcStatus).toBe("alive");
   });
 });

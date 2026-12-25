@@ -1,11 +1,13 @@
 export {
   EXPORT_PREFIX,
+  ExportBreadcrumbTupleSchema,
   ExportChroniclePayloadSchema,
   ExportEventSchema,
   ExportMetaSchema,
   ExportSnapshotSchema,
   MAX_DECOMPRESSED_BYTES,
   MAX_EXPORT_STRING_BYTES,
+  type ExportBreadcrumbTuple,
   type ExportChroniclePayload,
   type ExportEvent,
   type ExportMeta,

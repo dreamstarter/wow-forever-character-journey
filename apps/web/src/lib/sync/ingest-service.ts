@@ -107,6 +107,15 @@ export interface SnapshotInsertRow {
   talents: Record<string, unknown>;
 }
 
+export interface BreadcrumbInsertRow {
+  characterId: string;
+  mapId: number;
+  coordX: string;
+  coordY: string;
+  recordedAt: Date;
+  level: number;
+}
+
 export interface HardcoreDeathUpdate {
   fallenAt: Date;
   fallenEventId: string | null;
@@ -134,6 +143,7 @@ export interface SyncIngestStore {
   insertJourneyEvents(rows: EventInsertRow[]): Promise<{ insertedHashes: string[] }>;
   findEventRefsByHash(characterId: string, hashes: string[]): Promise<SyncedEventRef[]>;
   insertCharacterSnapshots(rows: SnapshotInsertRow[]): Promise<{ insertedCount: number }>;
+  insertCharacterBreadcrumbs?(rows: BreadcrumbInsertRow[]): Promise<{ insertedCount: number }>;
   markCharacterFallen(
     characterId: string,
     death: HardcoreDeathUpdate,
@@ -150,6 +160,8 @@ export interface IngestSyncResult {
   eventsSkipped: number;
   snapshotsInserted: number;
   snapshotsSkipped: number;
+  breadcrumbsInserted: number;
+  breadcrumbsSkipped: number;
   warnings: string[];
   eventRefs: SyncedEventRef[];
   hcTransitionedToFallen: boolean;
@@ -416,6 +428,26 @@ export function createDrizzleSyncIngestStore(
       return { insertedCount: inserted.length };
     },
 
+    async insertCharacterBreadcrumbs(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+
+      const inserted = await db
+        .insert(schema.characterBreadcrumbs)
+        .values(rows)
+        .onConflictDoNothing({
+          target: [
+            schema.characterBreadcrumbs.characterId,
+            schema.characterBreadcrumbs.recordedAt,
+            schema.characterBreadcrumbs.mapId,
+          ],
+        })
+        .returning({ id: schema.characterBreadcrumbs.id });
+
+      return { insertedCount: inserted.length };
+    },
+
     async markCharacterFallen(characterId, death) {
       const [updated] = await db
         .update(schema.characters)
@@ -511,6 +543,8 @@ export async function ingestSyncPayload({
       eventsSkipped: 0,
       snapshotsInserted: 0,
       snapshotsSkipped: 0,
+      breadcrumbsInserted: 0,
+      breadcrumbsSkipped: 0,
       warnings,
       eventRefs: [],
       hcTransitionedToFallen: false,
@@ -523,7 +557,11 @@ export async function ingestSyncPayload({
   const guildSlug = guildName ? slugifyGuildName(guildName) : null;
   const guildRank = payload.meta.guildRank?.trim() || null;
 
-  if (payload.events.length === 0 && payload.snapshots.length === 0) {
+  if (
+    payload.events.length === 0 &&
+    payload.snapshots.length === 0 &&
+    (payload.breadcrumbs?.length ?? 0) === 0
+  ) {
     const warnings = [
       `Received 0 events and 0 snapshots for ${payload.characterKey}. Existing cloud chronicle was preserved untouched.`,
     ];
@@ -567,6 +605,8 @@ export async function ingestSyncPayload({
       eventsSkipped: 0,
       snapshotsInserted: 0,
       snapshotsSkipped: 0,
+      breadcrumbsInserted: 0,
+      breadcrumbsSkipped: 0,
       warnings,
       eventRefs: [],
       hcTransitionedToFallen: false,
@@ -577,6 +617,7 @@ export async function ingestSyncPayload({
     1,
     ...payload.events.map((event) => event.level),
     ...payload.snapshots.map((snapshot) => snapshot.level),
+    ...(payload.breadcrumbs ?? []).map((pt) => pt.level),
   );
   const highestPlayed = computeHighestPlayedSeconds(payload);
   const latestMoney = computeLatestMoneyCopper(payload);
@@ -691,6 +732,29 @@ export async function ingestSyncPayload({
   const snapshotRows = Array.from(snapshotRowsMap.values());
   const { insertedCount: snapshotsInserted } = await store.insertCharacterSnapshots(snapshotRows);
 
+  const submittedBreadcrumbs = payload.breadcrumbs ?? [];
+  const breadcrumbRowsMap = new Map<string, BreadcrumbInsertRow>();
+  for (const pt of submittedBreadcrumbs) {
+    const dedupeKey = `${pt.ts}:${pt.mapId}`;
+    if (!breadcrumbRowsMap.has(dedupeKey)) {
+      breadcrumbRowsMap.set(dedupeKey, {
+        characterId: character.id,
+        mapId: pt.mapId,
+        coordX: pt.x.toFixed(2),
+        coordY: pt.y.toFixed(2),
+        recordedAt: new Date(pt.ts * 1000),
+        level: pt.level,
+      });
+    }
+  }
+  const breadcrumbRows = Array.from(breadcrumbRowsMap.values());
+  let breadcrumbsInserted = 0;
+  if (breadcrumbRows.length > 0 && store.insertCharacterBreadcrumbs) {
+    const res = await store.insertCharacterBreadcrumbs(breadcrumbRows);
+    breadcrumbsInserted = res.insertedCount;
+  }
+  const breadcrumbsSkipped = Math.max(0, submittedBreadcrumbs.length - breadcrumbsInserted);
+
   let hcTransitionedToFallen = false;
   if (character.isHardcore) {
     const deathEntries = eventEntries
@@ -753,6 +817,8 @@ export async function ingestSyncPayload({
     eventsSkipped,
     snapshotsInserted,
     snapshotsSkipped,
+    breadcrumbsInserted,
+    breadcrumbsSkipped,
     warnings: [],
     eventRefs,
     hcTransitionedToFallen,

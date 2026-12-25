@@ -272,3 +272,54 @@ export function getLevelBracket(level: number): LevelBracketMeta {
 export function getLevelBracketColor(level: number): string {
   return getLevelBracket(level).color;
 }
+
+function perpendicularDistance<T extends { x: number; y: number }>(
+  point: T,
+  lineStart: T,
+  lineEnd: T,
+): number {
+  const dx = lineEnd.x - lineStart.x;
+  const dy = lineEnd.y - lineStart.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) {
+    return Math.hypot(point.x - lineStart.x, point.y - lineStart.y);
+  }
+  const num = Math.abs(
+    dy * point.x - dx * point.y + lineEnd.x * lineStart.y - lineEnd.y * lineStart.x,
+  );
+  return num / Math.sqrt(lenSq);
+}
+
+/**
+ * Pure Douglas-Peucker polyline simplification shared by Leaflet trails and Satori posters.
+ * Always preserves the first and last points of the input slice.
+ */
+export function simplifyTrailPoints<T extends { x: number; y: number }>(
+  points: readonly T[],
+  epsilon = 0.6,
+): T[] {
+  if (points.length <= 2) {
+    return [...points];
+  }
+
+  const first = points[0]!;
+  const last = points[points.length - 1]!;
+  let maxDist = 0;
+  let splitIndex = 0;
+
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const dist = perpendicularDistance(points[i]!, first, last);
+    if (dist > maxDist) {
+      maxDist = dist;
+      splitIndex = i;
+    }
+  }
+
+  if (maxDist > epsilon && splitIndex > 0) {
+    const left = simplifyTrailPoints(points.slice(0, splitIndex + 1), epsilon);
+    const right = simplifyTrailPoints(points.slice(splitIndex), epsilon);
+    return [...left.slice(0, -1), ...right];
+  }
+
+  return [first, last];
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, Clock, ExternalLink, MapPin, Shield, Skull, Swords } from "lucide-react";
+import { Calendar, Clock, ExternalLink, HeartPulse, MapPin, Shield, Skull, Swords } from "lucide-react";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
 import type { HardcoreSurvivalBenchmark } from "@/lib/chronicle/benchmarks";
 import type { FallenEntryDto } from "@/lib/community/hall-of-the-fallen-loader";
@@ -317,6 +317,21 @@ export function HallOfTheFallenClient({
                         </dd>
                       </div>
                     </dl>
+
+                    {entry.closeCallsCount > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/45 bg-amber-950/40 px-2.5 py-0.5 font-mono-tabular font-medium text-amber-200">
+                          <HeartPulse className="h-3 w-3 text-rose-400" />
+                          Survived {entry.closeCallsCount}{" "}
+                          {entry.closeCallsCount === 1 ? "Close Call" : "Close Calls"}
+                        </span>
+                        {entry.survivalLuckIndex !== null && (
+                          <span className="rounded-full border border-rose-700/45 bg-rose-950/40 px-2 py-0.5 font-mono-tabular text-rose-200">
+                            Luck {entry.survivalLuckIndex}/100
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {entry.fallenEpitaph && (
                       <blockquote className="mt-3 border-l-2 border-red-600/70 pl-3 text-xs italic leading-relaxed text-[var(--text-primary)]/90">

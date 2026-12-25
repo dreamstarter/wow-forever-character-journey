@@ -70,14 +70,24 @@ export const ExportSnapshotSchema = z.object({
   equipment: z.record(z.string(), EquipmentSlotSchema).optional(),
 });
 
+export const ExportBreadcrumbTupleSchema = z.tuple([
+  z.number().int().nonnegative(),
+  z.number().min(0).max(100),
+  z.number().min(0).max(100),
+  z.number().int().nonnegative(),
+  z.number().int().min(1),
+]);
+
 export const ExportChroniclePayloadSchema = z.object({
   v: z.literal(1).default(1),
   meta: ExportMetaSchema,
   events: z.array(ExportEventSchema).max(3500).default([]),
   snapshots: z.array(ExportSnapshotSchema).max(120).default([]),
+  breadcrumbs: z.array(ExportBreadcrumbTupleSchema).max(500).optional(),
 });
 
 export type ExportMeta = z.infer<typeof ExportMetaSchema>;
 export type ExportEvent = z.infer<typeof ExportEventSchema>;
 export type ExportSnapshot = z.infer<typeof ExportSnapshotSchema>;
+export type ExportBreadcrumbTuple = z.infer<typeof ExportBreadcrumbTupleSchema>;
 export type ExportChroniclePayload = z.infer<typeof ExportChroniclePayloadSchema>;

@@ -10,9 +10,12 @@ export type MapViewLevel = "world" | "continent" | "zone";
 
 export type LayerKey =
   | "path"
+  | "breadcrumbs"
+  | "heatmap"
   | "LEVEL_UP"
   | "BOSS_KILL"
   | "DEATH"
+  | "CLOSE_CALL"
   | "LOOT"
   | "PVP_KILL"
   | "ZONE_FIRST"
@@ -28,9 +31,12 @@ export interface ProjectedEventItem {
 
 export const EVENT_LAYER_COLORS: Record<LayerKey, string> = {
   path: "#E5B85C",
+  breadcrumbs: "#F59E0B",
+  heatmap: "#F97316",
   LEVEL_UP: "#F5C451",
   BOSS_KILL: "#FB923C",
   DEATH: "#EF4444",
+  CLOSE_CALL: "#FB7185",
   LOOT: "#A335EE",
   PVP_KILL: "#F43F5E",
   ZONE_FIRST: "#2DD4BF",
@@ -40,9 +46,12 @@ export const EVENT_LAYER_COLORS: Record<LayerKey, string> = {
 
 export const LAYER_LABELS: Array<{ key: LayerKey; label: string; dotColor: string }> = [
   { key: "path", label: "Travel Path", dotColor: EVENT_LAYER_COLORS.path },
+  { key: "breadcrumbs", label: "Living Trail", dotColor: EVENT_LAYER_COLORS.breadcrumbs },
+  { key: "heatmap", label: "Heatmap", dotColor: EVENT_LAYER_COLORS.heatmap },
   { key: "LEVEL_UP", label: "Level Ups", dotColor: EVENT_LAYER_COLORS.LEVEL_UP },
   { key: "BOSS_KILL", label: "Boss Kills", dotColor: EVENT_LAYER_COLORS.BOSS_KILL },
   { key: "DEATH", label: "Deaths", dotColor: EVENT_LAYER_COLORS.DEATH },
+  { key: "CLOSE_CALL", label: "Close Calls", dotColor: EVENT_LAYER_COLORS.CLOSE_CALL },
   { key: "LOOT", label: "Loot", dotColor: EVENT_LAYER_COLORS.LOOT },
   { key: "PVP_KILL", label: "PvP", dotColor: EVENT_LAYER_COLORS.PVP_KILL },
   { key: "ZONE_FIRST", label: "Discovery", dotColor: EVENT_LAYER_COLORS.ZONE_FIRST },
@@ -116,6 +125,7 @@ export function buildEventMarkerIcon(
   isHardcoreFallen: boolean,
 ): Leaflet.DivIcon {
   const isDeath = event.eventType === "DEATH";
+  const isCloseCall = event.eventType === "CLOSE_CALL";
   const isLevel = event.eventType === "LEVEL_UP";
   const isBoss = event.eventType === "BOSS_KILL";
   const isLoot = event.eventType === "LOOT" || event.eventType === "RARE_DROP";
@@ -132,6 +142,9 @@ export function buildEventMarkerIcon(
       : "box-shadow:0 0 8px rgba(239,68,68,0.6);";
     markerHtml = `<div class="${isHardcoreFallen ? "hat-beacon-ring" : ""}" style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#450a0a;border:2px solid #ef4444;color:#fecaca;font-size:13px;opacity:${opacity};${glow}">☠</div>`;
     size = [24, 24];
+  } else if (isCloseCall) {
+    markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#4c0519;border:2px solid #fb7185;color:#ffe4e6;font-size:11px;font-weight:700;opacity:${opacity};box-shadow:0 0 12px rgba(251,113,133,0.7);">♥</div>`;
+    size = [20, 20];
   } else if (isBoss) {
     markerHtml = `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:#431407;border:2px solid #fb923c;color:#fed7aa;font-size:12px;font-weight:700;opacity:${opacity};box-shadow:0 0 12px rgba(251,146,60,0.65);">♛</div>`;
     size = [24, 24];
@@ -172,6 +185,7 @@ export function buildEventPopupElement(
 ): HTMLDivElement {
   const { event, point, screenshot } = item;
   const isDeath = event.eventType === "DEATH";
+  const isCloseCall = event.eventType === "CLOSE_CALL";
   const isLevel = event.eventType === "LEVEL_UP";
   const isBoss = event.eventType === "BOSS_KILL";
   const isPvp = event.eventType === "PVP_KILL";
@@ -203,32 +217,44 @@ export function buildEventPopupElement(
           .join(", ")}${partyList.length > 8 ? ` +${partyList.length - 8}` : ""}</div>`
       : "";
 
+  const closeCallHpPct =
+    typeof event.payload?.hpPct === "number" && Number.isFinite(event.payload.hpPct)
+      ? event.payload.hpPct.toFixed(1)
+      : null;
+  const closeCallTarget =
+    typeof event.payload?.targetName === "string" && event.payload.targetName.trim()
+      ? event.payload.targetName.trim()
+      : null;
+
   const title = isDeath
     ? `Fallen at Level ${event.level}`
-    : isBoss
-      ? `Boss Slain: ${bossName ?? "Encounter"}`
-      : isLevel
-        ? `Reached Level ${event.level}`
-        : isPvp
-          ? `PvP Kill: ${event.note ?? "Honorable Kill"}`
-          : isZoneFirst
-            ? `Discovered ${event.zoneName ?? point.zoneName}`
-            : isQuestMilestone
-              ? `Milestone: ${event.note ?? "Dungeon Quest"}`
-              : itemName
-                ? `Looted ${itemName}`
-                : event.eventType;
+    : isCloseCall
+      ? `Close Call! Survived at ${closeCallHpPct ?? "≤15"}% HP`
+      : isBoss
+        ? `Boss Slain: ${bossName ?? "Encounter"}`
+        : isLevel
+          ? `Reached Level ${event.level}`
+          : isPvp
+            ? `PvP Kill: ${event.note ?? "Honorable Kill"}`
+            : isZoneFirst
+              ? `Discovered ${event.zoneName ?? point.zoneName}`
+              : isQuestMilestone
+                ? `Milestone: ${event.note ?? "Dungeon Quest"}`
+                : itemName
+                  ? `Looted ${itemName}`
+                  : event.eventType;
 
   const popupEl = document.createElement("div");
   popupEl.style.minWidth = "180px";
   popupEl.innerHTML = `
-    <div style="font-weight:700;color:${isDeath ? "#fca5a5" : isBoss ? "#fdba74" : isZoneFirst ? "#5eead4" : "#e5b85c"};margin-bottom:3px;">${escapeHtml(title)}</div>
+    <div style="font-weight:700;color:${isDeath ? "#fca5a5" : isCloseCall ? "#fda4af" : isBoss ? "#fdba74" : isZoneFirst ? "#5eead4" : "#e5b85c"};margin-bottom:3px;">${escapeHtml(title)}</div>
     <div style="font-size:11px;color:#f1ede4;">${escapeHtml(event.zoneName ?? point.zoneName)}${
       event.coordX !== null && event.coordY !== null
         ? ` (${event.coordX.toFixed(1)}, ${event.coordY.toFixed(1)})`
         : ""
     }</div>
     ${killer ? `<div style="font-size:11px;color:#fca5a5;margin-top:2px;">Slain by ${escapeHtml(killer)}</div>` : ""}
+    ${isCloseCall && closeCallTarget ? `<div style="font-size:11px;color:#fda4af;margin-top:2px;">vs ${escapeHtml(closeCallTarget)}</div>` : ""}
     ${partyHtml}
     <div style="font-size:10px;color:#9ca7b8;margin-top:4px;">${new Date(event.occurredAt).toLocaleString()}</div>
   `;

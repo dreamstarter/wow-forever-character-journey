@@ -12,6 +12,7 @@ import {
   projectInstanceToContinent,
   projectZoneCoordToContinent,
   projectZoneLocalCoord,
+  simplifyTrailPoints,
 } from "./index";
 
 describe("Azeroth 1002x668 coordinate projection", () => {
@@ -110,5 +111,34 @@ describe("Azeroth 1002x668 coordinate projection", () => {
     expect(getLevelBracket(49).key).toBe("41-50");
     expect(getLevelBracket(60).key).toBe("51-60");
     expect(getLevelBracketColor(51)).toBe("#E5B85C");
+  });
+
+  it("simplifies collinear trail points with Douglas-Peucker while preserving sharp corners", () => {
+    expect(simplifyTrailPoints([], 0.5)).toEqual([]);
+    const two = [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+    ];
+    expect(simplifyTrailPoints(two, 0.5)).toEqual(two);
+
+    const collinear = [
+      { x: 0, y: 0 },
+      { x: 5, y: 0.1 },
+      { x: 10, y: 0 },
+      { x: 15, y: -0.1 },
+      { x: 20, y: 0 },
+    ];
+    expect(simplifyTrailPoints(collinear, 0.5)).toEqual([
+      { x: 0, y: 0 },
+      { x: 20, y: 0 },
+    ]);
+
+    const corner = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 20, y: 10 },
+    ];
+    expect(simplifyTrailPoints(corner, 0.5)).toEqual(corner);
   });
 });

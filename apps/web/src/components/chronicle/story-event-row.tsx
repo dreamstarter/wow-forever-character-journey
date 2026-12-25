@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  HeartPulse,
   ScrollText,
   Skull,
   Sparkles,
@@ -48,6 +49,20 @@ function renderEventHeadline(
       return (
         <span className="font-semibold text-red-300">
           Slain by {killer} at Level {ev.level}
+        </span>
+      );
+    }
+    case "CLOSE_CALL": {
+      const rawPct = ev.payload?.hpPct;
+      const hpPct =
+        typeof rawPct === "number" && Number.isFinite(rawPct) ? rawPct.toFixed(1) : "≤15";
+      const target =
+        typeof ev.payload?.targetName === "string" && ev.payload.targetName.trim()
+          ? ev.payload.targetName.trim()
+          : null;
+      return (
+        <span className="font-semibold text-rose-300">
+          Close Call! Survived at {hpPct}% HP{target ? ` vs ${target}` : ""}
         </span>
       );
     }
@@ -223,6 +238,8 @@ function renderEventIcon(ev: ChronicleEventDto) {
       return <Compass className="h-4 w-4 text-teal-400" />;
     case "DEATH":
       return <Skull className="h-4 w-4 text-red-400" />;
+    case "CLOSE_CALL":
+      return <HeartPulse className="h-4 w-4 text-rose-400" />;
     case "RARE_DROP":
     case "LOOT":
       return <Sparkles className="h-4 w-4 text-purple-400" />;

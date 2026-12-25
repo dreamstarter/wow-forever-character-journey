@@ -27,6 +27,7 @@ export async function GET(
       slug: rawSlug.toLowerCase(),
     },
     viewerUserId: user?.userId ?? null,
+    includeLockedForPoster: true,
   });
 
   if (!workspace) {

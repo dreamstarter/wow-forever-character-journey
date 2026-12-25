@@ -6,6 +6,7 @@ export type StoryFeedFilterKey =
   | "BOSS_KILL"
   | "SCREENSHOTS"
   | "DEATH"
+  | "CLOSE_CALL"
   | "LOOT"
   | "DUNGEONS"
   | "QUEST_TURN_IN";

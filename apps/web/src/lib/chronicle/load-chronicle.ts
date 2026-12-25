@@ -3,16 +3,21 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { parseProfileTheme } from "@/lib/billing/constants";
+import { evaluateEntitlements, hasPaidKeepsakeForCharacter } from "@/lib/billing/entitlements";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import { signScreenshotPaths } from "@/lib/supabase/storage";
 import { buildChronicleAnalytics } from "./analytics";
 import { loadCharacterBenchmarks } from "./benchmarks-loader";
 import { publicDirectoryCharacterWhere } from "./predicates";
+import { computeSurvivalLuckIndex, extractCloseCallEntries } from "./survival-reel";
 import type {
+  ChronicleBreadcrumbDto,
   ChronicleCharacterDto,
+  ChronicleCloseCallSummary,
   ChronicleEventDto,
   ChronicleScreenshotDto,
   ChronicleSnapshotDto,
+  ChronicleTrailMeta,
   ChronicleWorkspacePayload,
   RosterCharacterSummary,
   SnapshotEquipmentEntry,
@@ -108,7 +113,7 @@ const resolveChronicleCharacterCached = cache(
     regionOrEmpty: string,
     slugOrShareId: string,
     viewerUserId: string | null,
-  ): Promise<{ character: ChronicleCharacterDto; isOwner: boolean } | null> => {
+  ): Promise<{ character: ChronicleCharacterDto; isOwner: boolean; ownerUserId: string } | null> => {
     const db = getDb();
 
     if (kind === "canonical") {
@@ -129,7 +134,7 @@ const resolveChronicleCharacterCached = cache(
           .limit(1);
 
         if (owned) {
-          return { character: serializeCharacter(owned), isOwner: true };
+          return { character: serializeCharacter(owned), isOwner: true, ownerUserId: owned.userId };
         }
       }
 
@@ -155,7 +160,11 @@ const resolveChronicleCharacterCached = cache(
         return null;
       }
 
-      return { character: serializeCharacter(publicCanonical), isOwner: access.isOwner };
+      return {
+        character: serializeCharacter(publicCanonical),
+        isOwner: access.isOwner,
+        ownerUserId: publicCanonical.userId,
+      };
     }
 
     if (!UUID_SCHEMA.safeParse(slugOrShareId).success) {
@@ -177,9 +186,93 @@ const resolveChronicleCharacterCached = cache(
       return null;
     }
 
-    return { character: serializeCharacter(byShare), isOwner: access.isOwner };
+    return {
+      character: serializeCharacter(byShare),
+      isOwner: access.isOwner,
+      ownerUserId: byShare.userId,
+    };
   },
 );
+
+/**
+ * Checks whether the character owner has Solo Pro OR a paid Keepsake for this character.
+ */
+async function checkCharacterWave4AUnlock(
+  ownerUserId: string,
+  characterId: string,
+): Promise<boolean> {
+  try {
+    const db = getDb();
+    const [profileRows, paidKeepsake] = await Promise.all([
+      db
+        .select({
+          planTier: schema.profiles.planTier,
+          subscriptionStatus: schema.profiles.subscriptionStatus,
+          subscriptionCurrentPeriodEnd: schema.profiles.subscriptionCurrentPeriodEnd,
+        })
+        .from(schema.profiles)
+        .where(eq(schema.profiles.id, ownerUserId))
+        .limit(1),
+      hasPaidKeepsakeForCharacter(ownerUserId, characterId).catch(() => false),
+    ]);
+
+    if (paidKeepsake) {
+      return true;
+    }
+
+    const profile = profileRows[0];
+    if (!profile) {
+      return false;
+    }
+
+    const evaluated = evaluateEntitlements({
+      planTier: profile.planTier,
+      subscriptionStatus: profile.subscriptionStatus,
+      currentPeriodEnd: profile.subscriptionCurrentPeriodEnd,
+      activeCharacters: 0,
+      cloudScreenshots: 0,
+    });
+    return evaluated.isSoloPro;
+  } catch {
+    return false;
+  }
+}
+
+async function loadCharacterBreadcrumbs(
+  characterId: string,
+  includeRows: boolean,
+): Promise<{ totalBreadcrumbs: number; breadcrumbs: ChronicleBreadcrumbDto[] }> {
+  try {
+    const db = getDb();
+    const [countRows, rows] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(schema.characterBreadcrumbs)
+        .where(eq(schema.characterBreadcrumbs.characterId, characterId)),
+      includeRows
+        ? db
+            .select()
+            .from(schema.characterBreadcrumbs)
+            .where(eq(schema.characterBreadcrumbs.characterId, characterId))
+            .orderBy(asc(schema.characterBreadcrumbs.recordedAt))
+            .limit(2500)
+        : Promise.resolve([]),
+    ]);
+
+    const totalBreadcrumbs = countRows[0]?.count ?? rows.length;
+    const breadcrumbs: ChronicleBreadcrumbDto[] = rows.map((row) => ({
+      mapId: row.mapId,
+      x: Number.parseFloat(row.coordX),
+      y: Number.parseFloat(row.coordY),
+      recordedAt: row.recordedAt.toISOString(),
+      level: row.level,
+    }));
+
+    return { totalBreadcrumbs, breadcrumbs };
+  } catch {
+    return { totalBreadcrumbs: 0, breadcrumbs: [] };
+  }
+}
 
 /**
  * Resolves a character for canonical `/c/[region]/[slug]` or share `/c/s/[share_id]` routes
@@ -193,15 +286,20 @@ export async function resolveChronicleCharacter({
   lookup: ChronicleLookup;
   viewerUserId: string | null;
 }): Promise<{ character: ChronicleCharacterDto; isOwner: boolean } | null> {
-  if (lookup.kind === "canonical") {
-    return resolveChronicleCharacterCached(
-      "canonical",
-      lookup.region.toLowerCase(),
-      lookup.slug.toLowerCase(),
-      viewerUserId,
-    );
+  const resolved =
+    lookup.kind === "canonical"
+      ? await resolveChronicleCharacterCached(
+          "canonical",
+          lookup.region.toLowerCase(),
+          lookup.slug.toLowerCase(),
+          viewerUserId,
+        )
+      : await resolveChronicleCharacterCached("share", "", lookup.shareId, viewerUserId);
+
+  if (!resolved) {
+    return null;
   }
-  return resolveChronicleCharacterCached("share", "", lookup.shareId, viewerUserId);
+  return { character: resolved.character, isOwner: resolved.isOwner };
 }
 
 /**
@@ -373,6 +471,7 @@ const loadFullChronicleWorkspaceCached = cache(
     regionOrEmpty: string,
     slugOrShareId: string,
     viewerUserId: string | null,
+    includeLockedForPoster: boolean,
   ): Promise<ChronicleWorkspacePayload | null> => {
     const resolved = await resolveChronicleCharacterCached(
       kind,
@@ -384,10 +483,47 @@ const loadFullChronicleWorkspaceCached = cache(
       return null;
     }
 
-    const timeline = await loadChronicleTimelineData(resolved.character.id, { limit: 1500 });
+    const [timeline, hasWave4AUnlock] = await Promise.all([
+      loadChronicleTimelineData(resolved.character.id, { limit: 1500 }),
+      includeLockedForPoster
+        ? Promise.resolve(true)
+        : checkCharacterWave4AUnlock(resolved.ownerUserId, resolved.character.id),
+    ]);
+
+    const wave4AUnlocked = hasWave4AUnlock || includeLockedForPoster;
+    const breadcrumbData = await loadCharacterBreadcrumbs(resolved.character.id, wave4AUnlocked);
+
+    const closeCallEntries = extractCloseCallEntries(timeline.events, timeline.screenshots);
+    const closeCallSummary: ChronicleCloseCallSummary = wave4AUnlocked
+      ? {
+          totalCount: closeCallEntries.length,
+          unlocked: true,
+          lowestHpPct: closeCallEntries[0]?.hpPct ?? null,
+          survivalLuckIndex: computeSurvivalLuckIndex({
+            closeCalls: closeCallEntries,
+            currentLevel: resolved.character.currentLevel,
+            isHardcore: resolved.character.isHardcore,
+            hcStatus: resolved.character.hcStatus,
+          }),
+        }
+      : {
+          totalCount: closeCallEntries.length,
+          unlocked: false,
+          lowestHpPct: null,
+          survivalLuckIndex: null,
+        };
+
+    const trailMeta: ChronicleTrailMeta = {
+      totalBreadcrumbs: breadcrumbData.totalBreadcrumbs,
+      unlocked: wave4AUnlocked,
+    };
+
+    const exposedEvents = wave4AUnlocked
+      ? timeline.events
+      : timeline.events.filter((ev) => ev.eventType !== "CLOSE_CALL");
 
     const lootItemIds: number[] = [];
-    for (const ev of timeline.events) {
+    for (const ev of exposedEvents) {
       if (ev.eventType === "LOOT") {
         const rawId = ev.payload?.itemId;
         if (typeof rawId === "number" && Number.isInteger(rawId) && rawId > 0) {
@@ -398,7 +534,7 @@ const loadFullChronicleWorkspaceCached = cache(
 
     const snapshotData = await loadChronicleSnapshotsData(resolved.character.id, lootItemIds);
     const analytics = buildChronicleAnalytics(
-      timeline.events.map((ev) => ({
+      exposedEvents.map((ev) => ({
         eventType: ev.eventType,
         occurredAt: ev.occurredAt,
         level: ev.level,
@@ -431,13 +567,16 @@ const loadFullChronicleWorkspaceCached = cache(
       isOwner: resolved.isOwner,
       canonicalAllowed: resolved.character.isPublic && resolved.character.bnetVerifiedOwner,
       sharePath: getChronicleSharePath(resolved.character),
-      events: timeline.events,
-      totalEvents: timeline.totalEvents,
+      events: exposedEvents,
+      totalEvents: wave4AUnlocked ? timeline.totalEvents : exposedEvents.length,
       screenshots: timeline.screenshots,
       snapshots: snapshotData.snapshots,
       staticItems: snapshotData.staticItems,
       analytics,
       ...(benchmarks ? { benchmarks } : {}),
+      breadcrumbs: wave4AUnlocked ? breadcrumbData.breadcrumbs : [],
+      trailMeta,
+      closeCallSummary,
     };
   },
 );
@@ -449,9 +588,11 @@ const loadFullChronicleWorkspaceCached = cache(
 export async function loadFullChronicleWorkspace({
   lookup,
   viewerUserId,
+  includeLockedForPoster = false,
 }: {
   lookup: ChronicleLookup;
   viewerUserId: string | null;
+  includeLockedForPoster?: boolean;
 }): Promise<ChronicleWorkspacePayload | null> {
   if (lookup.kind === "canonical") {
     return loadFullChronicleWorkspaceCached(
@@ -459,9 +600,16 @@ export async function loadFullChronicleWorkspace({
       lookup.region.toLowerCase(),
       lookup.slug.toLowerCase(),
       viewerUserId,
+      includeLockedForPoster,
     );
   }
-  return loadFullChronicleWorkspaceCached("share", "", lookup.shareId, viewerUserId);
+  return loadFullChronicleWorkspaceCached(
+    "share",
+    "",
+    lookup.shareId,
+    viewerUserId,
+    includeLockedForPoster,
+  );
 }
 
 export async function enrichRosterRows(rows: DbCharacterRow[]): Promise<RosterCharacterSummary[]> {

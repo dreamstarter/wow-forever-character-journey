@@ -1,5 +1,16 @@
+import {
+  getLevelBracketColor,
+  projectZoneCoordToContinent,
+  simplifyTrailPoints,
+} from "@hearth-and-trail/shared/coords";
 import { parseItemQualityRank } from "@/lib/format/wow";
-import type { ChronicleWorkspacePayload } from "@/lib/chronicle/types";
+import { extractCloseCallEntries } from "@/lib/chronicle/survival-reel";
+import type { ChronicleBreadcrumbDto, ChronicleWorkspacePayload } from "@/lib/chronicle/types";
+
+export interface PosterTrailSegment {
+  d: string;
+  color: string;
+}
 
 export interface PosterAllyEntry {
   name: string;
@@ -37,6 +48,10 @@ export interface JourneyPosterData {
   fallenKiller: string | null;
   totalDeaths: number;
   totalBossKills: number;
+  closeCallCount: number;
+  lowestCloseCallHpPct: number | null;
+  trailPointCount: number;
+  trailSvgSegments: PosterTrailSegment[];
   routeStops: Array<{ zone: string; level: number }>;
   topAllies: PosterAllyEntry[];
   topBosses: PosterBossEntry[];
@@ -45,6 +60,110 @@ export interface JourneyPosterData {
 
 function qualityToNumber(raw: unknown): number {
   return parseItemQualityRank(raw, 5);
+}
+
+function buildTrailSvgSegments(
+  breadcrumbs: readonly ChronicleBreadcrumbDto[],
+): PosterTrailSegment[] {
+  if (breadcrumbs.length < 2) {
+    return [];
+  }
+
+  interface ProjectedPoint2D {
+    x: number;
+    y: number;
+    mapId: number;
+    continent: string;
+    tsMs: number;
+    level: number;
+  }
+
+  const projected: ProjectedPoint2D[] = [];
+  for (const bc of breadcrumbs) {
+    const pt = projectZoneCoordToContinent(bc.mapId, bc.x, bc.y);
+    if (!pt) continue;
+    projected.push({
+      x: pt.continentX,
+      y: pt.continentY,
+      mapId: bc.mapId,
+      continent: pt.continent,
+      tsMs: Date.parse(bc.recordedAt) || 0,
+      level: bc.level,
+    });
+  }
+
+  if (projected.length < 2) {
+    return [];
+  }
+
+  const continentCounts = new Map<string, number>();
+  for (const pt of projected) {
+    continentCounts.set(pt.continent, (continentCounts.get(pt.continent) ?? 0) + 1);
+  }
+  const primaryContinent =
+    Array.from(continentCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+    projected[0]!.continent;
+
+  const filtered = projected.filter((pt) => pt.continent === primaryContinent);
+  if (filtered.length < 2) {
+    return [];
+  }
+
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const pt of filtered) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+
+  const width = 1000;
+  const height = 220;
+  const padX = 28;
+  const padY = 24;
+  const spanX = Math.max(10, maxX - minX);
+  const spanY = Math.max(10, maxY - minY);
+  const scale = Math.min((width - padX * 2) / spanX, (height - padY * 2) / spanY);
+  const offsetX = (width - spanX * scale) / 2;
+  const offsetY = (height - spanY * scale) / 2;
+
+  const toCanvas = (pt: ProjectedPoint2D) => ({
+    x: Number((offsetX + (pt.x - minX) * scale).toFixed(1)),
+    y: Number((offsetY + (pt.y - minY) * scale).toFixed(1)),
+    level: pt.level,
+  });
+
+  const GAP_MS = 20 * 60 * 1000;
+  const rawSegments: ProjectedPoint2D[][] = [];
+  let current: ProjectedPoint2D[] = [filtered[0]!];
+
+  for (let i = 1; i < filtered.length; i += 1) {
+    const prev = filtered[i - 1]!;
+    const curr = filtered[i]!;
+    if (curr.mapId !== prev.mapId || Math.abs(curr.tsMs - prev.tsMs) > GAP_MS) {
+      if (current.length > 1) rawSegments.push(current);
+      current = [curr];
+    } else {
+      current.push(curr);
+    }
+  }
+  if (current.length > 1) rawSegments.push(current);
+
+  const output: PosterTrailSegment[] = [];
+  for (const seg of rawSegments) {
+    const simplified = simplifyTrailPoints(seg, 1.5).map(toCanvas);
+    if (simplified.length < 2) continue;
+    const d = simplified
+      .map((pt, idx) => `${idx === 0 ? "M" : "L"}${pt.x} ${pt.y}`)
+      .join(" ");
+    const midLevel = simplified[Math.floor(simplified.length / 2)]?.level ?? 1;
+    output.push({ d, color: getLevelBracketColor(midLevel) });
+  }
+
+  return output;
 }
 
 /**
@@ -141,6 +260,9 @@ export function buildJourneyPosterData(
     .slice(0, 6);
 
   const isFallen = c.isHardcore && c.hcStatus === "fallen";
+  const closeCalls = extractCloseCallEntries(workspace.events, []);
+  const breadcrumbs = workspace.breadcrumbs ?? [];
+  const trailSvgSegments = buildTrailSvgSegments(breadcrumbs);
 
   return {
     characterName: `${c.firstName} ${c.surname}`.trim(),
@@ -159,6 +281,10 @@ export function buildJourneyPosterData(
     fallenKiller: c.fallenKiller,
     totalDeaths,
     totalBossKills,
+    closeCallCount: closeCalls.length,
+    lowestCloseCallHpPct: closeCalls[0]?.hpPct ?? null,
+    trailPointCount: breadcrumbs.length,
+    trailSvgSegments,
     routeStops,
     topAllies,
     topBosses: bosses.slice(0, 6),

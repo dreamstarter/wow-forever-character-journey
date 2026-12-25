@@ -6,7 +6,9 @@ import type {
 import { normalizeRulesetSlug } from "@hearth-and-trail/shared/vault";
 import { getItemQualityMeta, parseItemQualityRank } from "@/lib/format/wow";
 import { buildChronicleAnalytics } from "./analytics";
+import { computeSurvivalLuckIndex, extractCloseCallEntries } from "./survival-reel";
 import type {
+  ChronicleBreadcrumbDto,
   ChronicleCharacterDto,
   ChronicleEventDto,
   ChronicleSnapshotDto,
@@ -327,6 +329,16 @@ export function buildWorkspaceFromImportPayload(
   };
 
   const analytics = buildChronicleAnalytics(sortedEvents, snapshots);
+  const breadcrumbs: ChronicleBreadcrumbDto[] = (payload.breadcrumbs ?? []).map(
+    ([mapId, x, y, ts, level]) => ({
+      mapId,
+      x,
+      y,
+      recordedAt: new Date(ts * 1000).toISOString(),
+      level,
+    }),
+  );
+  const closeCallEntries = extractCloseCallEntries(sortedEvents, []);
 
   return {
     character,
@@ -339,5 +351,21 @@ export function buildWorkspaceFromImportPayload(
     snapshots,
     staticItems,
     analytics,
+    breadcrumbs,
+    trailMeta: {
+      totalBreadcrumbs: breadcrumbs.length,
+      unlocked: true,
+    },
+    closeCallSummary: {
+      totalCount: closeCallEntries.length,
+      unlocked: true,
+      lowestHpPct: closeCallEntries[0]?.hpPct ?? null,
+      survivalLuckIndex: computeSurvivalLuckIndex({
+        closeCalls: closeCallEntries,
+        currentLevel: character.currentLevel,
+        isHardcore: character.isHardcore,
+        hcStatus: character.hcStatus,
+      }),
+    },
   };
 }

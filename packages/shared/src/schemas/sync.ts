@@ -52,6 +52,7 @@ export const EventTypeSchema = z.enum([
   "BOSS_KILL",
   "RARE_DROP",
   "DEATH",
+  "CLOSE_CALL",
   "ZONE_FIRST",
   "PVP_KILL",
   "QUEST_MILESTONE",
@@ -62,6 +63,14 @@ export const EventTypeSchema = z.enum([
   "LOGIN",
   "LOGOUT",
 ]);
+
+export const BreadcrumbPointSchema = z.object({
+  mapId: z.number().int().nonnegative(),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  ts: z.number().int().nonnegative(),
+  level: z.number().int().min(1).default(1),
+});
 
 export const SnapshotReasonSchema = z.enum([
   "LEVEL_UP",
@@ -115,6 +124,9 @@ export const AddonSettingsSchema = z.object({
   autoScreenshotOnBossKill: z.boolean().optional(),
   autoScreenshotOnEpicDrop: z.boolean().optional(),
   cleanHudScreenshot: z.boolean().optional(),
+  trackBreadcrumbs: z.boolean().optional(),
+  trackCloseCalls: z.boolean().optional(),
+  autoScreenshotOnHardcoreCloseCall: z.boolean().optional(),
   minLootQuality: z.number().int().min(0).max(5).default(2),
   suppressAutoPlayedChat: z.boolean().default(true),
 });
@@ -257,6 +269,7 @@ export const CharacterEntrySchema = z.object({
   meta: CharacterMetaSchema,
   events: z.array(JourneyEventInputSchema).default([]),
   snapshots: z.array(CharacterSnapshotInputSchema).default([]),
+  breadcrumbs: z.array(BreadcrumbPointSchema).optional(),
   vault: CharacterVaultSnapshotSchema.optional(),
   nextEventSeq: z.number().int().nonnegative().optional(),
   nextSnapshotSeq: z.number().int().nonnegative().optional(),
@@ -275,6 +288,7 @@ export const SyncBatchSchema = z.object({
   meta: CharacterMetaSchema,
   events: z.array(JourneyEventInputSchema).max(500),
   snapshots: z.array(CharacterSnapshotInputSchema).max(200),
+  breadcrumbs: z.array(BreadcrumbPointSchema).max(1000).optional(),
 });
 
 export const AccountVaultBatchSchema = z.object({
@@ -293,6 +307,7 @@ export const HashedCharacterSnapshotSchema = CharacterSnapshotInputSchema.extend
 });
 
 export type AddonSettings = z.infer<typeof AddonSettingsSchema>;
+export type BreadcrumbPoint = z.infer<typeof BreadcrumbPointSchema>;
 export type PartyMember = z.infer<typeof PartyMemberSchema>;
 export type EquipmentSlot = z.infer<typeof EquipmentSlotSchema>;
 export type TalentSummary = z.infer<typeof TalentSummarySchema>;
@@ -340,6 +355,8 @@ export interface SyncEventsResponse {
   eventsSkipped: number;
   snapshotsInserted: number;
   snapshotsSkipped: number;
+  breadcrumbsInserted?: number;
+  breadcrumbsSkipped?: number;
   warnings: string[];
   eventRefs: SyncedEventRef[];
   hcTransitionedToFallen: boolean;

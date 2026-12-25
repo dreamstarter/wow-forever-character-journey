@@ -96,6 +96,22 @@ export function StoryFeed({
     return map;
   }, [screenshots]);
 
+  const hasCloseCalls = useMemo(
+    () => events.some((ev) => ev.eventType === "CLOSE_CALL"),
+    [events],
+  );
+
+  const visibleFilterChips = useMemo(() => {
+    if (!hasCloseCalls) return FILTER_CHIPS;
+    const next = [...FILTER_CHIPS];
+    const deathIdx = next.findIndex((c) => c.key === "DEATH");
+    next.splice(deathIdx >= 0 ? deathIdx + 1 : next.length, 0, {
+      key: "CLOSE_CALL",
+      label: "Close Calls",
+    });
+    return next;
+  }, [hasCloseCalls]);
+
   const { filteredEvents, smallMoneyTotalCount, hiddenSmallMoneyCount } = useMemo(
     () =>
       filterStoryFeedEvents(events, {
@@ -266,7 +282,7 @@ export function StoryFeed({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {FILTER_CHIPS.map((chip) => (
+          {visibleFilterChips.map((chip) => (
             <button
               key={chip.key}
               type="button"

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { publicDirectoryCharacterWhere } from "@/lib/chronicle/predicates";
+import { computeSurvivalLuckIndex } from "@/lib/chronicle/survival-reel";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import { signScreenshotPaths } from "@/lib/supabase/storage";
 
@@ -27,6 +28,8 @@ export interface FallenEntryDto {
   chroniclePath: string;
   deathScreenshotUrl: string | null;
   deathCaption: string | null;
+  closeCallsCount: number;
+  survivalLuckIndex: number | null;
 }
 
 export async function loadHallOfTheFallen(params: {
@@ -136,8 +139,50 @@ export async function loadHallOfTheFallen(params: {
     3600,
   );
 
+  const fallenIds = fallenRows.map((row) => row.id);
+  const closeCallByCharId = new Map<string, { count: number; minHpPct: number | null }>();
+  if (fallenIds.length > 0) {
+    const ccRows = await db
+      .select({
+        characterId: schema.journeyEvents.characterId,
+        count: sql<number>`count(*)::int`,
+        minHpPct: sql<number | null>`MIN(CASE WHEN (${schema.journeyEvents.payload}->>'hpPct') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (${schema.journeyEvents.payload}->>'hpPct')::numeric ELSE NULL END)::float`,
+      })
+      .from(schema.journeyEvents)
+      .where(
+        and(
+          inArray(schema.journeyEvents.characterId, fallenIds),
+          eq(schema.journeyEvents.eventType, "CLOSE_CALL"),
+        ),
+      )
+      .groupBy(schema.journeyEvents.characterId)
+      .catch(() => []);
+
+    for (const r of ccRows) {
+      closeCallByCharId.set(r.characterId, {
+        count: r.count,
+        minHpPct: r.minHpPct !== null && Number.isFinite(r.minHpPct) ? r.minHpPct : null,
+      });
+    }
+  }
+
   return fallenRows.map((row) => {
     const shotMeta = row.fallenEventId ? screenshotByEventId.get(row.fallenEventId) : undefined;
+    const ccStats = closeCallByCharId.get(row.id);
+    const closeCallsCount = ccStats?.count ?? 0;
+    const luckStubs =
+      closeCallsCount > 0
+        ? Array.from({ length: closeCallsCount }, (_, idx) => ({
+            hpPct: idx === 0 ? (ccStats?.minHpPct ?? 12) : 12,
+          }))
+        : [];
+    const survivalLuckIndex = computeSurvivalLuckIndex({
+      closeCalls: luckStubs,
+      currentLevel: row.fallenLevel ?? row.currentLevel,
+      isHardcore: true,
+      hcStatus: "fallen",
+    });
+
     return {
       id: row.id,
       shareId: row.shareId,
@@ -161,6 +206,8 @@ export async function loadHallOfTheFallen(params: {
       chroniclePath: getChronicleSharePath(row),
       deathScreenshotUrl: shotMeta ? (signedUrls.get(shotMeta.storagePath) ?? null) : null,
       deathCaption: shotMeta?.caption ?? null,
+      closeCallsCount,
+      survivalLuckIndex,
     };
   });
 }

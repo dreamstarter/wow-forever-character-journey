@@ -4,6 +4,7 @@ export * from "./parser";
 export * from "./normalize";
 export {
   AccountVaultBatchSchema,
+  BreadcrumbPointSchema,
   CharacterVaultSnapshotSchema,
   VaultCollectionsSchema,
   VaultContainerSchema,
@@ -13,6 +14,7 @@ export {
   VaultProfessionSchema,
   VaultReputationSchema,
   type AccountVaultBatch,
+  type BreadcrumbPoint,
   type CharacterVaultSnapshot,
   type VaultCollections,
   type VaultContainer,

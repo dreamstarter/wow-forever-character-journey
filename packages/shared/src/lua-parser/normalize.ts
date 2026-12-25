@@ -223,6 +223,60 @@ function normalizeVaultSnapshot(rawVault: unknown): unknown {
   return cleaned;
 }
 
+function normalizeBreadcrumb(
+  rawBreadcrumb: unknown,
+): { mapId: number; x: number; y: number; ts: number; level: number } | null {
+  const coerced = coerceLuaArray(rawBreadcrumb);
+  if (Array.isArray(coerced)) {
+    const mapId = Number(coerced[0]);
+    const x = Number(coerced[1]);
+    const y = Number(coerced[2]);
+    const ts = Number(coerced[3]);
+    const rawLevel = coerced[4] !== undefined ? Number(coerced[4]) : 1;
+    if (
+      !Number.isFinite(mapId) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(ts)
+    ) {
+      return null;
+    }
+    return {
+      mapId: Math.max(0, Math.floor(mapId)),
+      x: Math.min(100, Math.max(0, x)),
+      y: Math.min(100, Math.max(0, y)),
+      ts: Math.max(0, Math.floor(ts)),
+      level: Number.isFinite(rawLevel) && rawLevel >= 1 ? Math.floor(rawLevel) : 1,
+    };
+  }
+
+  if (isPlainObject(rawBreadcrumb)) {
+    const cleaned = stripNullFields(rawBreadcrumb);
+    const mapId = Number(cleaned.mapId ?? cleaned.mapID);
+    const x = Number(cleaned.x);
+    const y = Number(cleaned.y);
+    const ts = Number(cleaned.ts);
+    const rawLevel = cleaned.level !== undefined ? Number(cleaned.level) : 1;
+    if (
+      !Number.isFinite(mapId) ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(ts)
+    ) {
+      return null;
+    }
+    return {
+      mapId: Math.max(0, Math.floor(mapId)),
+      x: Math.min(100, Math.max(0, x)),
+      y: Math.min(100, Math.max(0, y)),
+      ts: Math.max(0, Math.floor(ts)),
+      level: Number.isFinite(rawLevel) && rawLevel >= 1 ? Math.floor(rawLevel) : 1,
+    };
+  }
+
+  return null;
+}
+
 function normalizeCharacterEntry(rawEntry: unknown): unknown {
   if (!isPlainObject(rawEntry)) {
     return rawEntry;
@@ -263,6 +317,15 @@ function normalizeCharacterEntry(rawEntry: unknown): unknown {
     cleaned.snapshots = Array.isArray(snapshotsArr)
       ? snapshotsArr.map((snap) => normalizeSnapshot(snap))
       : snapshotsArr;
+  }
+
+  if (cleaned.breadcrumbs !== undefined) {
+    const breadcrumbsArr = coerceLuaArray(cleaned.breadcrumbs);
+    cleaned.breadcrumbs = Array.isArray(breadcrumbsArr)
+      ? breadcrumbsArr
+          .map((pt) => normalizeBreadcrumb(pt))
+          .filter((pt): pt is NonNullable<typeof pt> => pt !== null)
+      : [];
   }
 
   if (cleaned.vault !== undefined) {
@@ -420,15 +483,23 @@ export function extractSyncBatches(
   for (const [characterKey, entry] of Object.entries(db.characters)) {
     const eventChunks = chunkArray(entry.events, eventChunkSize);
     const snapshotChunks = chunkArray(entry.snapshots, snapshotChunkSize);
-    const batchCount = Math.max(eventChunks.length, snapshotChunks.length, 1);
+    const breadcrumbChunks = chunkArray(entry.breadcrumbs ?? [], 1000);
+    const batchCount = Math.max(
+      eventChunks.length,
+      snapshotChunks.length,
+      breadcrumbChunks.length,
+      1,
+    );
 
     for (let i = 0; i < batchCount; i += 1) {
+      const bcChunk = breadcrumbChunks[i];
       const batch = SyncBatchSchema.parse({
         source,
         characterKey,
         meta: entry.meta,
         events: eventChunks[i] ?? [],
         snapshots: snapshotChunks[i] ?? [],
+        ...(bcChunk && bcChunk.length > 0 ? { breadcrumbs: bcChunk } : {}),
       });
       batches.push(batch);
     }

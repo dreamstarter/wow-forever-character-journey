@@ -109,6 +109,26 @@ export interface StaticItemDto {
   tooltipData: Record<string, unknown>;
 }
 
+export interface ChronicleBreadcrumbDto {
+  mapId: number;
+  x: number;
+  y: number;
+  recordedAt: string;
+  level: number;
+}
+
+export interface ChronicleTrailMeta {
+  totalBreadcrumbs: number;
+  unlocked: boolean;
+}
+
+export interface ChronicleCloseCallSummary {
+  totalCount: number;
+  unlocked: boolean;
+  lowestHpPct: number | null;
+  survivalLuckIndex: number | null;
+}
+
 export interface ChronicleWorkspacePayload {
   character: ChronicleCharacterDto;
   isOwner: boolean;
@@ -121,6 +141,9 @@ export interface ChronicleWorkspacePayload {
   staticItems: Record<number, StaticItemDto>;
   analytics: ChronicleAnalytics;
   benchmarks?: ChronicleBenchmarks;
+  breadcrumbs?: ChronicleBreadcrumbDto[];
+  trailMeta?: ChronicleTrailMeta;
+  closeCallSummary?: ChronicleCloseCallSummary;
 }
 
 export interface RosterCharacterSummary

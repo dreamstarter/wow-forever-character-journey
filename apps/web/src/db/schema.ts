@@ -177,6 +177,33 @@ export const journeyEvents = pgTable(
   ],
 );
 
+export const characterBreadcrumbs = pgTable(
+  "character_breadcrumbs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    mapId: integer("map_id").notNull(),
+    coordX: numeric("coord_x", { precision: 5, scale: 2 }).notNull(),
+    coordY: numeric("coord_y", { precision: 5, scale: 2 }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    level: integer("level").default(1).notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_breadcrumbs_char_time_map_uidx").on(
+      table.characterId,
+      table.recordedAt,
+      table.mapId,
+    ),
+    index("character_breadcrumbs_char_map_time_idx").on(
+      table.characterId,
+      table.mapId,
+      table.recordedAt,
+    ),
+  ],
+);
+
 export const characterSnapshots = pgTable(
   "character_snapshots",
   {

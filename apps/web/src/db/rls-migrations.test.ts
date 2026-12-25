@@ -156,4 +156,27 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
     expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(false);
     expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
   });
+
+  it("enables RLS with wrapped auth.uid() and explicit role targets on 0012 character_breadcrumbs", () => {
+    const migrations = loadCombinedMigrations();
+    const migration = migrations.find(
+      (m) => m.filename === "0012_wave4a_breadcrumbs.sql",
+    );
+    expect(migration).toBeDefined();
+    const sql = migration!.sql;
+
+    expect(
+      /ALTER\s+TABLE\s+public\.character_breadcrumbs\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(
+        sql,
+      ),
+    ).toBe(true);
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    const policyStatements =
+      sqlNoComments.match(/CREATE\s+POLICY[\s\S]*?;/gi)?.join("\n") ?? "";
+    expect(policyStatements.length).toBeGreaterThan(0);
+    expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
+    expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(true);
+    expect(/\bauth\.role\s*\(\s*\)/i.test(sqlNoComments)).toBe(false);
+  });
 });

@@ -11,6 +11,9 @@ local bankTimer = nil
 local lastZoneKey = nil
 local lastZoneEventUptime = 0
 local lastVaultRefreshUptime = 0
+local lastCloseCallUptime = 0
+local CLOSE_CALL_COOLDOWN_SECONDS = 30
+local CLOSE_CALL_HP_THRESHOLD_PCT = 15
 local turnedInQuests = {}
 local recentBossKills = {}
 local lastHonorableKills = nil
@@ -112,14 +115,26 @@ local function OnPlayerLogin()
     HT.SafeCall(RequestRaidInfo)
   end
 
+  if type(HT.StartBreadcrumbTicker) == "function" then
+    HT.SafeCall(HT.StartBreadcrumbTicker)
+  end
+
   if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
     C_Timer.After(3, function()
       if type(HT.CaptureVaultSnapshot) == "function" then
         HT.SafeCall(HT.CaptureVaultSnapshot, "LOGIN")
       end
+      if type(HT.SampleBreadcrumb) == "function" then
+        HT.SafeCall(HT.SampleBreadcrumb, true)
+      end
     end)
-  elseif type(HT.CaptureVaultSnapshot) == "function" then
-    HT.SafeCall(HT.CaptureVaultSnapshot, "LOGIN")
+  else
+    if type(HT.CaptureVaultSnapshot) == "function" then
+      HT.SafeCall(HT.CaptureVaultSnapshot, "LOGIN")
+    end
+    if type(HT.SampleBreadcrumb) == "function" then
+      HT.SafeCall(HT.SampleBreadcrumb, true)
+    end
   end
 end
 
@@ -222,6 +237,10 @@ local function OnZoneChangedNewArea()
       HT.SafeCall(RequestRaidInfo)
     end
     HT.SafeCall(HT.CaptureVaultSnapshot, "ZONE_CHANGE")
+  end
+
+  if loc.instanceId == nil and type(HT.SampleBreadcrumb) == "function" then
+    HT.SafeCall(HT.SampleBreadcrumb, true)
   end
 end
 
@@ -586,9 +605,109 @@ local function OnBankFrameClosed()
   HT.bankOpen = false
 end
 
+local function OnPlayerRegenEnabled()
+  local settings = HT.GetSettings()
+  if settings.trackCloseCalls == false then
+    return
+  end
+
+  local nowUptime = HT.GetUptime()
+  if lastCloseCallUptime > 0 and (nowUptime - lastCloseCallUptime) < CLOSE_CALL_COOLDOWN_SECONDS then
+    return
+  end
+
+  if type(UnitIsDeadOrGhost) == "function" then
+    local deadOk, isDead = HT.SafeCall(UnitIsDeadOrGhost, "player")
+    if deadOk and not HT.IsSecretValue(isDead) and isDead == true then
+      return
+    end
+  end
+
+  if type(UnitHealth) ~= "function" or type(UnitHealthMax) ~= "function" then
+    return
+  end
+
+  local hpOk, rawHp = HT.SafeCall(UnitHealth, "player")
+  local maxHpOk, rawMaxHp = HT.SafeCall(UnitHealthMax, "player")
+  local hp = hpOk and HT.SafeNumber(rawHp, nil) or nil
+  local maxHp = maxHpOk and HT.SafeNumber(rawMaxHp, nil) or nil
+
+  if not hp or not maxHp or hp <= 0 or maxHp <= 0 then
+    return
+  end
+
+  local hpPct = HT.Round2((hp / maxHp) * 100)
+  if hpPct <= 0 or hpPct > CLOSE_CALL_HP_THRESHOLD_PCT then
+    return
+  end
+
+  lastCloseCallUptime = nowUptime
+
+  local targetName = nil
+  local targetId = nil
+  if type(UnitExists) == "function" and type(UnitCanAttack) == "function" and type(UnitName) == "function" then
+    local existsOk, hasTarget = HT.SafeCall(UnitExists, "target")
+    if existsOk and not HT.IsSecretValue(hasTarget) and hasTarget then
+      local attackOk, canAttack = HT.SafeCall(UnitCanAttack, "player", "target")
+      if attackOk and not HT.IsSecretValue(canAttack) and canAttack then
+        local nameOk, rawTargetName = HT.SafeCall(UnitName, "target")
+        targetName = nameOk and HT.SafeString(rawTargetName, nil) or nil
+        if type(UnitGUID) == "function" and type(HT.ExtractNpcIdFromGuid) == "function" then
+          local guidOk, targetGuid = HT.SafeCall(UnitGUID, "target")
+          if guidOk then
+            targetId = HT.ExtractNpcIdFromGuid(targetGuid)
+          end
+        end
+      end
+    end
+  end
+
+  local entry = HT.GetCharacterEntry()
+  local isHardcore = entry.meta.isHardcore == true
+  local now = HT.GetTimestamp()
+  local shotAt, shotHint, cleanHud = nil, nil, false
+
+  if isHardcore and settings.autoScreenshotOnHardcoreCloseCall ~= false then
+    shotAt, shotHint, cleanHud = TakeMilestoneScreenshot(now)
+  end
+
+  local noteText = targetName
+    and string.format("Survived at %.1f%% HP vs %s", hpPct, targetName)
+    or string.format("Survived at %.1f%% HP", hpPct)
+
+  local closeCallEvent = HT.AppendEvent("CLOSE_CALL", {
+    hp = math.floor(hp),
+    maxHp = math.floor(maxHp),
+    hpPct = hpPct,
+    targetName = targetName,
+    isHardcore = isHardcore,
+    cleanHud = cleanHud,
+  }, {
+    ts = now,
+    targetId = targetId,
+    note = noteText,
+    screenshotRequestedAt = shotAt,
+    screenshotHint = shotHint,
+  })
+
+  if isHardcore then
+    HT.Print(
+      string.format(
+        "|cffffb347[CLOSE CALL]|r Survived at %.1f%% HP in %s%s!",
+        hpPct,
+        closeCallEvent.zone or "Unknown",
+        targetName and (" vs " .. targetName) or ""
+      )
+    )
+  end
+end
+
 local function OnPlayerLogout()
   gearTimer = HT.CancelTimer(gearTimer)
   bankTimer = HT.CancelTimer(bankTimer)
+  if type(HT.StopBreadcrumbTicker) == "function" then
+    HT.SafeCall(HT.StopBreadcrumbTicker)
+  end
   HT.FlushPendingMoney()
 
   local entry = HT.GetCharacterEntry()
@@ -635,6 +754,7 @@ local eventHandlers = {
   BANKFRAME_OPENED = OnBankFrameOpened,
   PLAYERBANKSLOTS_CHANGED = OnPlayerBankSlotsChanged,
   BANKFRAME_CLOSED = OnBankFrameClosed,
+  PLAYER_REGEN_ENABLED = OnPlayerRegenEnabled,
   PLAYER_LOGOUT = OnPlayerLogout,
 }
 

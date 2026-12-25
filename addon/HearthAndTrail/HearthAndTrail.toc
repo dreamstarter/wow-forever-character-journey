@@ -17,6 +17,7 @@ Migration.lua
 Screenshot.lua
 Snapshot.lua
 Vault.lua
+Breadcrumbs.lua
 Events.lua
 Export.lua
 ExportUI.lua

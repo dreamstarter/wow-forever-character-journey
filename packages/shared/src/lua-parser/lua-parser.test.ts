@@ -634,4 +634,74 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(char?.events[2]?.type).toBe("RARE_DROP");
     expect(char?.events[2]?.itemId).toBe(5191);
   });
+
+  it("parses compact Wave 4A breadcrumbs tuples and CLOSE_CALL events while preserving legacy v2 compatibility", () => {
+    const wave4aLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 2,
+        settings = {
+          trackBreadcrumbs = true,
+          trackCloseCalls = true,
+          autoScreenshotOnHardcoreCloseCall = true,
+        },
+        characters = {
+          ["US:Vex-Ironheart"] = {
+            meta = {
+              region = "us",
+              firstName = "Vex",
+              surname = "Ironheart",
+              slug = "vex-ironheart",
+              classFile = "WARRIOR",
+              raceFile = "Human",
+              faction = "Alliance",
+              ruleset = "Hardcore",
+              isHardcore = true,
+            },
+            events = {
+              {
+                id = 1,
+                seq = 1,
+                type = "CLOSE_CALL",
+                ts = 1797600800,
+                level = 24,
+                mapId = 1433,
+                x = 41.2,
+                y = 66.5,
+                zone = "Redridge Mountains",
+                targetId = 446,
+                note = "Survived at 7.4% HP vs Blackrock Champion",
+                payload = {
+                  hp = 48,
+                  maxHp = 648,
+                  hpPct = 7.41,
+                  targetName = "Blackrock Champion",
+                  isHardcore = true,
+                },
+              },
+            },
+            snapshots = {},
+            breadcrumbs = {
+              { 1429, 42.1, 65.3, 1797600100, 10 },
+              { 1429, 48.5, 67.8, 1797600145, 10 },
+              { mapId = 1433, x = 41.2, y = 66.5, ts = 1797600790, level = 24 },
+            },
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(wave4aLua);
+    expect(parsed.status).toBe("ok");
+    const char = parsed.db.characters["US:Vex-Ironheart"];
+    expect(char?.events[0]?.type).toBe("CLOSE_CALL");
+    expect(char?.breadcrumbs).toEqual([
+      { mapId: 1429, x: 42.1, y: 65.3, ts: 1797600100, level: 10 },
+      { mapId: 1429, x: 48.5, y: 67.8, ts: 1797600145, level: 10 },
+      { mapId: 1433, x: 41.2, y: 66.5, ts: 1797600790, level: 24 },
+    ]);
+
+    const batches = extractSyncBatches(parsed.db, "node_watcher");
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.breadcrumbs).toHaveLength(3);
+  });
 });

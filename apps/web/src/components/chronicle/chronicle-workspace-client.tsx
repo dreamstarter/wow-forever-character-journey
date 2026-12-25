@@ -25,6 +25,7 @@ import { PaperDoll } from "./paper-doll";
 import { PublicChronicleCta } from "./public-chronicle-cta";
 import { ScreenshotLightbox } from "./screenshot-lightbox";
 import { StoryFeed } from "./story-feed";
+import { SurvivalReelCard } from "./survival-reel-card";
 import { TimeMachineDock, type ScrubMode } from "./time-machine-dock";
 
 const VelocityCharts = dynamic(
@@ -323,6 +324,14 @@ export function ChronicleWorkspaceClient({
           }
         />
 
+        <SurvivalReelCard
+          summary={initialData.closeCallSummary}
+          events={events}
+          screenshots={screenshots}
+          onSelectEvent={handleSelectEvent}
+          onOpenScreenshot={(shotId) => setLightboxScreenshotId(shotId)}
+        />
+
         <SectionDivider className="my-1" />
 
         {/* Workspace Navigation Tabs */}
@@ -372,6 +381,8 @@ export function ChronicleWorkspaceClient({
                 screenshots={screenshots}
                 snapshots={snapshots}
                 staticItems={initialData.staticItems}
+                breadcrumbs={initialData.breadcrumbs}
+                trailMeta={initialData.trailMeta}
                 activeSnapshot={activeSnapshot}
                 activeTimestampMs={activeTimestampMs}
                 isHardcoreFallen={isHardcoreFallen}
@@ -414,6 +425,8 @@ export function ChronicleWorkspaceClient({
             screenshots={screenshots}
             snapshots={snapshots}
             staticItems={initialData.staticItems}
+            breadcrumbs={initialData.breadcrumbs}
+            trailMeta={initialData.trailMeta}
             activeSnapshot={activeSnapshot}
             activeTimestampMs={activeTimestampMs}
             isHardcoreFallen={isHardcoreFallen}

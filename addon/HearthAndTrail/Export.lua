@@ -2,6 +2,7 @@ local _, HT = ...
 
 local MAX_EXPORT_EVENTS = 3000
 local MAX_EXPORT_SNAPSHOTS = 60
+local MAX_EXPORT_BREADCRUMBS = 400
 local SMALL_MONEY_DELTA_THRESHOLD = 10000
 
 local HIGH_PRIORITY_EVENT_TYPES = {
@@ -9,6 +10,7 @@ local HIGH_PRIORITY_EVENT_TYPES = {
   BOSS_KILL = true,
   RARE_DROP = true,
   DEATH = true,
+  CLOSE_CALL = true,
   ZONE_FIRST = true,
   PVP_KILL = true,
   QUEST_MILESTONE = true,
@@ -213,6 +215,40 @@ function HT.BuildExportPayload()
     compactSnapshots[i] = CompactSnapshot(selectedSnaps[i])
   end
 
+  local rawBreadcrumbs = type(entry.breadcrumbs) == "table" and entry.breadcrumbs or {}
+  local compactBreadcrumbs = {}
+  if #rawBreadcrumbs > 0 then
+    local totalBc = #rawBreadcrumbs
+    if totalBc <= MAX_EXPORT_BREADCRUMBS then
+      for i = 1, totalBc do
+        local pt = rawBreadcrumbs[i]
+        if type(pt) == "table" and HT.SafeNumber(pt[1], nil) and HT.SafeNumber(pt[2], nil) and HT.SafeNumber(pt[3], nil) and HT.SafeNumber(pt[4], nil) then
+          table.insert(compactBreadcrumbs, {
+            math.floor(pt[1]),
+            HT.Round2(pt[2]),
+            HT.Round2(pt[3]),
+            math.floor(pt[4]),
+            math.floor(math.max(1, HT.SafeNumber(pt[5], 1))),
+          })
+        end
+      end
+    else
+      local step = (totalBc - 1) / (MAX_EXPORT_BREADCRUMBS - 1)
+      for i = 0, MAX_EXPORT_BREADCRUMBS - 1 do
+        local pt = rawBreadcrumbs[math.floor(i * step + 0.5) + 1]
+        if type(pt) == "table" and HT.SafeNumber(pt[1], nil) and HT.SafeNumber(pt[2], nil) and HT.SafeNumber(pt[3], nil) and HT.SafeNumber(pt[4], nil) then
+          table.insert(compactBreadcrumbs, {
+            math.floor(pt[1]),
+            HT.Round2(pt[2]),
+            HT.Round2(pt[3]),
+            math.floor(pt[4]),
+            math.floor(math.max(1, HT.SafeNumber(pt[5], 1))),
+          })
+        end
+      end
+    end
+  end
+
   local currentLevel = HT.GetPlayerLevelSafe()
 
   local exportPayload = {
@@ -239,6 +275,10 @@ function HT.BuildExportPayload()
     events = compactEvents,
     snapshots = compactSnapshots,
   }
+
+  if #compactBreadcrumbs > 0 then
+    exportPayload.breadcrumbs = compactBreadcrumbs
+  end
 
   return exportPayload, {
     eventCount = #compactEvents,

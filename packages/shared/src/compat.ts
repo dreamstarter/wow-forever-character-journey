@@ -13,7 +13,7 @@ export const PLATFORM_COMPAT = {
   wowForeverBuild: "1.60.1",
   wowInterface: 16001,
   savedVariablesSchemaVersion: 2,
-  dbSchemaRevision: "0011_phase3_guild_museums",
+  dbSchemaRevision: "0012_wave4a_breadcrumbs",
   defaultStaticNamespaces: {
     us: "static-1.60.1_70399-forever-us",
     eu: "static-1.60.1_70399-forever-eu",

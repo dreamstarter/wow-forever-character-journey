@@ -283,6 +283,19 @@ export function renderJourneyPosterPng(
               palette={pal}
               valueColor={data.totalDeaths > 0 ? "#dc2626" : "#16a34a"}
             />
+            {data.closeCallCount > 0 && (
+              <PosterKpiItem
+                label="CLOSE CALLS"
+                value={
+                  data.lowestCloseCallHpPct !== null
+                    ? `${data.closeCallCount} (${data.lowestCloseCallHpPct.toFixed(1)}%)`
+                    : data.closeCallCount
+                }
+                palette={pal}
+                valueColor="#fb7185"
+                valueFontSize="30px"
+              />
+            )}
             <PosterKpiItem
               label="GOLD"
               value={formatCopperText(data.currentMoneyCopper)}
@@ -294,6 +307,49 @@ export function renderJourneyPosterPng(
 
           {/* Journey Route Strip */}
           <PosterSectionBox title="MAP TRAIL MILESTONES" palette={pal}>
+            {data.trailSvgSegments.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                  borderRadius: "14px",
+                  border: `1.5px solid ${pal.border}`,
+                  backgroundColor: pal.outerBg,
+                  padding: "10px 14px",
+                }}
+              >
+                <svg
+                  width="980"
+                  height="190"
+                  viewBox="0 0 1000 220"
+                  fill="none"
+                >
+                  {data.trailSvgSegments.map((seg, idx) => (
+                    <path
+                      key={`trail-${idx}`}
+                      d={seg.d}
+                      fill="none"
+                      stroke={seg.color}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                </svg>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    fontSize: "14px",
+                    color: pal.textSecondary,
+                    letterSpacing: "1px",
+                  }}
+                >
+                  {data.trailPointCount.toLocaleString()} living trail points
+                </div>
+              </div>
+            )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
               {(data.routeStops.length > 0 ? data.routeStops : [{ zone: "Azeroth", level: data.level }]).map(
                 (stop, i) => (

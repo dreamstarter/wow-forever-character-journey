@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import type {
+  ChronicleBreadcrumbDto,
   ChronicleEventDto,
   ChronicleScreenshotDto,
   ChronicleSnapshotDto,
+  ChronicleTrailMeta,
   StaticItemDto,
 } from "@/lib/chronicle/types";
 
@@ -25,6 +27,8 @@ export interface AzerothMapWrapperProps {
   screenshots: ChronicleScreenshotDto[];
   snapshots: ChronicleSnapshotDto[];
   staticItems: Record<number, StaticItemDto>;
+  breadcrumbs?: ChronicleBreadcrumbDto[];
+  trailMeta?: ChronicleTrailMeta;
   activeSnapshot: ChronicleSnapshotDto | null;
   activeTimestampMs: number | null;
   isHardcoreFallen: boolean;

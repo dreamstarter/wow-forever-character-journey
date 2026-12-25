@@ -85,11 +85,13 @@ local function PrintStatus()
       played and HT.FormatDuration(played) or "syncing..."
     )
   )
+  local trailCount = type(entry.breadcrumbs) == "table" and #entry.breadcrumbs or 0
   HT.Print(
     string.format(
-      "Events: %d | Snapshots: %d | Pending shots: %d | Last SV write: %s",
+      "Events: %d | Snapshots: %d | Trail pts: %d | Pending shots: %d | Last SV write: %s",
       #entry.events,
       #entry.snapshots,
+      trailCount,
       pendingShots,
       lastWriteText
     )
@@ -148,6 +150,8 @@ local function PrintHelp()
   HT.Print("  /ht vault - Scan bags, cached bank, currencies, professions, reps & lockouts")
   HT.Print("  /ht screenshot [note] - Capture clean screenshot & timeline marker")
   HT.Print("  /ht autoshot [on|off|clean|boss|epic] - Toggle auto-screenshots & clean HUD")
+  HT.Print("  /ht trails [on|off] - Toggle distance-gated movement breadcrumb sampling")
+  HT.Print("  /ht closecalls [on|off] - Toggle combat-exit low-HP close call logging")
   HT.Print("  /ht loot [2|3|4|uncommon|rare|epic] - Set minimum loot quality")
   HT.Print("  /ht ruleset [normal|pvp|rp|rp-pvp|hardcore] - Override ruleset")
   HT.Print("  /ht snapshot - Capture immediate gear & talent snapshot")
@@ -195,6 +199,28 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
       settings.autoScreenshotOnLevelUp = not (settings.autoScreenshotOnLevelUp ~= false)
       HT.Print("Auto-screenshot on level-up: " .. (settings.autoScreenshotOnLevelUp and "ON" or "OFF"))
     end
+  elseif cmd == "trails" then
+    local settings = HT.GetSettings()
+    local arg = string.lower(rest or "")
+    if arg == "on" or arg == "true" or arg == "1" then
+      settings.trackBreadcrumbs = true
+    elseif arg == "off" or arg == "false" or arg == "0" then
+      settings.trackBreadcrumbs = false
+    else
+      settings.trackBreadcrumbs = not (settings.trackBreadcrumbs ~= false)
+    end
+    HT.Print("Movement breadcrumb tracking: " .. (settings.trackBreadcrumbs and "ON" or "OFF"))
+  elseif cmd == "closecalls" or cmd == "closecall" then
+    local settings = HT.GetSettings()
+    local arg = string.lower(rest or "")
+    if arg == "on" or arg == "true" or arg == "1" then
+      settings.trackCloseCalls = true
+    elseif arg == "off" or arg == "false" or arg == "0" then
+      settings.trackCloseCalls = false
+    else
+      settings.trackCloseCalls = not (settings.trackCloseCalls ~= false)
+    end
+    HT.Print("Close call tracking (<=15% HP combat exit): " .. (settings.trackCloseCalls and "ON" or "OFF"))
   elseif cmd == "loot" then
     local settings = HT.GetSettings()
     local arg = string.lower(rest or "")
@@ -284,19 +310,30 @@ SlashCmdList["HEARTHANDTRAIL"] = function(msg)
       table.insert(keepSnaps, entry.snapshots[i])
     end
 
+    local rawTrail = type(entry.breadcrumbs) == "table" and entry.breadcrumbs or {}
+    local totalTrail = #rawTrail
+    local keepTrail = {}
+    local startTrail = math.max(1, totalTrail - 99)
+    for i = startTrail, totalTrail do
+      table.insert(keepTrail, rawTrail[i])
+    end
+
     entry.events = keepEvents
     entry.snapshots = keepSnaps
+    entry.breadcrumbs = keepTrail
     entry.nextEventSeq = math.max(HT.SafeNumber(entry.nextEventSeq, 0), totalEvents)
     entry.nextSnapshotSeq = math.max(HT.SafeNumber(entry.nextSnapshotSeq, 0), totalSnaps)
     entry.meta.lastPrunedAt = HT.GetTimestamp()
 
     HT.Print(
       string.format(
-        "Pruned %d event(s) and %d snapshot(s). Retained %d events & %d snapshots (nextEventSeq=%d).",
+        "Pruned %d event(s), %d snapshot(s), and %d trail pt(s). Retained %d events, %d snapshots & %d trail pts (nextEventSeq=%d).",
         totalEvents - #keepEvents,
         totalSnaps - #keepSnaps,
+        totalTrail - #keepTrail,
         #keepEvents,
         #keepSnaps,
+        #keepTrail,
         entry.nextEventSeq
       )
     )

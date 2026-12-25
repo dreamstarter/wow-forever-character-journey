@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import L from "leaflet";
+import { Lock } from "lucide-react";
 import {
   CLASSIC_CONTINENT_AREA_IDS,
   CLASSIC_INSTANCES,
@@ -12,13 +14,17 @@ import {
   MAP_CANVAS_HEIGHT,
   MAP_CANVAS_WIDTH,
   projectEventLocation,
+  projectZoneCoordToContinent,
   projectZoneLocalCoord,
+  simplifyTrailPoints,
   type ContinentId,
 } from "@hearth-and-trail/shared/coords";
 import type {
+  ChronicleBreadcrumbDto,
   ChronicleEventDto,
   ChronicleScreenshotDto,
   ChronicleSnapshotDto,
+  ChronicleTrailMeta,
   StaticItemDto,
 } from "@/lib/chronicle/types";
 import { MapLayerHud } from "./map-layer-hud";
@@ -40,6 +46,8 @@ interface AzerothMapProps {
   screenshots: ChronicleScreenshotDto[];
   snapshots: ChronicleSnapshotDto[];
   staticItems: Record<number, StaticItemDto>;
+  breadcrumbs?: ChronicleBreadcrumbDto[];
+  trailMeta?: ChronicleTrailMeta;
   activeSnapshot: ChronicleSnapshotDto | null;
   activeTimestampMs: number | null;
   isHardcoreFallen: boolean;
@@ -67,6 +75,8 @@ export function AzerothMap({
   events,
   screenshots,
   staticItems,
+  breadcrumbs = [],
+  trailMeta,
   activeSnapshot,
   activeTimestampMs,
   isHardcoreFallen,
@@ -151,9 +161,12 @@ export function AzerothMap({
 
   const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
     path: true,
+    breadcrumbs: true,
+    heatmap: false,
     LEVEL_UP: true,
     BOSS_KILL: true,
     DEATH: true,
+    CLOSE_CALL: true,
     LOOT: true,
     PVP_KILL: true,
     ZONE_FIRST: true,
@@ -434,6 +447,127 @@ export function AzerothMap({
       }
     }
 
+    // 1b. Wave 4A Living Trail (road-traced breadcrumbs) & Heatmap density layer
+    if (trailMeta?.unlocked && breadcrumbs.length > 0 && (layers.breadcrumbs || layers.heatmap)) {
+      interface ProjectedBc {
+        x: number;
+        y: number;
+        lat: number;
+        lng: number;
+        mapId: number;
+        tsMs: number;
+        level: number;
+      }
+
+      const visibleBreadcrumbs: ProjectedBc[] = [];
+      for (const bc of breadcrumbs) {
+        const tsMs = Date.parse(bc.recordedAt) || 0;
+        if (viewLevel === "zone" && activeZoneDef) {
+          if (bc.mapId !== activeZoneDef.mapId) continue;
+          const local = projectZoneLocalCoord(bc.x, bc.y);
+          visibleBreadcrumbs.push({
+            x: local.lng,
+            y: MAP_CANVAS_HEIGHT - local.lat,
+            lat: local.lat,
+            lng: local.lng,
+            mapId: bc.mapId,
+            tsMs,
+            level: bc.level,
+          });
+        } else {
+          const contPt = projectZoneCoordToContinent(bc.mapId, bc.x, bc.y);
+          if (!contPt || contPt.continent !== continent) continue;
+          visibleBreadcrumbs.push({
+            x: contPt.lng,
+            y: MAP_CANVAS_HEIGHT - contPt.lat,
+            lat: contPt.lat,
+            lng: contPt.lng,
+            mapId: bc.mapId,
+            tsMs,
+            level: bc.level,
+          });
+        }
+      }
+
+      if (layers.heatmap && visibleBreadcrumbs.length > 0) {
+        const cellSize = 18;
+        const buckets = new Map<string, { latSum: number; lngSum: number; count: number }>();
+        let maxCount = 1;
+        for (const pt of visibleBreadcrumbs) {
+          if (activeTimestampMs !== null && pt.tsMs > activeTimestampMs + 1000) continue;
+          const key = `${Math.floor(pt.lng / cellSize)}:${Math.floor(pt.lat / cellSize)}`;
+          const bucket = buckets.get(key);
+          if (bucket) {
+            bucket.latSum += pt.lat;
+            bucket.lngSum += pt.lng;
+            bucket.count += 1;
+            if (bucket.count > maxCount) maxCount = bucket.count;
+          } else {
+            buckets.set(key, { latSum: pt.lat, lngSum: pt.lng, count: 1 });
+          }
+        }
+        for (const bucket of buckets.values()) {
+          const intensity = bucket.count / maxCount;
+          const color =
+            intensity >= 0.7 ? "#ef4444" : intensity >= 0.35 ? "#f97316" : "#f59e0b";
+          L.circleMarker([bucket.latSum / bucket.count, bucket.lngSum / bucket.count], {
+            radius: 10 + intensity * 18,
+            stroke: false,
+            fillColor: color,
+            fillOpacity: 0.14 + intensity * 0.34,
+            interactive: false,
+          }).addTo(vectorLayer);
+        }
+      }
+
+      if (layers.breadcrumbs && visibleBreadcrumbs.length > 1) {
+        const GAP_MS = 20 * 60 * 1000;
+        const segments: ProjectedBc[][] = [];
+        let currentSegment: ProjectedBc[] = [visibleBreadcrumbs[0]!];
+
+        for (let i = 1; i < visibleBreadcrumbs.length; i += 1) {
+          const prev = visibleBreadcrumbs[i - 1]!;
+          const curr = visibleBreadcrumbs[i]!;
+          if (curr.mapId !== prev.mapId || Math.abs(curr.tsMs - prev.tsMs) > GAP_MS) {
+            if (currentSegment.length > 1) {
+              segments.push(currentSegment);
+            }
+            currentSegment = [curr];
+          } else {
+            currentSegment.push(curr);
+          }
+        }
+        if (currentSegment.length > 1) {
+          segments.push(currentSegment);
+        }
+
+        const epsilon = viewLevel === "zone" ? 0.8 : 1.2;
+        for (const seg of segments) {
+          const simplified = simplifyTrailPoints(seg, epsilon);
+          for (let i = 1; i < simplified.length; i += 1) {
+            const prev = simplified[i - 1]!;
+            const curr = simplified[i]!;
+            const isFuture =
+              activeTimestampMs !== null && curr.tsMs > activeTimestampMs + 1000;
+            const color = getLevelBracketColor(curr.level);
+            L.polyline(
+              [
+                [prev.lat, prev.lng],
+                [curr.lat, curr.lng],
+              ],
+              {
+                color,
+                weight: isFuture ? 1.5 : viewLevel === "zone" ? 3 : 2.2,
+                opacity: isFuture ? 0.2 : 0.72,
+                dashArray: isFuture ? "3 5" : undefined,
+                interactive: false,
+              },
+            ).addTo(vectorLayer);
+          }
+        }
+      }
+    }
+
     // 2. Group dungeon/raid portal events by entrance
     if (layers.INSTANCE) {
       const groupedPortals = new Map<
@@ -480,6 +614,7 @@ export function AzerothMap({
       const isSelected = selectedEventId === event.id;
 
       const isDeath = event.eventType === "DEATH";
+      const isCloseCall = event.eventType === "CLOSE_CALL";
       const isLevel = event.eventType === "LEVEL_UP";
       const isBoss = event.eventType === "BOSS_KILL";
       const isLoot = event.eventType === "LOOT" || event.eventType === "RARE_DROP";
@@ -488,12 +623,21 @@ export function AzerothMap({
       const isQuestMilestone = event.eventType === "QUEST_MILESTONE";
       const hasShot = Boolean(screenshot?.signedUrl);
 
-      if (point.isInstanceEntrance && !isDeath && !isLevel && !isBoss && !isLoot && !hasShot) {
+      if (
+        point.isInstanceEntrance &&
+        !isDeath &&
+        !isCloseCall &&
+        !isLevel &&
+        !isBoss &&
+        !isLoot &&
+        !hasShot
+      ) {
         continue;
       }
 
       const showForType =
         (isDeath && layers.DEATH) ||
+        (isCloseCall && layers.CLOSE_CALL) ||
         (isLevel && layers.LEVEL_UP) ||
         (isBoss && layers.BOSS_KILL) ||
         (isLoot && layers.LOOT) ||
@@ -519,6 +663,8 @@ export function AzerothMap({
     viewLevel,
     activeZoneDef,
     projectedEvents,
+    breadcrumbs,
+    trailMeta?.unlocked,
     continent,
     layers,
     activeTimestampMs,
@@ -621,6 +767,19 @@ export function AzerothMap({
               No overworld or dungeon coordinates logged yet.
             </div>
           </div>
+        )}
+
+        {trailMeta && !trailMeta.unlocked && trailMeta.totalBreadcrumbs > 0 && (
+          <Link
+            href="/pricing"
+            className="absolute top-2.5 right-2.5 z-[450] inline-flex items-center gap-1.5 rounded-full border border-amber-500/55 bg-[#0b0e14]/88 px-3 py-1.5 text-[11px] font-medium text-amber-200 shadow-[0_8px_20px_rgba(0,0,0,0.6)] backdrop-blur-md transition hover:border-amber-400 hover:text-amber-100"
+          >
+            <Lock className="h-3 w-3 text-amber-400" />
+            <span>
+              Living Trail ({trailMeta.totalBreadcrumbs.toLocaleString()} pts) • Unlock with Solo
+              Pro
+            </span>
+          </Link>
         )}
 
         <MapLayerHud

@@ -34,6 +34,15 @@ function HT.EnsureDatabase()
   if settings.suppressAutoPlayedChat == nil then
     settings.suppressAutoPlayedChat = true
   end
+  if settings.trackBreadcrumbs == nil then
+    settings.trackBreadcrumbs = true
+  end
+  if settings.trackCloseCalls == nil then
+    settings.trackCloseCalls = true
+  end
+  if settings.autoScreenshotOnHardcoreCloseCall == nil then
+    settings.autoScreenshotOnHardcoreCloseCall = true
+  end
 end
 
 --- Returns the global addon settings table, initialized defensively.
@@ -112,6 +121,7 @@ function HT.GetCharacterEntry()
 
   entry.events = type(entry.events) == "table" and entry.events or {}
   entry.snapshots = type(entry.snapshots) == "table" and entry.snapshots or {}
+  entry.breadcrumbs = type(entry.breadcrumbs) == "table" and entry.breadcrumbs or {}
   entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
   entry.killedBosses = type(entry.killedBosses) == "table" and entry.killedBosses or {}
   entry.nextEventSeq = HT.SafeNumber(entry.nextEventSeq, #entry.events)
