@@ -2,6 +2,23 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.10.0] - 2026-12-25 (Wave 4A — Living Trails, Hardcore Close Calls & Roster Polish)
+
+### HearthAndTrail Addon (`v0.10.0` — Interface `16001`, Schema v2)
+- **Living Trail Movement Breadcrumbs ([Breadcrumbs.lua](addon/HearthAndTrail/Breadcrumbs.lua), [HearthAndTrail.toc](addon/HearthAndTrail/HearthAndTrail.toc)):** Adds a lightweight `45s` `C_Timer.NewTicker` (paused in combat via `InCombatLockdown()` and skipped inside instances) that records distance-gated overworld tuples `{ mapId, x, y, ts, level }` with intra-zone thinning capped at `2,500` points per character.
+- **Hardcore Close Calls (`PLAYER_REGEN_ENABLED`):** Logs `CLOSE_CALL` events cleanly on combat exit when health is `> 0` and `<= 15%` (`30s` cooldown), guarded by `HT.SafeCall` + `HT.IsSecretValue` with zero CLEU/FrameXML hooks and optional clean auto-screenshot for Hardcore heroes.
+- **Commands & Export Support ([Core.lua](addon/HearthAndTrail/Core.lua), [Export.lua](addon/HearthAndTrail/Export.lua)):** Adds `/hat trails [on|off]`, `/hat closecalls [on|off]`, `Trail pts` status reporting, high-priority `CLOSE_CALL` export retention, sampled `400`-point breadcrumb export arrays, and retains the latest `100` trail points on `/hat prune-synced confirm`.
+- **100% Free & Patch 12.0 Safe:** Verified in-game on WoW: Forever `1.60.1` (`G:\World of Warcraft\_forever_`) with zero paywalls, zero ads, and zero UI taint.
+
+### Windows Sync Watcher (`v0.5.2`)
+- **Bundled `Breadcrumbs.lua` & Shared Wave 4A Schemas:** Packages updated `HearthAndTrail` `v0.10.0` addon files and forwards optional `breadcrumbs[]` batches cleanly through `@hearth-and-trail/shared`.
+
+### Web Companion & Database (`v0.10.0` — Migration `0012_wave4a_breadcrumbs`)
+- **Database & RLS (`public.character_breadcrumbs`):** Adds `character_breadcrumbs` with unique `(character_id, recorded_at, map_id)` idempotent ingestion, RLS enabled (`24/24` public tables verified live), wrapped `(select auth.uid())`, and explicit `TO authenticated` / `TO anon` policies.
+- **Server-Side Entitlement Gating:** Unlocks full road-traced breadcrumbs, Heatmap density layer, and `CLOSE_CALL` Survival Reel details for **Solo Pro** and paid **Journey Poster Keepsake** characters while returning count-only teasers for Free tier (never leaking locked payloads).
+- **Interactive Atlas, Survival Reel, Poster SVG & Hall of the Fallen:** Adds Douglas-Peucker simplified Living Trail polylines and density Heatmap toggles on `AzerothMap`, the **Brushes with Death** Survival Reel card with **Survival Luck Index** (`1–100`), `"Close Calls"` Story Feed filter chip, Satori `<svg>` walked-trail rendering on Journey Posters, and close-call/luck badges on `/hall-of-the-fallen`.
+- **Roster, Guilds & Navigation Polish:** Adds `/guilds` directory, consolidated 6-destination TopNav with accessible dropdowns (`Community`, `Sync`), Roster default sorting with Main pinning, separated character name/surname cards with Guild Museum badges, and pre-launch micro-fixes across `/guilds`, `/pricing`, `/compare`, `/import`, and `/sync`.
+
 ## [0.9.6] - 2026-12-24 (CurseForge Maintenance, Watcher Libs Fix & Architecture Polish)
 
 ### HearthAndTrail Addon (`v0.9.6` — Interface `16001`, Schema v2)

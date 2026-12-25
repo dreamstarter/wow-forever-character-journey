@@ -116,9 +116,9 @@ The core product thesis is unchanged: players install one lightweight, zero-UI a
 - [x] Free tier shows the teaser pill (*"Survived 7 close calls — unlock your Survival Reel"*); Solo Pro renders full cards + screenshots + map jump links.
 
 #### Track 5: QA, Release & Success Metrics
-- [ ] Verify Patch 12.0 combat safety in `G:\World of Warcraft\_forever_` (zero taint/blocked-action popups on login, combat exit, and `/reload`).
-- [ ] Benchmark `HearthAndTrail.lua` growth after 2 hours of movement (target `< 120 KB` uncompressed per 2,500 breadcrumbs).
-- [ ] Run full pre-release gate (`typecheck`, `test`, `lint`, `build`, `addon:package`, `watcher:package`, `test:rls`, `luac -p`) and tag `v0.10.0`.
+- [x] Verify Patch 12.0 combat safety in `G:\World of Warcraft\_forever_` (zero taint/blocked-action popups on login, combat exit, and `/reload`).
+- [x] Benchmark `HearthAndTrail.lua` growth after 2 hours of movement (target `< 120 KB` uncompressed per 2,500 breadcrumbs).
+- [x] Run full pre-release gate (`typecheck`, `test`, `lint`, `build`, `addon:package`, `watcher:package`, `test:rls`, `luac -p`) and tag `v0.10.0`.
 - [ ] **SaaS KPIs:**
   - Keepsake checkout conversion rate from poster preview views (target `+25%` vs. baseline).
   - Hardcore Chronicle share clicks per active HC user.

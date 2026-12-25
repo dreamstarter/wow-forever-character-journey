@@ -1,4 +1,4 @@
-# HearthAndTrail (WoW: Forever Addon — v0.9.6 / Interface 16001)
+# HearthAndTrail (WoW: Forever Addon — v0.10.0 / Interface 16001)
 
 Zero-UI chronological journey recorder for **World of Warcraft: Forever (`1.60.1`)**. Captures leveling milestones, zone transitions, quest turn-ins, Uncommon+ loot, gold changes, guild name/rank (`PLAYER_GUILD_UPDATE`), deaths (with automatic Hardcore `DEATH` snapshots and `Screenshot()` triggers), 19-slot gear/talent snapshots, and Account Vault telemetry (equipped bags, cached bank tabs, currencies, professions, reputations, lockouts, and mount/pet counts) into `SavedVariables\HearthAndTrail.lua`.
 
