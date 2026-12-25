@@ -566,8 +566,8 @@ export async function loadOwnedRosterCharacters(userId: string): Promise<RosterC
     .from(schema.characters)
     .where(eq(schema.characters.userId, userId))
     .orderBy(
-      desc(schema.characters.lastAddonSyncAt),
       desc(schema.characters.currentLevel),
+      desc(schema.characters.totalPlayedSeconds),
       asc(schema.characters.firstName),
     );
 

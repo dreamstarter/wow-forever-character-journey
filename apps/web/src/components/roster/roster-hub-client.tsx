@@ -1,9 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, Flame, Search, Skull, Sparkles } from "lucide-react";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import {
+  PINNED_MAIN_STORAGE_KEY,
+  sortRosterCharacters,
+} from "@/lib/chronicle/roster-sort";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import { CURSEFORGE_ADDON_URL } from "@/lib/downloads";
 import { formatPlayed, getChronicleSharePath, RULESET_OPTIONS } from "@/lib/format/wow";
@@ -27,21 +31,48 @@ export function RosterHubClient({
   const [hardcoreOnly, setHardcoreOnly] = useState(false);
   const [rulesetFilter, setRulesetFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [pinnedMainId, setPinnedMainId] = useState<string | null>(null);
   const { isCopied, copy } = useCopyToClipboard();
   const [ownedList, setOwnedList] = useState<RosterCharacterSummary[]>(ownedCharacters);
 
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PINNED_MAIN_STORAGE_KEY);
+      if (saved) setPinnedMainId(saved);
+    } catch {
+      // Ignore storage access errors in private browsing
+    }
+  }, []);
+
+  function handleTogglePinMain(characterId: string) {
+    setPinnedMainId((prev) => {
+      const next = prev === characterId ? null : characterId;
+      try {
+        if (next) {
+          window.localStorage.setItem(PINNED_MAIN_STORAGE_KEY, next);
+        } else {
+          window.localStorage.removeItem(PINNED_MAIN_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
   const filteredOwned = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ownedList.filter((char) => {
+    const filtered = ownedList.filter((char) => {
       if (hardcoreOnly && !char.isHardcore) return false;
       if (rulesetFilter !== "all" && char.rulesetSlug.toLowerCase() !== rulesetFilter) return false;
       if (q) {
-        const full = `${char.firstName} ${char.surname} ${char.lastZone ?? ""}`.toLowerCase();
+        const full = `${char.firstName} ${char.surname} ${char.guildName ?? ""} ${char.lastZone ?? ""}`.toLowerCase();
         if (!full.includes(q)) return false;
       }
       return true;
     });
-  }, [ownedList, hardcoreOnly, rulesetFilter, query]);
+    return sortRosterCharacters(filtered, pinnedMainId);
+  }, [ownedList, hardcoreOnly, rulesetFilter, query, pinnedMainId]);
 
   const stats = useMemo(() => {
     const totalPlayed = ownedList.reduce((acc, c) => acc + c.totalPlayedSeconds, 0);
@@ -289,11 +320,16 @@ export function RosterHubClient({
                   key={char.id}
                   char={char}
                   isOwned
+                  isPinnedMain={char.id === pinnedMainId}
+                  onTogglePinMain={handleTogglePinMain}
                   copied={isCopied(char.id)}
                   onCopyShare={copyShareUrl}
-                  onRemoved={(id) =>
-                    setOwnedList((prev) => prev.filter((item) => item.id !== id))
-                  }
+                  onRemoved={(id) => {
+                    setOwnedList((prev) => prev.filter((item) => item.id !== id));
+                    if (pinnedMainId === id) {
+                      handleTogglePinMain(id);
+                    }
+                  }}
                 />
               ))}
             </div>

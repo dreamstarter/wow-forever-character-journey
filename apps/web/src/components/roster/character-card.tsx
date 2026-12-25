@@ -12,11 +12,14 @@ import {
   Share2,
   ShieldCheck,
   Skull,
+  Star,
+  Users,
 } from "lucide-react";
 import { RemoveCharacterButton } from "@/components/characters/remove-character-button";
 import { CharacterAvatar } from "@/components/ui/character-avatar";
 import { RulesetBadge } from "@/components/ui/ruleset-badge";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
+import { buildGuildChroniclePath } from "@/lib/community/slugs";
 import {
   formatClassName,
   formatCopperText,
@@ -29,16 +32,20 @@ import {
 interface CharacterCardProps {
   char: RosterCharacterSummary;
   isOwned: boolean;
+  isPinnedMain?: boolean;
   copied: boolean;
   onCopyShare: (char: RosterCharacterSummary) => void;
+  onTogglePinMain?: (characterId: string) => void;
   onRemoved?: (characterId: string) => void;
 }
 
 export function CharacterCard({
   char,
   isOwned,
+  isPinnedMain = false,
   copied,
   onCopyShare,
+  onTogglePinMain,
   onRemoved,
 }: CharacterCardProps) {
   const classColor = getClassColor(char.classFile);
@@ -53,6 +60,11 @@ export function CharacterCard({
     ? { background: "linear-gradient(90deg, #dc2626 0%, #f87171 55%, transparent 100%)" }
     : { background: `linear-gradient(90deg, ${classColor} 0%, ${classColor}55 65%, transparent 100%)` };
 
+  const guildHref =
+    char.guildName && char.guildSlug
+      ? buildGuildChroniclePath(char.region, char.faction, char.guildSlug)
+      : null;
+
   return (
     <article
       className={`hat-card-sheen group relative flex flex-col justify-between overflow-hidden rounded-xl border p-5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(0,0,0,0.45)] ${
@@ -60,13 +72,15 @@ export function CharacterCard({
           ? "border-red-900/70 bg-gradient-to-b from-[#1a1116] to-[var(--bg-surface)] hover:border-red-500/65"
           : char.isHardcore
             ? "border-red-800/50 bg-[var(--bg-surface)] hover:border-red-500/70"
-            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-brass)]"
+            : isPinnedMain
+              ? "border-[var(--border-brass)]/80 bg-[var(--bg-surface)] hover:border-[var(--accent-gold)]"
+              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-brass)]"
       }`}
     >
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px]" style={topAccentStyle} />
 
       <div>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-3.5">
             <CharacterAvatar
               avatarUrl={char.avatarUrl}
@@ -88,11 +102,11 @@ export function CharacterCard({
             <div className="min-w-0 flex-1">
               <Link
                 href={ownerHref}
-                className="block truncate font-display text-base font-semibold tracking-wide text-[var(--text-primary)] transition group-hover:text-[var(--accent-gold)] sm:text-[17px]"
+                className="block font-display text-base font-semibold tracking-wide text-[var(--text-primary)] transition group-hover:text-[var(--accent-gold)] sm:text-[17px]"
               >
-                {char.firstName} {char.surname}
+                {char.firstName}
               </Link>
-              <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
                   Lv {char.currentLevel}
                 </span>{" "}
@@ -104,7 +118,29 @@ export function CharacterCard({
             </div>
           </div>
 
-          <RulesetBadge rulesetSlug={char.rulesetSlug} isHardcore={char.isHardcore} size="sm" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isOwned && onTogglePinMain && (
+              <button
+                type="button"
+                aria-pressed={isPinnedMain}
+                aria-label={
+                  isPinnedMain
+                    ? `Unpin ${char.firstName} as Main`
+                    : `Pin ${char.firstName} as Main`
+                }
+                title={isPinnedMain ? "Pinned as Main (click to unpin)" : "Pin as Main"}
+                onClick={() => onTogglePinMain(char.id)}
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition ${
+                  isPinnedMain
+                    ? "border-[var(--border-brass)] bg-[var(--accent-gold)]/15 text-[var(--accent-gold)] shadow-[0_0_10px_rgba(229,184,92,0.2)]"
+                    : "border-[var(--border-subtle)]/80 bg-[var(--bg-canvas)]/70 text-[var(--text-secondary)]/75 hover:border-[var(--border-brass)]/70 hover:text-[var(--accent-gold)]"
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${isPinnedMain ? "fill-current" : ""}`} />
+              </button>
+            )}
+            <RulesetBadge rulesetSlug={char.rulesetSlug} isHardcore={char.isHardcore} size="sm" />
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
@@ -123,9 +159,22 @@ export function CharacterCard({
             </span>
           )}
 
-          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono-tabular text-[var(--text-secondary)] uppercase">
-            {char.region} • {char.faction}
+          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 font-mono-tabular text-[var(--text-secondary)]">
+            {char.region.toUpperCase()}
+            {char.surname ? ` • ${char.surname}` : ""}
+            {` • ${char.faction.toUpperCase()}`}
           </span>
+
+          {guildHref && char.guildName && (
+            <Link
+              href={guildHref}
+              title={`Open <${char.guildName}> Guild Hall`}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-brass)]/65 bg-[var(--accent-gold)]/10 px-2 py-0.5 font-medium text-[var(--accent-gold)] transition hover:border-[var(--accent-gold)] hover:bg-[var(--accent-gold)]/20"
+            >
+              <Users className="h-3 w-3 shrink-0" />
+              <span>&lt;{char.guildName}&gt;</span>
+            </Link>
+          )}
 
           {char.bnetVerifiedOwner && (
             <span
@@ -211,7 +260,7 @@ export function CharacterCard({
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
         <Link
           href={ownerHref}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-brass)] bg-[var(--bg-elevated)] px-3 py-2 text-xs font-medium text-[var(--accent-gold)] transition hover:bg-[var(--border-brass)]/20"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-brass)]/80 bg-[var(--accent-gold)]/14 px-3 py-2 text-xs font-semibold text-[var(--accent-gold)] shadow-[inset_0_1px_0_rgba(247,220,148,0.18)] transition hover:border-[var(--accent-gold)] hover:bg-[var(--accent-gold)]/24 hover:text-[#fde68a] hover:shadow-[0_0_18px_rgba(229,184,92,0.22)]"
         >
           <span>Open Chronicle</span>
           <ExternalLink className="h-3.5 w-3.5" />
@@ -221,7 +270,7 @@ export function CharacterCard({
           <button
             type="button"
             onClick={() => onCopyShare(char)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-transparent bg-transparent px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)]/85 transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-canvas)]/70 hover:text-[var(--text-primary)]"
             title="Copy public read-only Chronicle URL"
           >
             {copied ? (
@@ -240,7 +289,7 @@ export function CharacterCard({
           isOwned && (
             <Link
               href="/settings"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-secondary)] transition hover:border-[var(--border-brass)] hover:text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1 rounded-lg border border-transparent bg-transparent px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)]/85 transition hover:border-[var(--border-subtle)] hover:bg-[var(--bg-canvas)]/70 hover:text-[var(--text-primary)]"
               title="Make character public in Settings to share"
             >
               <Lock className="h-3.5 w-3.5" />
