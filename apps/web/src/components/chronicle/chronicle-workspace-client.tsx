@@ -22,6 +22,7 @@ import { CharacterSheetPanel } from "./character-sheet-panel";
 import { ChronicleHeader } from "./chronicle-header";
 import { HardcoreMemorialCard } from "./hardcore-memorial-card";
 import { PaperDoll } from "./paper-doll";
+import { PersonalSplitsCard } from "./personal-splits-card";
 import { PublicChronicleCta } from "./public-chronicle-cta";
 import { ScreenshotLightbox } from "./screenshot-lightbox";
 import { StoryFeed } from "./story-feed";
@@ -439,11 +440,17 @@ export function ChronicleWorkspaceClient({
         )}
 
         {activeTab === "analytics" && (
-          <VelocityCharts
-            analytics={initialData.analytics}
-            benchmarks={initialData.benchmarks}
-            isHardcore={character.isHardcore}
-          />
+          <div className="space-y-6">
+            <PersonalSplitsCard
+              events={events}
+              unlocked={Boolean(initialData.trailMeta?.unlocked)}
+            />
+            <VelocityCharts
+              analytics={initialData.analytics}
+              benchmarks={initialData.benchmarks}
+              isHardcore={character.isHardcore}
+            />
+          </div>
         )}
 
         {activeTab === "gear" && (

@@ -77,6 +77,117 @@ export interface RaidNightAlbum {
   pooledPhotos: PooledScreenshot[];
   attendees: GuildRosterAttendee[];
   recapSentAt: string | null;
+  wipeCount?: number;
+  fastestKillSeconds?: number | null;
+  clearTimeSeconds?: number | null;
+}
+
+export interface MergedEncounterAttempt {
+  attemptKey: string;
+  bossKey: string;
+  bossName: string;
+  encounterId: number | null;
+  instanceName: string | null;
+  success: boolean;
+  durationSeconds: number | null;
+  pullIndex: number | null;
+  occurredAt: string;
+  uploaderCount: number;
+}
+
+export interface BossProgressionSummary {
+  bossKey: string;
+  bossName: string;
+  encounterId: number | null;
+  instanceName: string | null;
+  totalPulls: number;
+  wipeCount: number;
+  killCount: number;
+  pullsBeforeFirstKill: number | null;
+  fastestKillSeconds: number | null;
+  longestWipeSeconds: number | null;
+  firstKillAt: string | null;
+  attempts: MergedEncounterAttempt[];
+}
+
+export interface GuildInstanceRunSplitItem {
+  bossName: string;
+  encounterId: number | null;
+  splitSeconds: number;
+  fightSeconds: number | null;
+}
+
+export interface GuildInstanceRunSummary {
+  id: string;
+  characterName: string;
+  characterClass: string;
+  characterSharePath: string;
+  instanceName: string;
+  endedAt: string;
+  durationSeconds: number;
+  deathCount: number;
+  bossCount: number;
+  deathless: boolean;
+  splits: GuildInstanceRunSplitItem[];
+}
+
+export interface GuildProgressionPayload {
+  unlocked: boolean;
+  totalAttempts: number;
+  totalWipes: number;
+  totalRuns: number;
+  bosses: BossProgressionSummary[];
+  recentRuns: GuildInstanceRunSummary[];
+}
+
+export interface GuildCrafterEntry {
+  characterId: string;
+  name: string;
+  classFile: string;
+  sharePath: string;
+  lastSyncedAt: string | null;
+}
+
+export interface GuildRecipeDirectoryItem {
+  professionName: string;
+  recipeId: number;
+  itemId: number | null;
+  recipeName: string;
+  category: string | null;
+  quality: number | null;
+  crafters: GuildCrafterEntry[];
+}
+
+export interface GuildCraftersPayload {
+  unlocked: boolean;
+  totalRecipes: number;
+  professions: string[];
+  recipes: GuildRecipeDirectoryItem[];
+}
+
+export interface GuildAttunementRaidDef {
+  key: string;
+  label: string;
+  shortLabel: string;
+  completedCount: number;
+  totalMembers: number;
+  readyPct: number;
+}
+
+export interface GuildAttunementMemberRow {
+  characterId: string;
+  name: string;
+  classFile: string;
+  level: number;
+  sharePath: string;
+  statuses: Record<string, { completed: boolean; source: string | null }>;
+}
+
+export interface GuildAttunementsPayload {
+  unlocked: boolean;
+  totalAttunedChecks: number;
+  raids: GuildAttunementRaidDef[];
+  members: GuildAttunementMemberRow[];
 }
 
 export interface GuildMuseumPublicMeta {
@@ -139,4 +250,7 @@ export interface GuildHallPayload {
   classBreakdown: Array<{ classFile: string; count: number }>;
   bossKillCountsByCharId: Record<string, number>;
   recentMilestones: GuildMilestoneSummary[];
+  progression?: GuildProgressionPayload;
+  crafters?: GuildCraftersPayload;
+  attunements?: GuildAttunementsPayload;
 }

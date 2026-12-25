@@ -399,4 +399,90 @@ describe("ingestSyncPayload", () => {
     expect(second.breadcrumbsSkipped).toBe(2);
     expect(second.character?.hcStatus).toBe("alive");
   });
+
+  it("derives Wave 4B encounter_attempts and instance_runs from BOSS_WIPE and INSTANCE_SPLIT", async () => {
+    const mem = createInMemorySyncIngestStore();
+    const recordedAttempts: Array<{ encounterName: string; success: boolean; pullIndex: number | null }> = [];
+    const recordedRuns: Array<{ instanceName: string; deathless: boolean; bossCount: number }> = [];
+
+    mem.store.insertEncounterAttempts = async (rows) => {
+      for (const r of rows) {
+        recordedAttempts.push({
+          encounterName: r.encounterName,
+          success: r.success,
+          pullIndex: r.pullIndex,
+        });
+      }
+      return { insertedCount: rows.length };
+    };
+    mem.store.insertInstanceRuns = async (rows) => {
+      for (const r of rows) {
+        recordedRuns.push({
+          instanceName: r.instanceName,
+          deathless: r.deathless,
+          bossCount: r.bossCount,
+        });
+      }
+      return { insertedCount: rows.length };
+    };
+
+    const result = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-raid",
+      payload: {
+        source: "node_watcher",
+        characterKey: "US:Raid-Lead",
+        meta: {
+          region: "us",
+          firstName: "Raid",
+          surname: "Lead",
+          slug: "raid-lead",
+          classFile: "WARRIOR",
+          raceFile: "Human",
+          faction: "Alliance",
+          ruleset: "Normal",
+          isHardcore: false,
+        },
+        events: [
+          {
+            seq: 1,
+            type: "BOSS_WIPE",
+            ts: 1797610000,
+            level: 60,
+            instanceId: 409,
+            instanceName: "Molten Core",
+            payload: { encounterId: 672, encounterName: "Ragnaros", durationSeconds: 210, pullIndex: 1 },
+          },
+          {
+            seq: 2,
+            type: "BOSS_KILL",
+            ts: 1797610400,
+            level: 60,
+            instanceId: 409,
+            instanceName: "Molten Core",
+            payload: { encounterId: 672, encounterName: "Ragnaros", durationSeconds: 245, pullIndex: 2 },
+          },
+          {
+            seq: 3,
+            type: "INSTANCE_SPLIT",
+            ts: 1797610500,
+            level: 60,
+            instanceId: 409,
+            instanceName: "Molten Core",
+            payload: { durationSeconds: 3600, deathCount: 0, bossCount: 1, deathless: true, bossSplits: [{ bossName: "Ragnaros", splitSeconds: 3500 }] },
+          },
+        ],
+        snapshots: [],
+      },
+    });
+
+    expect(result.status).toBe("success");
+    expect(recordedAttempts).toEqual([
+      { encounterName: "Ragnaros", success: false, pullIndex: 1 },
+      { encounterName: "Ragnaros", success: true, pullIndex: 2 },
+    ]);
+    expect(recordedRuns).toEqual([
+      { instanceName: "Molten Core", deathless: true, bossCount: 1 },
+    ]);
+  });
 });

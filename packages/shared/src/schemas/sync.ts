@@ -50,6 +50,10 @@ export const PartyMemberSchema = z.object({
 export const EventTypeSchema = z.enum([
   "LEVEL_UP",
   "BOSS_KILL",
+  "BOSS_WIPE",
+  "INSTANCE_SPLIT",
+  "CRAFT_MASTERWORK",
+  "REPUTATION_RANK_UP",
   "RARE_DROP",
   "DEATH",
   "CLOSE_CALL",
@@ -221,6 +225,22 @@ export const VaultCollectionsSchema = z.object({
   petsCount: z.number().int().nonnegative().optional(),
 });
 
+export const VaultRecipeSchema = z.object({
+  recipeId: z.number().int().positive(),
+  itemId: z.number().int().positive().optional(),
+  name: z.string().min(1),
+  profession: z.string().min(1),
+  category: z.string().min(1).optional(),
+  quality: z.number().int().min(0).max(7).optional(),
+});
+
+export const VaultAttunementSchema = z.object({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  completed: z.boolean(),
+  source: z.string().min(1).optional(),
+});
+
 export const CharacterVaultSnapshotSchema = z.object({
   schemaVersion: z.number().int().positive().default(1),
   capturedAt: z.number().int().nonnegative(),
@@ -237,6 +257,8 @@ export const CharacterVaultSnapshotSchema = z.object({
   reputations: z.array(VaultReputationSchema).default([]),
   lockouts: z.array(VaultLockoutSchema).default([]),
   collections: VaultCollectionsSchema.optional(),
+  recipes: z.array(VaultRecipeSchema).max(1000).optional(),
+  attunements: z.array(VaultAttunementSchema).max(50).optional(),
 });
 
 export const CharacterMetaSchema = z.object({
@@ -325,6 +347,8 @@ export type VaultProfession = z.infer<typeof VaultProfessionSchema>;
 export type VaultReputation = z.infer<typeof VaultReputationSchema>;
 export type VaultLockout = z.infer<typeof VaultLockoutSchema>;
 export type VaultCollections = z.infer<typeof VaultCollectionsSchema>;
+export type VaultRecipe = z.infer<typeof VaultRecipeSchema>;
+export type VaultAttunement = z.infer<typeof VaultAttunementSchema>;
 export type CharacterVaultSnapshot = z.infer<typeof CharacterVaultSnapshotSchema>;
 export type AccountVaultBatch = z.infer<typeof AccountVaultBatchSchema>;
 export type HashedJourneyEvent = z.infer<typeof HashedJourneyEventSchema>;

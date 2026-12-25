@@ -77,6 +77,28 @@ export interface VaultLockoutUpsertRow {
   capturedAt: Date;
 }
 
+export interface VaultRecipeUpsertRow {
+  userId: string;
+  characterId: string;
+  professionName: string;
+  recipeId: number;
+  itemId: number | null;
+  recipeName: string;
+  category: string | null;
+  quality: number | null;
+  capturedAt: Date;
+}
+
+export interface VaultAttunementUpsertRow {
+  userId: string;
+  characterId: string;
+  attunementKey: string;
+  label: string;
+  completed: boolean;
+  source: string | null;
+  updatedAt: Date;
+}
+
 export interface VaultCharacterResolveInput {
   userId: string;
   region: Region;
@@ -114,6 +136,8 @@ export interface VaultIngestStore {
   ): Promise<Map<string, { standingId: number; currentValue: number; maxValue: number }>>;
   insertReputations(rows: VaultReputationInsertRow[]): Promise<{ insertedCount: number }>;
   upsertLockouts(rows: VaultLockoutUpsertRow[]): Promise<{ upsertedCount: number }>;
+  upsertRecipes?(rows: VaultRecipeUpsertRow[]): Promise<{ upsertedCount: number }>;
+  upsertAttunements?(rows: VaultAttunementUpsertRow[]): Promise<{ upsertedCount: number }>;
 }
 
 export interface IngestVaultResult {
@@ -125,6 +149,8 @@ export interface IngestVaultResult {
   professionsInserted: number;
   reputationsInserted: number;
   lockoutsUpserted: number;
+  recipesUpserted?: number;
+  attunementsUpserted?: number;
 }
 
 function makeFactionKey(name: string, factionId?: number): string {
@@ -411,6 +437,64 @@ export function createDrizzleVaultIngestStore(
       }
       return { upsertedCount };
     },
+
+    async upsertRecipes(rows) {
+      if (rows.length === 0) return { upsertedCount: 0 };
+      let upsertedCount = 0;
+      try {
+        for (const row of rows) {
+          await db
+            .insert(schema.characterRecipes)
+            .values(row)
+            .onConflictDoUpdate({
+              target: [
+                schema.characterRecipes.characterId,
+                schema.characterRecipes.professionName,
+                schema.characterRecipes.recipeId,
+              ],
+              set: {
+                itemId: row.itemId,
+                recipeName: row.recipeName,
+                category: row.category,
+                quality: row.quality,
+                capturedAt: row.capturedAt,
+              },
+            });
+          upsertedCount += 1;
+        }
+      } catch {
+        return { upsertedCount };
+      }
+      return { upsertedCount };
+    },
+
+    async upsertAttunements(rows) {
+      if (rows.length === 0) return { upsertedCount: 0 };
+      let upsertedCount = 0;
+      try {
+        for (const row of rows) {
+          await db
+            .insert(schema.characterAttunements)
+            .values(row)
+            .onConflictDoUpdate({
+              target: [
+                schema.characterAttunements.characterId,
+                schema.characterAttunements.attunementKey,
+              ],
+              set: {
+                label: row.label,
+                completed: row.completed,
+                source: row.source,
+                updatedAt: row.updatedAt,
+              },
+            });
+          upsertedCount += 1;
+        }
+      } catch {
+        return { upsertedCount };
+      }
+      return { upsertedCount };
+    },
   };
 }
 
@@ -608,6 +692,39 @@ export async function ingestAccountVaultPayload({
   }));
   const { upsertedCount: lockoutsUpserted } = await store.upsertLockouts(lockoutRows);
 
+  // Wave 4B: Recipes & Raid Attunements
+  let recipesUpserted = 0;
+  if (v.recipes && v.recipes.length > 0 && store.upsertRecipes) {
+    const recipeRows: VaultRecipeUpsertRow[] = v.recipes.map((r) => ({
+      userId,
+      characterId: character.id,
+      professionName: r.profession,
+      recipeId: r.recipeId,
+      itemId: r.itemId ?? null,
+      recipeName: r.name,
+      category: r.category ?? null,
+      quality: r.quality ?? null,
+      capturedAt,
+    }));
+    const res = await store.upsertRecipes(recipeRows);
+    recipesUpserted = res.upsertedCount;
+  }
+
+  let attunementsUpserted = 0;
+  if (v.attunements && v.attunements.length > 0 && store.upsertAttunements) {
+    const attRows: VaultAttunementUpsertRow[] = v.attunements.map((a) => ({
+      userId,
+      characterId: character.id,
+      attunementKey: a.key,
+      label: a.label,
+      completed: a.completed,
+      source: a.source ?? null,
+      updatedAt: capturedAt,
+    }));
+    const res = await store.upsertAttunements(attRows);
+    attunementsUpserted = res.upsertedCount;
+  }
+
   if (hydrateItems) {
     const itemIds = collectVaultItemIds(containers, items);
     if (itemIds.length > 0) {
@@ -624,5 +741,7 @@ export async function ingestAccountVaultPayload({
     professionsInserted,
     reputationsInserted,
     lockoutsUpserted,
+    recipesUpserted,
+    attunementsUpserted,
   };
 }

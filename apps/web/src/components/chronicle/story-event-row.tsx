@@ -9,12 +9,15 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Hammer,
   HeartPulse,
   ScrollText,
+  Shield,
   Skull,
   Sparkles,
   Star,
   Swords,
+  Timer,
 } from "lucide-react";
 import type {
   ChronicleEventDto,
@@ -63,6 +66,74 @@ function renderEventHeadline(
       return (
         <span className="font-semibold text-rose-300">
           Close Call! Survived at {hpPct}% HP{target ? ` vs ${target}` : ""}
+        </span>
+      );
+    }
+    case "BOSS_WIPE": {
+      const bossName =
+        (typeof ev.payload?.encounterName === "string" && ev.payload.encounterName.trim()) ||
+        ev.note ||
+        "Boss Encounter";
+      const pull =
+        typeof ev.payload?.pullIndex === "number" ? ` • Pull #${ev.payload.pullIndex}` : "";
+      const dur =
+        typeof ev.payload?.durationSeconds === "number" && ev.payload.durationSeconds > 0
+          ? ` (${formatPlayed(ev.payload.durationSeconds)})`
+          : "";
+      return (
+        <span className="font-semibold text-amber-300">
+          Wipe on {bossName}
+          {pull}
+          {dur}
+        </span>
+      );
+    }
+    case "INSTANCE_SPLIT": {
+      const instName =
+        (typeof ev.payload?.instanceName === "string" && ev.payload.instanceName.trim()) ||
+        ev.instanceName ||
+        "Dungeon";
+      const dur =
+        typeof ev.payload?.durationSeconds === "number" ? ev.payload.durationSeconds : 0;
+      const deathless = ev.payload?.deathless === true;
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-semibold text-sky-300">
+            Cleared {instName} in {formatPlayed(dur)}
+          </span>
+          {deathless && (
+            <span className="rounded border border-emerald-500/40 bg-emerald-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+              Deathless
+            </span>
+          )}
+        </span>
+      );
+    }
+    case "CRAFT_MASTERWORK": {
+      const itemName =
+        (typeof ev.payload?.itemName === "string" && ev.payload.itemName.trim()) ||
+        ev.note ||
+        "Masterwork Item";
+      const qMeta = getItemQualityMeta(
+        (ev.payload?.quality as number | string | undefined) ?? 3,
+      );
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[var(--text-secondary)]">Crafted Masterwork:</span>
+          <span className="font-semibold" style={{ color: qMeta.color }}>
+            [{itemName}]
+          </span>
+        </span>
+      );
+    }
+    case "REPUTATION_RANK_UP": {
+      const factionName =
+        typeof ev.payload?.factionName === "string" ? ev.payload.factionName : "Faction";
+      const standingName =
+        typeof ev.payload?.standingName === "string" ? ev.payload.standingName : "New Rank";
+      return (
+        <span className="font-semibold text-emerald-300">
+          Reached {standingName} with {factionName}
         </span>
       );
     }
@@ -240,6 +311,14 @@ function renderEventIcon(ev: ChronicleEventDto) {
       return <Skull className="h-4 w-4 text-red-400" />;
     case "CLOSE_CALL":
       return <HeartPulse className="h-4 w-4 text-rose-400" />;
+    case "BOSS_WIPE":
+      return <Swords className="h-4 w-4 text-amber-400" />;
+    case "INSTANCE_SPLIT":
+      return <Timer className="h-4 w-4 text-sky-400" />;
+    case "CRAFT_MASTERWORK":
+      return <Hammer className="h-4 w-4 text-purple-300" />;
+    case "REPUTATION_RANK_UP":
+      return <Shield className="h-4 w-4 text-emerald-400" />;
     case "RARE_DROP":
     case "LOOT":
       return <Sparkles className="h-4 w-4 text-purple-400" />;

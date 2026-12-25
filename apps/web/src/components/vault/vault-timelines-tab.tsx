@@ -11,9 +11,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Coins, Hammer, Shield } from "lucide-react";
+import Link from "next/link";
+import { Coins, Hammer, Lock, Shield } from "lucide-react";
 import { DARK_CHART_TOOLTIP_STYLE } from "@/components/ui/chart-theme";
 import { getClassColor, getReputationStandingStyle } from "@/lib/format/wow";
+import { computeReputationExaltedEta } from "@/lib/vault/reputation-eta";
 import type { VaultCharacterSummaryDto } from "@/lib/vault/types";
 import {
   buildCurrencyTimelineSeries,
@@ -22,6 +24,7 @@ import {
 
 interface VaultTimelinesTabProps {
   characters: VaultCharacterSummaryDto[];
+  isSoloPro?: boolean;
 }
 
 const LINE_PALETTE = [
@@ -37,7 +40,10 @@ function standingBadgeColor(standingId: number): string {
   return getReputationStandingStyle(standingId).badgeClass;
 }
 
-export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
+export function VaultTimelinesTab({
+  characters,
+  isSoloPro = false,
+}: VaultTimelinesTabProps) {
   const currencyCatalog = useMemo(() => {
     const map = new Map<number, string>();
     for (const char of characters) {
@@ -98,16 +104,28 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
       currentValue: number;
       maxValue: number;
       percent: number;
+      etaDays: number | null;
+      repPerDay: number | null;
+      hasHistoryForEta: boolean;
     }> = [];
 
     for (const char of characters) {
       if (repCharFilter !== "all" && char.characterId !== repCharFilter) continue;
       const charName = `${char.firstName} ${char.surname}`.trim();
+      const historyByKey = new Map<string, typeof char.reputations>();
+      for (const h of char.reputationHistory ?? []) {
+        const list = historyByKey.get(h.factionKey) ?? [];
+        list.push(h);
+        historyByKey.set(h.factionKey, list);
+      }
+
       for (const rep of char.reputations) {
         const pct =
           rep.maxValue > 0
             ? Math.min(100, Math.max(0, Math.round((rep.currentValue / rep.maxValue) * 100)))
             : 100;
+        const hist = historyByKey.get(rep.factionKey) ?? [];
+        const eta = isSoloPro ? computeReputationExaltedEta(hist) : null;
         rows.push({
           key: `${char.characterId}:${rep.factionKey}`,
           characterName: charName,
@@ -118,6 +136,9 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
           currentValue: rep.currentValue,
           maxValue: rep.maxValue,
           percent: pct,
+          etaDays: eta?.estimatedDays ?? null,
+          repPerDay: eta?.repPerDay ?? null,
+          hasHistoryForEta: rep.standingId < 8 && hist.length >= 2,
         });
       }
     }
@@ -129,7 +150,7 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
     });
 
     return rows;
-  }, [characters, repCharFilter]);
+  }, [characters, repCharFilter, isSoloPro]);
 
   return (
     <div className="space-y-6">
@@ -368,6 +389,20 @@ export function VaultTimelinesTab({ characters }: VaultTimelinesTabProps) {
                   </span>
                   <span>{rep.percent}%</span>
                 </div>
+                {isSoloPro && rep.etaDays !== null && rep.repPerDay !== null && (
+                  <div className="mt-1.5 font-mono-tabular text-[10px] text-emerald-300">
+                    ~{rep.etaDays}d to Exalted (+{rep.repPerDay.toLocaleString()} rep/day)
+                  </div>
+                )}
+                {!isSoloPro && rep.hasHistoryForEta && (
+                  <Link
+                    href="/pricing"
+                    className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-amber-300/90 hover:text-amber-200"
+                  >
+                    <Lock className="h-2.5 w-2.5" />
+                    Exalted ETA • Solo Pro
+                  </Link>
+                )}
               </div>
             ))}
           </div>

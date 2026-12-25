@@ -116,6 +116,37 @@ export interface BreadcrumbInsertRow {
   level: number;
 }
 
+export interface EncounterAttemptInsertRow {
+  characterId: string;
+  attemptHash: string;
+  encounterId: number | null;
+  encounterName: string;
+  instanceId: number | null;
+  instanceName: string | null;
+  difficultyId: number | null;
+  groupSize: number | null;
+  success: boolean;
+  durationSeconds: number | null;
+  pullIndex: number | null;
+  occurredAt: Date;
+  party: Array<Record<string, unknown>>;
+}
+
+export interface InstanceRunInsertRow {
+  characterId: string;
+  runHash: string;
+  instanceId: number | null;
+  instanceName: string;
+  difficultyId: number | null;
+  startedAt: Date | null;
+  endedAt: Date;
+  durationSeconds: number;
+  deathCount: number;
+  bossCount: number;
+  deathless: boolean;
+  splits: Array<Record<string, unknown>>;
+}
+
 export interface HardcoreDeathUpdate {
   fallenAt: Date;
   fallenEventId: string | null;
@@ -144,6 +175,8 @@ export interface SyncIngestStore {
   findEventRefsByHash(characterId: string, hashes: string[]): Promise<SyncedEventRef[]>;
   insertCharacterSnapshots(rows: SnapshotInsertRow[]): Promise<{ insertedCount: number }>;
   insertCharacterBreadcrumbs?(rows: BreadcrumbInsertRow[]): Promise<{ insertedCount: number }>;
+  insertEncounterAttempts?(rows: EncounterAttemptInsertRow[]): Promise<{ insertedCount: number }>;
+  insertInstanceRuns?(rows: InstanceRunInsertRow[]): Promise<{ insertedCount: number }>;
   markCharacterFallen(
     characterId: string,
     death: HardcoreDeathUpdate,
@@ -446,6 +479,42 @@ export function createDrizzleSyncIngestStore(
         .returning({ id: schema.characterBreadcrumbs.id });
 
       return { insertedCount: inserted.length };
+    },
+
+    async insertEncounterAttempts(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+      try {
+        const inserted = await db
+          .insert(schema.encounterAttempts)
+          .values(rows)
+          .onConflictDoNothing({
+            target: [schema.encounterAttempts.characterId, schema.encounterAttempts.attemptHash],
+          })
+          .returning({ id: schema.encounterAttempts.id });
+        return { insertedCount: inserted.length };
+      } catch {
+        return { insertedCount: 0 };
+      }
+    },
+
+    async insertInstanceRuns(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+      try {
+        const inserted = await db
+          .insert(schema.instanceRuns)
+          .values(rows)
+          .onConflictDoNothing({
+            target: [schema.instanceRuns.characterId, schema.instanceRuns.runHash],
+          })
+          .returning({ id: schema.instanceRuns.id });
+        return { insertedCount: inserted.length };
+      } catch {
+        return { insertedCount: 0 };
+      }
     },
 
     async markCharacterFallen(characterId, death) {
@@ -754,6 +823,115 @@ export async function ingestSyncPayload({
     breadcrumbsInserted = res.insertedCount;
   }
   const breadcrumbsSkipped = Math.max(0, submittedBreadcrumbs.length - breadcrumbsInserted);
+
+  // Wave 4B: derive encounter_attempts from BOSS_KILL / BOSS_WIPE and instance_runs from INSTANCE_SPLIT
+  const attemptRows: EncounterAttemptInsertRow[] = [];
+  const runRows: InstanceRunInsertRow[] = [];
+  for (const entry of eventEntries) {
+    const r = entry.row;
+    const p = r.payload ?? {};
+    if (r.eventType === "BOSS_KILL" || r.eventType === "BOSS_WIPE") {
+      const encId =
+        typeof p.encounterId === "number" && Number.isInteger(p.encounterId) && p.encounterId > 0
+          ? p.encounterId
+          : null;
+      const encName =
+        typeof p.encounterName === "string" && p.encounterName.trim()
+          ? p.encounterName.trim()
+          : typeof p.note === "string" && p.note.trim()
+            ? p.note.trim()
+            : "Boss Encounter";
+      const diffId =
+        typeof p.difficultyId === "number" && Number.isInteger(p.difficultyId)
+          ? p.difficultyId
+          : null;
+      const groupSize =
+        typeof p.groupSize === "number" && Number.isInteger(p.groupSize) && p.groupSize > 0
+          ? p.groupSize
+          : null;
+      const durationSeconds =
+        typeof p.durationSeconds === "number" && Number.isFinite(p.durationSeconds) && p.durationSeconds >= 0
+          ? Math.floor(p.durationSeconds)
+          : null;
+      const pullIndex =
+        typeof p.pullIndex === "number" && Number.isInteger(p.pullIndex) && p.pullIndex >= 1
+          ? p.pullIndex
+          : null;
+      const party = Array.isArray(p.party)
+        ? (p.party.filter((m) => m && typeof m === "object") as Array<Record<string, unknown>>)
+        : [];
+
+      attemptRows.push({
+        characterId: character.id,
+        attemptHash: r.eventHash,
+        encounterId: encId,
+        encounterName: encName,
+        instanceId: r.instanceId,
+        instanceName: r.instanceName ?? r.zoneName,
+        difficultyId: diffId,
+        groupSize,
+        success: r.eventType === "BOSS_KILL",
+        durationSeconds,
+        pullIndex,
+        occurredAt: r.occurredAt,
+        party,
+      });
+    } else if (r.eventType === "INSTANCE_SPLIT") {
+      const instName =
+        typeof p.instanceName === "string" && p.instanceName.trim()
+          ? p.instanceName.trim()
+          : r.instanceName ?? r.zoneName ?? "Dungeon";
+      const startedAtSec =
+        typeof p.startedAt === "number" && Number.isFinite(p.startedAt) && p.startedAt > 0
+          ? p.startedAt
+          : null;
+      const durationSeconds =
+        typeof p.durationSeconds === "number" && Number.isFinite(p.durationSeconds) && p.durationSeconds >= 0
+          ? Math.floor(p.durationSeconds)
+          : 0;
+      const deathCount =
+        typeof p.deathCount === "number" && Number.isInteger(p.deathCount) && p.deathCount >= 0
+          ? p.deathCount
+          : 0;
+      const bossCount =
+        typeof p.bossCount === "number" && Number.isInteger(p.bossCount) && p.bossCount >= 0
+          ? p.bossCount
+          : Array.isArray(p.bossSplits)
+            ? p.bossSplits.length
+            : 0;
+      const splits = Array.isArray(p.bossSplits)
+        ? (p.bossSplits.filter((s) => s && typeof s === "object") as Array<Record<string, unknown>>)
+        : [];
+
+      runRows.push({
+        characterId: character.id,
+        runHash: r.eventHash,
+        instanceId:
+          typeof p.instanceId === "number" && Number.isInteger(p.instanceId)
+            ? p.instanceId
+            : r.instanceId,
+        instanceName: instName,
+        difficultyId:
+          typeof p.difficultyId === "number" && Number.isInteger(p.difficultyId)
+            ? p.difficultyId
+            : null,
+        startedAt: startedAtSec ? new Date(startedAtSec * 1000) : null,
+        endedAt: r.occurredAt,
+        durationSeconds,
+        deathCount,
+        bossCount,
+        deathless: Boolean(p.deathless === true || (deathCount === 0 && bossCount > 0)),
+        splits,
+      });
+    }
+  }
+
+  if (attemptRows.length > 0 && store.insertEncounterAttempts) {
+    await store.insertEncounterAttempts(attemptRows);
+  }
+  if (runRows.length > 0 && store.insertInstanceRuns) {
+    await store.insertInstanceRuns(runRows);
+  }
 
   let hcTransitionedToFallen = false;
   if (character.isHardcore) {

@@ -424,6 +424,7 @@ export async function loadAccountVault(userId: string): Promise<AccountVaultPayl
       reputations: Array.from(latestRepMap.values()).sort(
         (a, b) => b.standingId - a.standingId || b.currentValue - a.currentValue,
       ),
+      reputationHistory: repHist,
       lockouts: lockoutsByChar.get(char.id) ?? [],
     });
   }

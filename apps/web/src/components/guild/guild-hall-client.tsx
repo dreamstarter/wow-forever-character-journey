@@ -6,13 +6,16 @@ import {
   Camera,
   Clock,
   Crown,
+  Hammer,
   Loader2,
   Lock,
   Settings,
+  Shield,
   ShieldCheck,
   Skull,
   Sparkles,
   Swords,
+  Timer,
   Users,
 } from "lucide-react";
 import { ImageLightboxModal } from "@/components/ui/image-lightbox-modal";
@@ -26,10 +29,13 @@ import {
   getClassColor,
 } from "@/lib/format/wow";
 import type { GuildHallPayload, PooledScreenshot } from "@/lib/guild/types";
+import { GuildAttunementsTab } from "./guild-attunements-tab";
+import { GuildCraftersTab } from "./guild-crafters-tab";
 import { GuildMuseumSettingsForm } from "./guild-museum-settings-form";
+import { GuildProgressionTab } from "./guild-progression-tab";
 import { RaidNightAlbumsTab } from "./raid-night-albums-tab";
 
-type GuildTab = "albums" | "roster" | "fallen" | "settings";
+type GuildTab = "albums" | "progression" | "crafters" | "attunements" | "roster" | "fallen" | "settings";
 
 interface GuildHallClientProps {
   initialData: GuildHallPayload;
@@ -263,6 +269,9 @@ export function GuildHallClient({
       <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
         {[
           { key: "albums" as const, label: `Raid Night Albums (${data.raidNightAlbums.length})`, icon: Camera },
+          { key: "progression" as const, label: `Progression (${data.progression?.totalAttempts ?? 0})`, icon: Timer },
+          { key: "crafters" as const, label: `Crafters (${data.crafters?.totalRecipes ?? 0})`, icon: Hammer },
+          { key: "attunements" as const, label: "Attunements", icon: Shield },
           { key: "roster" as const, label: `Roster Progression (${data.livingMembers.length})`, icon: Users },
           { key: "fallen" as const, label: `Hall of Fallen Heroes (${data.fallenMembers.length})`, icon: Skull },
           ...(isOfficer ? [{ key: "settings" as const, label: "Museum Settings", icon: Settings }] : []),
@@ -295,6 +304,30 @@ export function GuildHallClient({
           sendingAlbumKey={sendingAlbumKey}
           onPostRecap={handlePostRecap}
           onSelectPhoto={setLightboxPhoto}
+        />
+      )}
+
+      {activeTab === "progression" && (
+        <GuildProgressionTab
+          progression={data.progression}
+          isOfficer={isOfficer}
+          onUpgrade={data.museum ? () => void handleUpgradeGuildMuseum() : undefined}
+        />
+      )}
+
+      {activeTab === "crafters" && (
+        <GuildCraftersTab
+          crafters={data.crafters}
+          isOfficer={isOfficer}
+          onUpgrade={data.museum ? () => void handleUpgradeGuildMuseum() : undefined}
+        />
+      )}
+
+      {activeTab === "attunements" && (
+        <GuildAttunementsTab
+          attunements={data.attunements}
+          isOfficer={isOfficer}
+          onUpgrade={data.museum ? () => void handleUpgradeGuildMuseum() : undefined}
         />
       )}
 

@@ -704,4 +704,98 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(batches).toHaveLength(1);
     expect(batches[0]?.breadcrumbs).toHaveLength(3);
   });
+
+  it("parses Wave 4B raid wipes, splits, masterworks, rep rank-ups, recipes, and attunements", () => {
+    const wave4bLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 2,
+        characters = {
+          ["US:Kael-Forge"] = {
+            meta = {
+              region = "us",
+              firstName = "Kael",
+              surname = "Forge",
+              slug = "kael-forge",
+              classFile = "PALADIN",
+              raceFile = "Dwarf",
+              faction = "Alliance",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            knownRecipes = {
+              Enchanting = { { recipeId = 20034, name = "Enchant Weapon - Crusader" } },
+            },
+            repStandings = {
+              ["argent-dawn"] = 6,
+            },
+            events = {
+              {
+                id = 1,
+                seq = 1,
+                type = "BOSS_WIPE",
+                ts = 1797601000,
+                level = 60,
+                instanceId = 249,
+                instanceName = "Onyxia's Lair",
+                payload = { encounterId = 1084, encounterName = "Onyxia", durationSeconds = 195, pullIndex = 1 },
+              },
+              {
+                id = 2,
+                seq = 2,
+                type = "INSTANCE_SPLIT",
+                ts = 1797602400,
+                level = 60,
+                instanceId = 249,
+                instanceName = "Onyxia's Lair",
+                payload = { durationSeconds = 1400, deathCount = 1, bossCount = 1, deathless = false },
+              },
+              {
+                id = 3,
+                seq = 3,
+                type = "CRAFT_MASTERWORK",
+                ts = 1797603000,
+                level = 60,
+                itemID = 12640,
+                payload = { itemId = 12640, itemName = "Lionheart Helm", quality = 4 },
+              },
+              {
+                id = 4,
+                seq = 4,
+                type = "REPUTATION_RANK_UP",
+                ts = 1797603600,
+                level = 60,
+                payload = { factionKey = "argent-dawn", factionName = "Argent Dawn", previousStandingId = 5, standingId = 6, standingName = "Honored" },
+              },
+            },
+            snapshots = {},
+            vault = {
+              schemaVersion = 1,
+              capturedAt = 1797603700,
+              recipes = {
+                { recipeId = 20034, itemId = 16252, name = "Enchant Weapon - Crusader", profession = "Enchanting", quality = 3 },
+              },
+              attunements = {
+                { key = "onyxia", label = "Onyxia's Lair", completed = true, source = "item" },
+                { key = "molten_core", label = "Molten Core", completed = false },
+              },
+            },
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(wave4bLua);
+    expect(parsed.status).toBe("ok");
+    const char = parsed.db.characters["US:Kael-Forge"];
+    expect(char?.events.map((e) => e.type)).toEqual([
+      "BOSS_WIPE",
+      "INSTANCE_SPLIT",
+      "CRAFT_MASTERWORK",
+      "REPUTATION_RANK_UP",
+    ]);
+    expect(char?.vault?.recipes).toHaveLength(1);
+    expect(char?.vault?.recipes?.[0]?.name).toBe("Enchant Weapon - Crusader");
+    expect(char?.vault?.attunements).toHaveLength(2);
+    expect(char?.vault?.attunements?.[0]?.completed).toBe(true);
+  });
 });

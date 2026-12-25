@@ -70,7 +70,13 @@ export function filterStoryFeedEvents(
     }
 
     if (options.filter === "DUNGEONS") {
-      if (ev.instanceId !== null || Boolean(ev.instanceName) || ev.eventType === "BOSS_KILL") {
+      if (
+        ev.instanceId !== null ||
+        Boolean(ev.instanceName) ||
+        ev.eventType === "BOSS_KILL" ||
+        ev.eventType === "BOSS_WIPE" ||
+        ev.eventType === "INSTANCE_SPLIT"
+      ) {
         filteredEvents.push(ev);
       }
       continue;

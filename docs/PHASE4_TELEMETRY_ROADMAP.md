@@ -133,32 +133,32 @@ The core product thesis is unchanged: players install one lightweight, zero-UI a
 **Included Features:** `#5` Boss Wipe & Pull-Count Telemetry, `#6` Dungeon & Raid Clear-Time Splits, `#14` Known Profession Recipes & Masterwork Crafts, `#15` Reputation Velocity & Raid Attunement Matrix
 
 #### Track 1: In-Game Addon (`addon/HearthAndTrail/`)
-- [ ] In `Events.lua`, register `ENCOUNTER_START` (cache start uptime, `encounterId`, `encounterName`, `difficultyId`, `groupSize`, `party`) and update `OnEncounterEnd` to record **both** kills (`success == 1`) and wipes (`success == 0`) with `durationSeconds` and monotonic `pullIndex` per night/instance reset.
-- [ ] Emit `INSTANCE_RUN_START` and `INSTANCE_RUN_END` markers (tracking entry/exit timestamps, death count during run, and boss split timestamps per active `instanceId`).
-- [ ] Extend `Vault.lua` to scan known recipes safely when the profession frame opens (`TRADE_SKILL_SHOW` / `C_TradeSkillUI` with Classic fallback), storing compact `{ recipeId, itemId, name, profession, category }` arrays capped against bloat.
-- [ ] Log `CRAFT_MASTERWORK` events when `CHAT_MSG_LOOT` matches a player-created Rare/Epic (`quality >= 3`) immediately after a craft event window.
-- [ ] Track discrete `UPDATE_FACTION` deltas and standing rank-ups (`REPUTATION_RANK_UP` events) plus attunement completion flags via quest completion checks (`C_QuestLog.IsQuestFlaggedCompleted` on a curated Classic/Forever attunement ID list in a data table).
+- [x] In `Events.lua`, register `ENCOUNTER_START` (cache start uptime, `encounterId`, `encounterName`, `difficultyId`, `groupSize`, `party`) and update `OnEncounterEnd` to record **both** kills (`success == 1`) and wipes (`success == 0`) with `durationSeconds` and monotonic `pullIndex` per night/instance reset.
+- [x] Emit `INSTANCE_RUN_START` and `INSTANCE_RUN_END` markers (tracking entry/exit timestamps, death count during run, and boss split timestamps per active `instanceId`).
+- [x] Extend `Vault.lua` to scan known recipes safely when the profession frame opens (`TRADE_SKILL_SHOW` / `C_TradeSkillUI` with Classic fallback), storing compact `{ recipeId, itemId, name, profession, category }` arrays capped against bloat.
+- [x] Log `CRAFT_MASTERWORK` events when `CHAT_MSG_LOOT` matches a player-created Rare/Epic (`quality >= 3`) immediately after a craft event window.
+- [x] Track discrete `UPDATE_FACTION` deltas and standing rank-ups (`REPUTATION_RANK_UP` events) plus attunement completion flags via quest completion checks (`C_QuestLog.IsQuestFlaggedCompleted` on a curated Classic/Forever attunement ID list in a data table).
 
 #### Track 2: Shared Contracts (`packages/shared/`)
-- [ ] Add `BOSS_WIPE`, `INSTANCE_SPLIT`, `CRAFT_MASTERWORK`, and `REPUTATION_RANK_UP` event schemas to `@hearth-and-trail/shared/canonical` and `@hearth-and-trail/shared/vault`.
-- [ ] Add compact `recipes[]` and `attunements[]` arrays to the Vault payload schema with strict backwards compatibility for v0.9–v0.10 uploads.
-- [ ] Extend the Guild Event deduplication engine with a `mergeEncounterAttempts` helper matching `(region, faction, guildName, encounterId, startedAt ± 60s)` across overlapping party rosters.
-- [ ] Add unit tests for out-of-order wipe uploads, split duration math, recipe deduplication, and attunement flag merging.
+- [x] Add `BOSS_WIPE`, `INSTANCE_SPLIT`, `CRAFT_MASTERWORK`, and `REPUTATION_RANK_UP` event schemas to `@hearth-and-trail/shared/canonical` and `@hearth-and-trail/shared/vault`.
+- [x] Add compact `recipes[]` and `attunements[]` arrays to the Vault payload schema with strict backwards compatibility for v0.9–v0.10 uploads.
+- [x] Extend the Guild Event deduplication engine with a `mergeEncounterAttempts` helper matching `(region, faction, guildName, encounterId, startedAt ± 60s)` across overlapping party rosters.
+- [x] Add unit tests for out-of-order wipe uploads, split duration math, recipe deduplication, and attunement flag merging.
 
 #### Track 3: Database, RLS & API (`apps/web/src/db/`, `apps/web/src/app/api/`)
-- [ ] Add `encounter_attempts`, `instance_runs`, `character_recipes`, `reputation_snapshots`, and `character_attunements` tables in `apps/web/src/db/schema.ts`.
-- [ ] Enable RLS on every new table using `(select auth.uid())` and explicit `TO authenticated` / `TO anon` policies; scope guild directory reads to verified guild membership or public Guild Museums.
-- [ ] Add guild-level server-side aggregations (gated by `guild_museums.plan_tier = 'guild_museum'`):
-  - `/api/guilds/[region]/[faction]/[guild_slug]/progression` (pull curves, kill-time PBs, farm speed)
-  - `/api/guilds/[region]/[faction]/[guild_slug]/crafters` (searchable recipe index)
-  - `/api/guilds/[region]/[faction]/[guild_slug]/attunements` (readiness matrix)
-- [ ] Enhance the Discord raid-night webhook payload with wipe counts, fastest kill PBs, and run clear time while preserving existing 429 rate-limit handling.
+- [x] Add `encounter_attempts`, `instance_runs`, `character_recipes`, `reputation_snapshots`, and `character_attunements` tables in `apps/web/src/db/schema.ts`.
+- [x] Enable RLS on every new table using `(select auth.uid())` and explicit `TO authenticated` / `TO anon` policies; scope guild directory reads to verified guild membership or public Guild Museums.
+- [x] Add guild-level server-side aggregations (gated by `guild_museums.plan_tier = 'guild_museum'`):
+  - `/api/guilds/[id]/progression` (pull curves, kill-time PBs, farm speed)
+  - `/api/guilds/[id]/crafters` (searchable recipe index)
+  - `/api/guilds/[id]/attunements` (readiness matrix)
+- [x] Enhance the Discord raid-night webhook payload with wipe counts, fastest kill PBs, and run clear time while preserving existing 429 rate-limit handling.
 
 #### Track 4: Web UI, Tier Gating & Growth Hooks (`apps/web/`)
-- [ ] Build **Progression Curves & Split Tables** tab on Guild Halls (`/g/[region]/[faction]/[guild_slug]`) and personal dungeon cards on Solo Pro Chronicles.
-- [ ] Build the searchable **Guild Crafter Directory** (*"Who can craft Crusader / Flasks?"*) with profession filters, quality badges, and online/last-synced indicators.
-- [ ] Build the **Guild Attunement & Readiness Matrix** (color-coded grid across Onyxia / MC / BWL / Forever raids) plus **Exalted ETA** calculators on Solo Pro Vault reputation bars.
-- [ ] Show read-only preview counts on unclaimed/Free Guild Halls (*"42 shared raid recipes & 3 boss progression logs synced — Upgrade to Guild Museum"*).
+- [x] Build **Progression Curves & Split Tables** tab on Guild Halls (`/g/[region]/[faction]/[guild_slug]`) and personal dungeon cards on Solo Pro Chronicles.
+- [x] Build the searchable **Guild Crafter Directory** (*"Who can craft Crusader / Flasks?"*) with profession filters, quality badges, and online/last-synced indicators.
+- [x] Build the **Guild Attunement & Readiness Matrix** (color-coded grid across Onyxia / MC / BWL / Forever raids) plus **Exalted ETA** calculators on Solo Pro Vault reputation bars.
+- [x] Show read-only preview counts on unclaimed/Free Guild Halls (*"42 shared raid recipes & 3 boss progression logs synced — Upgrade to Guild Museum"*).
 
 #### Track 5: QA, Release & Success Metrics
 - [ ] Test `TRADE_SKILL_SHOW` scanning in-game for zero frame hitching on professions with `300+` recipes.

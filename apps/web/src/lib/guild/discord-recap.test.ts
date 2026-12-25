@@ -203,5 +203,21 @@ describe("discord-recap", () => {
       }
       expect(fetchMock).not.toHaveBeenCalled();
     });
+
+    it("includes Wave 4B wipe count and fastest kill PB when present on album", () => {
+      const embed = buildDiscordRecapEmbed(
+        {
+          ...SAMPLE_ALBUM,
+          wipeCount: 4,
+          fastestKillSeconds: 222,
+          clearTimeSeconds: 5400,
+        },
+        { guildName: "Umbral Wardens" },
+        "https://hearth-and-trail.vercel.app/g/us/horde/umbral-wardens",
+      );
+      const rosterField = embed.embeds[0]!.fields.find((f) => f.name === "Raid Roster & Album");
+      expect(rosterField?.value).toContain("4 wipes");
+      expect(rosterField?.value).toContain("Fastest kill:");
+    });
   });
 });

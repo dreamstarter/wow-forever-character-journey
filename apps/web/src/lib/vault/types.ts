@@ -105,6 +105,7 @@ export interface VaultCharacterSummaryDto {
   professions: VaultProfessionPointDto[];
   professionHistory: VaultProfessionPointDto[];
   reputations: VaultReputationEntryDto[];
+  reputationHistory?: VaultReputationEntryDto[];
   lockouts: VaultLockoutDto[];
 }
 

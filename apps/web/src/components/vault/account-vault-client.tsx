@@ -29,11 +29,15 @@ import { VaultTimelinesTab } from "./vault-timelines-tab";
 
 interface AccountVaultClientProps {
   initialVault: AccountVaultPayload;
+  isSoloPro?: boolean;
 }
 
 type VaultTab = "summary" | "search" | "duplicates" | "gaps" | "timelines";
 
-export function AccountVaultClient({ initialVault }: AccountVaultClientProps) {
+export function AccountVaultClient({
+  initialVault,
+  isSoloPro = false,
+}: AccountVaultClientProps) {
   const [activeTab, setActiveTab] = useState<VaultTab>("summary");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCharId, setSearchCharId] = useState<string>("all");
@@ -291,7 +295,10 @@ export function AccountVaultClient({ initialVault }: AccountVaultClientProps) {
 
           {activeTab === "timelines" && (
             <div className="mt-5">
-              <VaultTimelinesTab characters={initialVault.characters} />
+              <VaultTimelinesTab
+                characters={initialVault.characters}
+                isSoloPro={isSoloPro}
+              />
             </div>
           )}
         </>

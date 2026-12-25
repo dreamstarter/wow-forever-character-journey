@@ -18,6 +18,7 @@ Screenshot.lua
 Snapshot.lua
 Vault.lua
 Breadcrumbs.lua
+RaidUtility.lua
 Events.lua
 Export.lua
 ExportUI.lua

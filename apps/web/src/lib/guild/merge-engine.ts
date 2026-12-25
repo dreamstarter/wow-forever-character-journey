@@ -1,15 +1,18 @@
 import { parseItemQualityRank } from "@/lib/format/wow";
 import type {
+  BossProgressionSummary,
   GuildEncounterPerspective,
   GuildNotableDrop,
   GuildRaidDeath,
   GuildRosterAttendee,
+  MergedEncounterAttempt,
   PooledScreenshot,
   RaidNightAlbum,
   SharedEncounter,
 } from "./types";
 
 export const ENCOUNTER_MERGE_WINDOW_SECONDS = 120;
+export const ATTEMPT_MERGE_WINDOW_SECONDS = 60;
 export const RAID_NIGHT_SESSION_GAP_SECONDS = 4 * 3600;
 
 export interface MergeMemberInput {
@@ -395,6 +398,9 @@ export function mergeGuildRaidNights(input: MergeGuildInput): {
   const deathEvents = input.events.filter(
     (ev) => ev.eventType === "DEATH" && memberById.has(ev.characterId),
   );
+  const wipeEvents = input.events.filter(
+    (ev) => ev.eventType === "BOSS_WIPE" && memberById.has(ev.characterId),
+  );
 
   let totalPooledPhotos = 0;
 
@@ -491,13 +497,60 @@ export function mergeGuildRaidNights(input: MergeGuildInput): {
     const pooledPhotos = Array.from(pooledPhotoMap.values());
     totalPooledPhotos += pooledPhotos.length;
 
+    // Count deduplicated wipes and fastest kill PB within this raid-night window
+    const windowWipes = wipeEvents.filter((ev) => {
+      const ts = Math.floor(ev.occurredAt.getTime() / 1000);
+      return ts >= windowStart && ts <= windowEnd;
+    });
+    const wipeMerged =
+      windowWipes.length > 0
+        ? mergeEncounterAttempts({
+            members: input.members,
+            attempts: windowWipes.map((ev) => ({
+              id: ev.id,
+              characterId: ev.characterId,
+              encounterId:
+                typeof ev.payload.encounterId === "number" ? ev.payload.encounterId : null,
+              encounterName:
+                typeof ev.payload.encounterName === "string" ? ev.payload.encounterName : "Boss",
+              instanceId: ev.instanceId,
+              instanceName: ev.instanceName ?? ev.zoneName,
+              success: false,
+              durationSeconds:
+                typeof ev.payload.durationSeconds === "number"
+                  ? ev.payload.durationSeconds
+                  : null,
+              pullIndex:
+                typeof ev.payload.pullIndex === "number" ? ev.payload.pullIndex : null,
+              occurredAt: ev.occurredAt,
+              party: ev.payload.party,
+            })),
+          })
+        : null;
+    const wipeCount = wipeMerged?.totalWipes ?? 0;
+
+    let fastestKillSeconds: number | null = null;
+    for (const enc of group.encounters) {
+      const matchingEv = bossEvents.find((ev) => ev.id === enc.perspectives[0]?.eventId);
+      const dur =
+        matchingEv &&
+        typeof matchingEv.payload.durationSeconds === "number" &&
+        matchingEv.payload.durationSeconds > 0
+          ? Math.floor(matchingEv.payload.durationSeconds)
+          : null;
+      if (dur !== null && (fastestKillSeconds === null || dur < fastestKillSeconds)) {
+        fastestKillSeconds = dur;
+      }
+    }
+    const clearTimeSeconds = Math.max(0, group.endTs - group.startTs);
+
     return {
       albumKey,
       title: `${primaryInstance ?? "Raid Night"} — ${dateLabel}`,
       instanceName: primaryInstance,
       startedAt: new Date(group.startTs * 1000).toISOString(),
       endedAt: new Date(group.endTs * 1000).toISOString(),
-      durationSeconds: Math.max(0, group.endTs - group.startTs),
+      durationSeconds: clearTimeSeconds,
       encounters: group.encounters,
       notableDrops,
       deaths,
@@ -506,6 +559,9 @@ export function mergeGuildRaidNights(input: MergeGuildInput): {
         (a, b) => b.killCount - a.killCount || a.name.localeCompare(b.name),
       ),
       recapSentAt: input.sentRecapByAlbumKey?.[albumKey] ?? null,
+      wipeCount,
+      fastestKillSeconds,
+      clearTimeSeconds,
     };
   });
 
@@ -517,5 +573,187 @@ export function mergeGuildRaidNights(input: MergeGuildInput): {
     bossKillCountsByCharId,
     totalBossKills: sharedEncounters.length,
     totalPooledPhotos,
+  };
+}
+
+export interface EncounterAttemptMergeInput {
+  id: string;
+  characterId: string;
+  encounterId: number | null;
+  encounterName: string;
+  instanceId: number | null;
+  instanceName: string | null;
+  success: boolean;
+  durationSeconds: number | null;
+  pullIndex: number | null;
+  occurredAt: Date;
+  party?: unknown;
+}
+
+/**
+ * Deduplicates boss pulls and wipes across guildmates uploading out of order
+ * using `(bossKey, success, occurredAt ± 60s)` + overlapping party rosters.
+ */
+export function mergeEncounterAttempts(input: {
+  members: MergeMemberInput[];
+  attempts: EncounterAttemptMergeInput[];
+}): {
+  bosses: BossProgressionSummary[];
+  totalAttempts: number;
+  totalWipes: number;
+} {
+  const memberById = new Map(input.members.map((m) => [m.id, m]));
+  const sorted = [...input.attempts]
+    .filter((a) => memberById.has(a.characterId))
+    .sort(
+      (a, b) =>
+        a.occurredAt.getTime() - b.occurredAt.getTime() ||
+        a.characterId.localeCompare(b.characterId) ||
+        a.id.localeCompare(b.id),
+    );
+
+  interface AttemptCluster {
+    bossKey: string;
+    bossName: string;
+    encounterId: number | null;
+    instanceName: string | null;
+    success: boolean;
+    anchorTsSec: number;
+    durationSeconds: number | null;
+    pullIndex: number | null;
+    hasParty: boolean;
+    rosterNames: Set<string>;
+    instanceId: number | null;
+    uploaderIds: Set<string>;
+  }
+
+  const clusters: AttemptCluster[] = [];
+
+  for (const attempt of sorted) {
+    const member = memberById.get(attempt.characterId)!;
+    const tsSec = Math.floor(attempt.occurredAt.getTime() / 1000);
+    const bossKey =
+      attempt.encounterId && attempt.encounterId > 0
+        ? `enc:${attempt.encounterId}`
+        : `name:${attempt.instanceId ?? 0}:${attempt.encounterName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    const partyList = extractPartyArray({ party: attempt.party });
+    const hasParty = partyList.length > 0;
+    const rosterNames = new Set<string>();
+    addNormalizedRosterNames(rosterNames, member.firstName);
+    for (const p of partyList) {
+      addNormalizedRosterNames(rosterNames, p.name);
+    }
+
+    const candidateInfo = { hasParty, rosterNames, instanceId: attempt.instanceId };
+    let matched: AttemptCluster | null = null;
+    for (let i = clusters.length - 1; i >= 0; i -= 1) {
+      const c = clusters[i]!;
+      if (tsSec - c.anchorTsSec > ATTEMPT_MERGE_WINDOW_SECONDS) continue;
+      if (c.bossKey !== bossKey || c.success !== attempt.success) continue;
+      if (!hasPartyOverlap(c, candidateInfo)) continue;
+      matched = c;
+      break;
+    }
+
+    if (!matched) {
+      matched = {
+        bossKey,
+        bossName: attempt.encounterName,
+        encounterId: attempt.encounterId,
+        instanceName: attempt.instanceName,
+        success: attempt.success,
+        anchorTsSec: tsSec,
+        durationSeconds: attempt.durationSeconds,
+        pullIndex: attempt.pullIndex,
+        hasParty,
+        rosterNames: new Set(rosterNames),
+        instanceId: attempt.instanceId,
+        uploaderIds: new Set([attempt.characterId]),
+      };
+      clusters.push(matched);
+    } else {
+      matched.uploaderIds.add(attempt.characterId);
+      if (hasParty) matched.hasParty = true;
+      for (const name of rosterNames) matched.rosterNames.add(name);
+      if (matched.durationSeconds === null && attempt.durationSeconds !== null) {
+        matched.durationSeconds = attempt.durationSeconds;
+      }
+      if (matched.pullIndex === null && attempt.pullIndex !== null) {
+        matched.pullIndex = attempt.pullIndex;
+      }
+    }
+  }
+
+  const byBoss = new Map<string, BossProgressionSummary>();
+  let totalWipes = 0;
+
+  for (const c of clusters) {
+    if (!c.success) totalWipes += 1;
+    let summary = byBoss.get(c.bossKey);
+    if (!summary) {
+      summary = {
+        bossKey: c.bossKey,
+        bossName: c.bossName,
+        encounterId: c.encounterId,
+        instanceName: c.instanceName,
+        totalPulls: 0,
+        wipeCount: 0,
+        killCount: 0,
+        pullsBeforeFirstKill: null,
+        fastestKillSeconds: null,
+        longestWipeSeconds: null,
+        firstKillAt: null,
+        attempts: [],
+      };
+      byBoss.set(c.bossKey, summary);
+    }
+
+    const attemptDto: MergedEncounterAttempt = {
+      attemptKey: `${c.bossKey}:${c.success ? "k" : "w"}:${c.anchorTsSec}`,
+      bossKey: c.bossKey,
+      bossName: c.bossName,
+      encounterId: c.encounterId,
+      instanceName: c.instanceName,
+      success: c.success,
+      durationSeconds: c.durationSeconds,
+      pullIndex: c.pullIndex,
+      occurredAt: new Date(c.anchorTsSec * 1000).toISOString(),
+      uploaderCount: c.uploaderIds.size,
+    };
+
+    summary.totalPulls += 1;
+    summary.attempts.push(attemptDto);
+    if (c.success) {
+      summary.killCount += 1;
+      if (!summary.firstKillAt) {
+        summary.firstKillAt = attemptDto.occurredAt;
+        summary.pullsBeforeFirstKill = summary.wipeCount;
+      }
+      if (
+        c.durationSeconds !== null &&
+        c.durationSeconds > 0 &&
+        (summary.fastestKillSeconds === null || c.durationSeconds < summary.fastestKillSeconds)
+      ) {
+        summary.fastestKillSeconds = c.durationSeconds;
+      }
+    } else {
+      summary.wipeCount += 1;
+      if (
+        c.durationSeconds !== null &&
+        (summary.longestWipeSeconds === null || c.durationSeconds > summary.longestWipeSeconds)
+      ) {
+        summary.longestWipeSeconds = c.durationSeconds;
+      }
+    }
+  }
+
+  const bosses = Array.from(byBoss.values()).sort(
+    (a, b) => b.totalPulls - a.totalPulls || a.bossName.localeCompare(b.bossName),
+  );
+
+  return {
+    bosses,
+    totalAttempts: clusters.length,
+    totalWipes,
   };
 }

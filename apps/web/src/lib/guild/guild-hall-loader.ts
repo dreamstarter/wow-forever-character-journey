@@ -16,6 +16,11 @@ import { signScreenshotPaths } from "@/lib/supabase/storage";
 import { resolveGuildMuseumRole } from "./authorization";
 import { maskDiscordWebhookUrl } from "./discord-recap";
 import { mergeGuildRaidNights, type MergeScreenshotInput } from "./merge-engine";
+import {
+  loadGuildAttunements,
+  loadGuildCrafters,
+  loadGuildProgression,
+} from "./utility-loaders";
 import type {
   GuildHallPayload,
   GuildMilestoneSummary,
@@ -360,6 +365,12 @@ export async function loadGuildHallData(params: {
     .map(([classFile, count]) => ({ classFile, count }))
     .sort((a, b) => b.count - a.count || a.classFile.localeCompare(b.classFile));
 
+  const [progression, crafters, attunements] = await Promise.all([
+    loadGuildProgression(db, memberIds, members, isMuseumPro),
+    loadGuildCrafters(db, memberIds, members, isMuseumPro),
+    loadGuildAttunements(db, memberIds, members, isMuseumPro),
+  ]);
+
   return {
     status: "ok",
     data: {
@@ -390,6 +401,9 @@ export async function loadGuildHallData(params: {
       classBreakdown,
       bossKillCountsByCharId: merged.bossKillCountsByCharId,
       recentMilestones,
+      progression,
+      crafters,
+      attunements,
     },
   };
 }

@@ -312,4 +312,41 @@ describe("ingestAccountVaultPayload", () => {
     expect(mem.inventorySnapshots[1]?.bankTotalSlots).toBe(24);
     expect(mem.inventorySnapshots[1]?.items.some((i) => i.container === "bank")).toBe(true);
   });
+
+  it("upserts Wave 4B known recipes and raid attunement flags", async () => {
+    const mem = createInMemoryVaultStore();
+    const recipes: Array<{ recipeId: number; recipeName: string }> = [];
+    const attunements: Array<{ attunementKey: string; completed: boolean }> = [];
+
+    mem.store.upsertRecipes = async (rows) => {
+      for (const r of rows) recipes.push({ recipeId: r.recipeId, recipeName: r.recipeName });
+      return { upsertedCount: rows.length };
+    };
+    mem.store.upsertAttunements = async (rows) => {
+      for (const a of rows) attunements.push({ attunementKey: a.attunementKey, completed: a.completed });
+      return { upsertedCount: rows.length };
+    };
+
+    const res = await ingestAccountVaultPayload({
+      store: mem.store,
+      userId: "user-1",
+      payload: makeBatch({
+        recipes: [
+          { recipeId: 20034, name: "Enchant Weapon - Crusader", profession: "Enchanting", quality: 3 },
+        ],
+        attunements: [
+          { key: "onyxia", label: "Onyxia's Lair", completed: true, source: "item" },
+          { key: "molten_core", label: "Molten Core", completed: false },
+        ],
+      }),
+    });
+
+    expect(res.recipesUpserted).toBe(1);
+    expect(res.attunementsUpserted).toBe(2);
+    expect(recipes).toEqual([{ recipeId: 20034, recipeName: "Enchant Weapon - Crusader" }]);
+    expect(attunements).toEqual([
+      { attunementKey: "onyxia", completed: true },
+      { attunementKey: "molten_core", completed: false },
+    ]);
+  });
 });

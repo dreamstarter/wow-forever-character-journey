@@ -99,7 +99,18 @@ export function buildDiscordRecapEmbed(
         ].join("\n")
       : "Zero deaths — clean run!";
 
-  const rosterText = `${album.attendees.length} Guildmates • ${formatDurationShort(album.durationSeconds)} • ${album.pooledPhotos.length} pooled photos`;
+  const statsParts = [
+    `${album.attendees.length} Guildmates`,
+    formatDurationShort(album.clearTimeSeconds ?? album.durationSeconds),
+    `${album.pooledPhotos.length} pooled photos`,
+  ];
+  if (typeof album.wipeCount === "number" && album.wipeCount > 0) {
+    statsParts.push(`${album.wipeCount} wipe${album.wipeCount === 1 ? "" : "s"}`);
+  }
+  if (typeof album.fastestKillSeconds === "number" && album.fastestKillSeconds > 0) {
+    statsParts.push(`Fastest kill: ${formatDurationShort(album.fastestKillSeconds)}`);
+  }
+  const rosterText = statsParts.join(" • ");
 
   const thumbnailUrl = album.pooledPhotos[0]?.signedUrl;
 

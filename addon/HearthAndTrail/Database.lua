@@ -122,6 +122,8 @@ function HT.GetCharacterEntry()
   entry.events = type(entry.events) == "table" and entry.events or {}
   entry.snapshots = type(entry.snapshots) == "table" and entry.snapshots or {}
   entry.breadcrumbs = type(entry.breadcrumbs) == "table" and entry.breadcrumbs or {}
+  entry.knownRecipes = type(entry.knownRecipes) == "table" and entry.knownRecipes or {}
+  entry.repStandings = type(entry.repStandings) == "table" and entry.repStandings or {}
   entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
   entry.killedBosses = type(entry.killedBosses) == "table" and entry.killedBosses or {}
   entry.nextEventSeq = HT.SafeNumber(entry.nextEventSeq, #entry.events)

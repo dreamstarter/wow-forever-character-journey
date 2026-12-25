@@ -8,6 +8,8 @@ local pendingMoneyDelta = 0
 local moneyTimer = nil
 local gearTimer = nil
 local bankTimer = nil
+local repTimer = nil
+local recipeTimer = nil
 local lastZoneKey = nil
 local lastZoneEventUptime = 0
 local lastVaultRefreshUptime = 0
@@ -242,6 +244,9 @@ local function OnZoneChangedNewArea()
   if loc.instanceId == nil and type(HT.SampleBreadcrumb) == "function" then
     HT.SafeCall(HT.SampleBreadcrumb, true)
   end
+  if type(HT.UpdateInstanceRun) == "function" then
+    HT.SafeCall(HT.UpdateInstanceRun, loc)
+  end
 end
 
 local function OnPlayerDead()
@@ -305,6 +310,9 @@ local function OnPlayerDead()
         killerName
       )
     )
+  end
+  if type(HT.RecordInstanceDeath) == "function" then
+    HT.SafeCall(HT.RecordInstanceDeath)
   end
 end
 
@@ -382,7 +390,7 @@ local function OnQuestTurnedIn(questID, xpReward, moneyReward)
   })
 end
 
-local function RecordBossKill(encounterID, encounterName, difficultyID, groupSize)
+local function RecordBossKill(encounterID, encounterName, difficultyID, groupSize, outcomeMeta)
   local encId = HT.SafeNumber(encounterID, nil)
   local safeName = HT.SafeString(encounterName, nil) or (encId and ("Boss #" .. tostring(math.floor(encId))) or "Boss")
   local nowUptime = HT.GetUptime()
@@ -416,6 +424,10 @@ local function RecordBossKill(encounterID, encounterName, difficultyID, groupSiz
     shotAt, shotHint, cleanHud = TakeMilestoneScreenshot(now)
   end
 
+  local durationSeconds = type(outcomeMeta) == "table" and HT.SafeNumber(outcomeMeta.durationSeconds, nil) or nil
+  local pullIndex = type(outcomeMeta) == "table" and HT.SafeNumber(outcomeMeta.pullIndex, nil) or nil
+  local startedAt = type(outcomeMeta) == "table" and HT.SafeNumber(outcomeMeta.startedAt, nil) or nil
+
   local party = type(HT.ScanPartyRoster) == "function" and HT.ScanPartyRoster() or nil
   HT.AppendEvent("BOSS_KILL", {
     encounterId = encId and math.floor(encId) or nil,
@@ -423,6 +435,9 @@ local function RecordBossKill(encounterID, encounterName, difficultyID, groupSiz
     difficultyId = HT.SafeNumber(difficultyID, nil),
     groupSize = HT.SafeNumber(groupSize, nil),
     firstKill = isFirstKill,
+    durationSeconds = durationSeconds,
+    pullIndex = pullIndex,
+    startedAt = startedAt,
     cleanHud = cleanHud,
   }, {
     ts = now,
@@ -432,18 +447,63 @@ local function RecordBossKill(encounterID, encounterName, difficultyID, groupSiz
     screenshotRequestedAt = shotAt,
     screenshotHint = shotHint,
   })
+
+  if type(HT.RecordInstanceBossSplit) == "function" then
+    HT.SafeCall(HT.RecordInstanceBossSplit, safeName, encId, durationSeconds)
+  end
+end
+
+local function OnEncounterStart(encounterID, encounterName, difficultyID, groupSize)
+  if type(HT.HandleEncounterStart) == "function" then
+    HT.SafeCall(HT.HandleEncounterStart, encounterID, encounterName, difficultyID, groupSize)
+  end
 end
 
 local function OnEncounterEnd(encounterID, encounterName, difficultyID, groupSize, success)
+  local outcomeMeta = nil
+  if type(HT.ConsumeEncounterOutcome) == "function" then
+    local ok, res = HT.SafeCall(HT.ConsumeEncounterOutcome, encounterID, encounterName, difficultyID, groupSize, success)
+    if ok then
+      outcomeMeta = res
+    end
+  end
   local okSuccess = HT.SafeNumber(success, nil)
   if okSuccess ~= 1 then
     return
   end
-  RecordBossKill(encounterID, encounterName, difficultyID, groupSize)
+  RecordBossKill(encounterID, encounterName, difficultyID, groupSize, outcomeMeta)
 end
 
 local function OnBossKill(encounterID, encounterName)
-  RecordBossKill(encounterID, encounterName, nil, nil)
+  RecordBossKill(encounterID, encounterName, nil, nil, nil)
+end
+
+local function OnTradeSkillShow()
+  recipeTimer = HT.CancelTimer(recipeTimer)
+  if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
+    recipeTimer = C_Timer.NewTimer(1.5, function()
+      recipeTimer = nil
+      if type(HT.ScanKnownRecipes) == "function" then
+        HT.SafeCall(HT.ScanKnownRecipes)
+      end
+    end)
+  elseif type(HT.ScanKnownRecipes) == "function" then
+    HT.SafeCall(HT.ScanKnownRecipes)
+  end
+end
+
+local function OnUpdateFaction()
+  repTimer = HT.CancelTimer(repTimer)
+  if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
+    repTimer = C_Timer.NewTimer(5, function()
+      repTimer = nil
+      if type(HT.CheckReputationRankUps) == "function" then
+        HT.SafeCall(HT.CheckReputationRankUps)
+      end
+    end)
+  elseif type(HT.CheckReputationRankUps) == "function" then
+    HT.SafeCall(HT.CheckReputationRankUps)
+  end
 end
 
 local function OnPlayerPvpKillsChanged()
@@ -493,7 +553,16 @@ end
 
 local function OnChatMsgLoot(text)
   local safeText = HT.SafeString(text, nil)
-  if not safeText or not HT.IsOwnLootMessage(safeText) then
+  if not safeText then
+    return
+  end
+  if type(HT.TryLogCraftMasterwork) == "function" then
+    local ok, handled = HT.SafeCall(HT.TryLogCraftMasterwork, safeText)
+    if ok and handled == true then
+      return
+    end
+  end
+  if not HT.IsOwnLootMessage(safeText) then
     return
   end
 
@@ -705,6 +774,11 @@ end
 local function OnPlayerLogout()
   gearTimer = HT.CancelTimer(gearTimer)
   bankTimer = HT.CancelTimer(bankTimer)
+  repTimer = HT.CancelTimer(repTimer)
+  recipeTimer = HT.CancelTimer(recipeTimer)
+  if type(HT.FinalizeInstanceRun) == "function" then
+    HT.SafeCall(HT.FinalizeInstanceRun)
+  end
   if type(HT.StopBreadcrumbTicker) == "function" then
     HT.SafeCall(HT.StopBreadcrumbTicker)
   end
@@ -744,8 +818,11 @@ local eventHandlers = {
   ZONE_CHANGED_NEW_AREA = OnZoneChangedNewArea,
   PLAYER_DEAD = OnPlayerDead,
   QUEST_TURNED_IN = OnQuestTurnedIn,
+  ENCOUNTER_START = OnEncounterStart,
   ENCOUNTER_END = OnEncounterEnd,
   BOSS_KILL = OnBossKill,
+  TRADE_SKILL_SHOW = OnTradeSkillShow,
+  UPDATE_FACTION = OnUpdateFaction,
   PLAYER_PVP_KILLS_CHANGED = OnPlayerPvpKillsChanged,
   CHAT_MSG_LOOT = OnChatMsgLoot,
   PLAYER_MONEY = OnPlayerMoney,

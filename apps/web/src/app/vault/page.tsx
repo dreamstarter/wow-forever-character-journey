@@ -4,6 +4,7 @@ import { Lock } from "lucide-react";
 import { AccountVaultClient } from "@/components/vault/account-vault-client";
 import { CornerBrackets } from "@/components/ui/ornaments";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
+import { getUserEntitlements } from "@/lib/billing/entitlements";
 import { loadAccountVault } from "@/lib/vault/load-vault";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,9 @@ export default async function VaultPage() {
     );
   }
 
-  const vault = await loadAccountVault(user.userId);
-  return <AccountVaultClient initialVault={vault} />;
+  const [vault, entitlements] = await Promise.all([
+    loadAccountVault(user.userId),
+    getUserEntitlements(user.userId).catch(() => null),
+  ]);
+  return <AccountVaultClient initialVault={vault} isSoloPro={entitlements?.isSoloPro ?? false} />;
 }

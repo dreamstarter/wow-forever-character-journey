@@ -203,6 +203,8 @@ function normalizeVaultSnapshot(rawVault: unknown): unknown {
     "professions",
     "reputations",
     "lockouts",
+    "recipes",
+    "attunements",
   ] as const;
 
   for (const key of arrayKeys) {
@@ -287,6 +289,8 @@ function normalizeCharacterEntry(rawEntry: unknown): unknown {
   // Strip addon-only v2 bookkeeping tables before Zod validation
   delete cleaned.visitedZones;
   delete cleaned.killedBosses;
+  delete cleaned.knownRecipes;
+  delete cleaned.repStandings;
 
   if (isPlainObject(cleaned.meta)) {
     const meta = stripNullFields(cleaned.meta);

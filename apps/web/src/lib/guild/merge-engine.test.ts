@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeGuildRaidNights, type MergeMemberInput } from "./merge-engine";
+import { mergeEncounterAttempts, mergeGuildRaidNights, type MergeMemberInput } from "./merge-engine";
 
 const MEMBERS: MergeMemberInput[] = [
   { id: "c1", firstName: "Aldric", surname: "Light", classFile: "PALADIN", isHardcore: false, sharePath: "/c/us/aldric-light" },
@@ -390,5 +390,46 @@ describe("mergeGuildRaidNights", () => {
 
     expect(result.totalBossKills).toBe(1);
     expect(result.albums[0]!.encounters[0]!.perspectives).toHaveLength(2);
+  });
+});
+
+describe("mergeEncounterAttempts (Wave 4B progression)", () => {
+  it("deduplicates wipes and kills uploaded out of order by 5 guildmates into accurate pull counts", () => {
+    const t0 = 1797700000;
+    const allMembers: MergeMemberInput[] = [
+      ...MEMBERS,
+      { id: "c5", firstName: "Sora", surname: "Dawn", classFile: "MAGE", isHardcore: false, sharePath: "/c/us/sora-dawn" },
+    ];
+    const sharedParty = [
+      { name: "Aldric", class: "PALADIN" },
+      { name: "Lyra", class: "PRIEST" },
+      { name: "Thane", class: "WARRIOR" },
+      { name: "Vex", class: "ROGUE" },
+      { name: "Sora", class: "MAGE" },
+    ];
+
+    const res = mergeEncounterAttempts({
+      members: allMembers,
+      attempts: [
+        // Uploaded completely out of order!
+        { id: "k2", characterId: "c5", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: true, durationSeconds: 222, pullIndex: 3, occurredAt: new Date((t0 + 915) * 1000), party: sharedParty },
+        { id: "w2b", characterId: "c4", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: false, durationSeconds: 240, pullIndex: 2, occurredAt: new Date((t0 + 430) * 1000), party: sharedParty },
+        { id: "w1a", characterId: "c1", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: false, durationSeconds: 180, pullIndex: 1, occurredAt: new Date(t0 * 1000), party: sharedParty },
+        { id: "w1b", characterId: "c2", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: false, durationSeconds: 182, pullIndex: 1, occurredAt: new Date((t0 + 18) * 1000), party: sharedParty },
+        { id: "k1", characterId: "c3", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: true, durationSeconds: 220, pullIndex: 3, occurredAt: new Date((t0 + 900) * 1000), party: sharedParty },
+        { id: "w2a", characterId: "c1", encounterId: 1084, encounterName: "Onyxia", instanceId: 249, instanceName: "Onyxia's Lair", success: false, durationSeconds: 238, pullIndex: 2, occurredAt: new Date((t0 + 420) * 1000), party: sharedParty },
+      ],
+    });
+
+    expect(res.totalAttempts).toBe(3);
+    expect(res.totalWipes).toBe(2);
+    expect(res.bosses).toHaveLength(1);
+    const ony = res.bosses[0]!;
+    expect(ony.totalPulls).toBe(3);
+    expect(ony.wipeCount).toBe(2);
+    expect(ony.killCount).toBe(1);
+    expect(ony.pullsBeforeFirstKill).toBe(2);
+    expect(ony.fastestKillSeconds).toBe(220);
+    expect(ony.longestWipeSeconds).toBe(238);
   });
 });

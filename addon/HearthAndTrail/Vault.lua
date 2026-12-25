@@ -613,6 +613,8 @@ function HT.CaptureVaultSnapshot(reason)
   local reputations = HT.ScanReputations()
   local lockouts = HT.ScanLockouts()
   local collections = HT.ScanCollections()
+  local recipes = type(HT.GetFlattenedKnownRecipes) == "function" and HT.GetFlattenedKnownRecipes(entry) or {}
+  local attunements = nil
 
   -- Preserve prior professions/reputations/currencies if logout teardown returns empty tables
   if #professions == 0 and existingVault and type(existingVault.professions) == "table" and #existingVault.professions > 0 then
@@ -623,6 +625,9 @@ function HT.CaptureVaultSnapshot(reason)
   end
   if #currencies == 0 and existingVault and type(existingVault.currencies) == "table" and #existingVault.currencies > 0 then
     currencies = existingVault.currencies
+  end
+  if #recipes == 0 and existingVault and type(existingVault.recipes) == "table" and #existingVault.recipes > 0 then
+    recipes = existingVault.recipes
   end
 
   local containers = {}
@@ -639,6 +644,15 @@ function HT.CaptureVaultSnapshot(reason)
   end
   for _, it in ipairs(bank.items) do
     table.insert(items, it)
+  end
+
+  if type(HT.ScanAttunements) == "function" then
+    attunements = HT.ScanAttunements(items)
+  else
+    attunements = {}
+  end
+  if #attunements == 0 and existingVault and type(existingVault.attunements) == "table" and #existingVault.attunements > 0 then
+    attunements = existingVault.attunements
   end
 
   local now = HT.GetTimestamp()
@@ -663,6 +677,8 @@ function HT.CaptureVaultSnapshot(reason)
     reputations = reputations,
     lockouts = lockouts,
     collections = collections,
+    recipes = recipes,
+    attunements = attunements,
   }
 
   return entry.vault

@@ -179,4 +179,33 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
     expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(true);
     expect(/\bauth\.role\s*\(\s*\)/i.test(sqlNoComments)).toBe(false);
   });
+
+  it("enables RLS with explicit role targets on all 4 Wave 4B raid/guild utility tables", () => {
+    const migrations = loadCombinedMigrations();
+    const migration = migrations.find(
+      (m) => m.filename === "0013_wave4b_raid_guild_utility.sql",
+    );
+    expect(migration).toBeDefined();
+    const sql = migration!.sql;
+
+    for (const table of [
+      "encounter_attempts",
+      "instance_runs",
+      "character_recipes",
+      "character_attunements",
+    ]) {
+      expect(
+        new RegExp(`ALTER\\s+TABLE\\s+public\\.${table}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, "i").test(
+          sql,
+        ),
+        `Expected public.${table} to enable RLS`,
+      ).toBe(true);
+    }
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    const policyStatements =
+      sqlNoComments.match(/CREATE\s+POLICY[\s\S]*?;/gi)?.join("\n") ?? "";
+    expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
+    expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(true);
+  });
 });

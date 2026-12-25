@@ -672,3 +672,114 @@ export const guildRecapLogs = pgTable(
       .where(sql`${table.status} = 'sent'`),
   ],
 );
+
+// ============================================================================
+// Wave 4B — Raid Progression & Guild Utility Suite
+// ============================================================================
+
+export const encounterAttempts = pgTable(
+  "encounter_attempts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    attemptHash: text("attempt_hash").notNull(),
+    encounterId: integer("encounter_id"),
+    encounterName: text("encounter_name").notNull(),
+    instanceId: integer("instance_id"),
+    instanceName: text("instance_name"),
+    difficultyId: integer("difficulty_id"),
+    groupSize: integer("group_size"),
+    success: boolean("success").default(false).notNull(),
+    durationSeconds: integer("duration_seconds"),
+    pullIndex: integer("pull_index"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    party: jsonb("party").$type<Array<Record<string, unknown>>>().default([]).notNull(),
+  },
+  (table) => [
+    uniqueIndex("encounter_attempts_char_hash_uidx").on(
+      table.characterId,
+      table.attemptHash,
+    ),
+    index("encounter_attempts_char_time_idx").on(table.characterId, table.occurredAt),
+  ],
+);
+
+export const instanceRuns = pgTable(
+  "instance_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    runHash: text("run_hash").notNull(),
+    instanceId: integer("instance_id"),
+    instanceName: text("instance_name").notNull(),
+    difficultyId: integer("difficulty_id"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull(),
+    durationSeconds: integer("duration_seconds").default(0).notNull(),
+    deathCount: integer("death_count").default(0).notNull(),
+    bossCount: integer("boss_count").default(0).notNull(),
+    deathless: boolean("deathless").default(false).notNull(),
+    splits: jsonb("splits").$type<Array<Record<string, unknown>>>().default([]).notNull(),
+  },
+  (table) => [
+    uniqueIndex("instance_runs_char_hash_uidx").on(table.characterId, table.runHash),
+    index("instance_runs_char_ended_idx").on(table.characterId, table.endedAt),
+  ],
+);
+
+export const characterRecipes = pgTable(
+  "character_recipes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    professionName: text("profession_name").notNull(),
+    recipeId: integer("recipe_id").notNull(),
+    itemId: integer("item_id"),
+    recipeName: text("recipe_name").notNull(),
+    category: text("category"),
+    quality: integer("quality"),
+    capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_recipes_char_prof_recipe_uidx").on(
+      table.characterId,
+      table.professionName,
+      table.recipeId,
+    ),
+    index("character_recipes_char_prof_idx").on(table.characterId, table.professionName),
+  ],
+);
+
+export const characterAttunements = pgTable(
+  "character_attunements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    attunementKey: text("attunement_key").notNull(),
+    label: text("label").notNull(),
+    completed: boolean("completed").default(false).notNull(),
+    source: text("source"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_attunements_char_key_uidx").on(
+      table.characterId,
+      table.attunementKey,
+    ),
+    index("character_attunements_key_idx").on(table.attunementKey),
+  ],
+);
