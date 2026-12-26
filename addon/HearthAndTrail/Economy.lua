@@ -13,7 +13,7 @@ local economyState = {
 
 local lastConsumableUseUptime = 0
 local CONSUMABLE_USE_THROTTLE_SECONDS = 3
-local QUEST_MONEY_WINDOW_SECONDS = 3
+local QUEST_MONEY_WINDOW_SECONDS = 15
 local cachedAuctionPatterns = nil
 
 local RAID_CONSUMABLE_IDS = {
@@ -345,7 +345,8 @@ function HT.ResolveMoneyContext(deltaCopper)
     }
   end
 
-  if economyState.lastQuestTurnInUptime > 0
+  if delta > 0
+    and economyState.lastQuestTurnInUptime > 0
     and (HT.GetUptime() - economyState.lastQuestTurnInUptime) <= QUEST_MONEY_WINDOW_SECONDS
   then
     return {
