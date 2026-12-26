@@ -518,9 +518,15 @@ const loadFullChronicleWorkspaceCached = cache(
       unlocked: wave4AUnlocked,
     };
 
-    const exposedEvents = wave4AUnlocked
-      ? timeline.events
-      : timeline.events.filter((ev) => ev.eventType !== "CLOSE_CALL");
+    const exposedEvents = timeline.events.filter((ev) => {
+      if (!resolved.isOwner && (ev.eventType === "AH_TRANSACTION" || ev.eventType === "CONSUMABLE_SPEND")) {
+        return false;
+      }
+      if (!wave4AUnlocked && ev.eventType === "CLOSE_CALL") {
+        return false;
+      }
+      return true;
+    });
 
     const lootItemIds: number[] = [];
     for (const ev of exposedEvents) {
@@ -568,7 +574,8 @@ const loadFullChronicleWorkspaceCached = cache(
       canonicalAllowed: resolved.character.isPublic && resolved.character.bnetVerifiedOwner,
       sharePath: getChronicleSharePath(resolved.character),
       events: exposedEvents,
-      totalEvents: wave4AUnlocked ? timeline.totalEvents : exposedEvents.length,
+      totalEvents:
+        wave4AUnlocked && resolved.isOwner ? timeline.totalEvents : exposedEvents.length,
       screenshots: timeline.screenshots,
       snapshots: snapshotData.snapshots,
       staticItems: snapshotData.staticItems,

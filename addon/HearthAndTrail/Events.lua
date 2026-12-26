@@ -64,9 +64,28 @@ function HT.FlushPendingMoney()
     return
   end
 
-  HT.AppendEvent("MONEY_DELTA", {
-    deltaCopper = math.floor(delta),
-  })
+  local flooredDelta = math.floor(delta)
+  local ctx = type(HT.ResolveMoneyContext) == "function"
+    and HT.ResolveMoneyContext(flooredDelta)
+    or nil
+
+  local payload = {
+    deltaCopper = flooredDelta,
+  }
+  if type(ctx) == "table" then
+    payload.category = ctx.category
+    payload.subCategory = ctx.subCategory
+    payload.sessionId = ctx.sessionId
+  end
+
+  HT.AppendEvent("MONEY_DELTA", payload)
+
+  if type(ctx) == "table"
+    and (ctx.category == "auction_sale" or ctx.category == "auction_buy")
+    and type(HT.RecordAuctionMoneyFlow) == "function"
+  then
+    HT.SafeCall(HT.RecordAuctionMoneyFlow, flooredDelta)
+  end
 end
 
 --- Triggers a combat-safe clean screenshot and records an anchor event for correlation.
@@ -377,6 +396,9 @@ local function OnQuestTurnedIn(questID, xpReward, moneyReward)
   end
 
   turnedInQuests[questId] = true
+  if money > 0 and type(HT.NoteQuestReward) == "function" then
+    HT.SafeCall(HT.NoteQuestReward)
+  end
   HT.AppendEvent(isMilestone and "QUEST_MILESTONE" or "QUEST_TURN_IN", {
     questId = questId,
     questTitle = questTitle,
@@ -569,6 +591,10 @@ local function OnChatMsgLoot(text)
   local parsed = HT.ParseItemLink(safeText)
   if not parsed then
     return
+  end
+
+  if type(HT.TryLogConsumablePurchase) == "function" then
+    HT.SafeCall(HT.TryLogConsumablePurchase, parsed)
   end
 
   local settings = HT.GetSettings()
@@ -804,6 +830,18 @@ local function OnPlayerLogout()
   end
 end
 
+local function OnChatMsgSystem(msg)
+  if type(HT.OnEconomySystemMessage) == "function" then
+    HT.SafeCall(HT.OnEconomySystemMessage, msg)
+  end
+end
+
+local function OnUnitSpellcastSucceeded(unitTarget, castGUID, spellID)
+  if type(HT.OnPlayerSpellcastSucceeded) == "function" then
+    HT.SafeCall(HT.OnPlayerSpellcastSucceeded, unitTarget, castGUID, spellID)
+  end
+end
+
 local function OnPlayerGuildUpdate(unit)
   if unit and unit ~= "player" then
     return
@@ -825,6 +863,20 @@ local eventHandlers = {
   UPDATE_FACTION = OnUpdateFaction,
   PLAYER_PVP_KILLS_CHANGED = OnPlayerPvpKillsChanged,
   CHAT_MSG_LOOT = OnChatMsgLoot,
+  CHAT_MSG_SYSTEM = OnChatMsgSystem,
+  UNIT_SPELLCAST_SUCCEEDED = OnUnitSpellcastSucceeded,
+  MERCHANT_SHOW = function() if type(HT.OnMerchantShow) == "function" then HT.SafeCall(HT.OnMerchantShow) end end,
+  MERCHANT_UPDATE = function() if type(HT.RefreshRepairCost) == "function" then HT.SafeCall(HT.RefreshRepairCost) end end,
+  UPDATE_INVENTORY_DURABILITY = function() if type(HT.RefreshRepairCost) == "function" then HT.SafeCall(HT.RefreshRepairCost) end end,
+  MERCHANT_CLOSED = function() if type(HT.OnMerchantClosed) == "function" then HT.SafeCall(HT.OnMerchantClosed) end end,
+  AUCTION_HOUSE_SHOW = function() if type(HT.OnAuctionShow) == "function" then HT.SafeCall(HT.OnAuctionShow) end end,
+  AUCTION_HOUSE_CLOSED = function() if type(HT.OnAuctionClosed) == "function" then HT.SafeCall(HT.OnAuctionClosed) end end,
+  MAIL_SHOW = function() if type(HT.OnMailShow) == "function" then HT.SafeCall(HT.OnMailShow) end end,
+  MAIL_CLOSED = function() if type(HT.OnMailClosed) == "function" then HT.SafeCall(HT.OnMailClosed) end end,
+  TRADE_SHOW = function() if type(HT.OnTradeShow) == "function" then HT.SafeCall(HT.OnTradeShow) end end,
+  TRADE_CLOSED = function() if type(HT.OnTradeClosed) == "function" then HT.SafeCall(HT.OnTradeClosed) end end,
+  TRAINER_SHOW = function() if type(HT.OnTrainerShow) == "function" then HT.SafeCall(HT.OnTrainerShow) end end,
+  TRAINER_CLOSED = function() if type(HT.OnTrainerClosed) == "function" then HT.SafeCall(HT.OnTrainerClosed) end end,
   PLAYER_MONEY = OnPlayerMoney,
   PLAYER_EQUIPMENT_CHANGED = OnPlayerEquipmentChanged,
   PLAYER_GUILD_UPDATE = OnPlayerGuildUpdate,

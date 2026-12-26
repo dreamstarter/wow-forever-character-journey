@@ -2,7 +2,7 @@
 ## Title: Hearth and Trail
 ## Notes: Zero-UI chronological journey recorder for WoW: Forever
 ## Author: Dreamstarter
-## Version: 0.10.0
+## Version: 0.12.0
 ## SavedVariables: HearthAndTrailDB
 ## X-Category: Map & Minimap
 ## X-License: MIT
@@ -19,6 +19,7 @@ Snapshot.lua
 Vault.lua
 Breadcrumbs.lua
 RaidUtility.lua
+Economy.lua
 Events.lua
 Export.lua
 ExportUI.lua

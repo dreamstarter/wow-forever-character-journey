@@ -147,6 +147,31 @@ export interface InstanceRunInsertRow {
   splits: Array<Record<string, unknown>>;
 }
 
+export interface EconomyLedgerInsertRow {
+  userId: string;
+  characterId: string;
+  entryHash: string;
+  category: string;
+  subCategory: string | null;
+  deltaCopper: number;
+  zoneName: string | null;
+  instanceId: number | null;
+  instanceName: string | null;
+  sessionId: string | null;
+  occurredAt: Date;
+}
+
+export interface AuctionTransactionInsertRow {
+  userId: string;
+  characterId: string;
+  txHash: string;
+  action: string;
+  itemName: string | null;
+  amountCopper: number | null;
+  sessionId: string | null;
+  occurredAt: Date;
+}
+
 export interface HardcoreDeathUpdate {
   fallenAt: Date;
   fallenEventId: string | null;
@@ -177,6 +202,8 @@ export interface SyncIngestStore {
   insertCharacterBreadcrumbs?(rows: BreadcrumbInsertRow[]): Promise<{ insertedCount: number }>;
   insertEncounterAttempts?(rows: EncounterAttemptInsertRow[]): Promise<{ insertedCount: number }>;
   insertInstanceRuns?(rows: InstanceRunInsertRow[]): Promise<{ insertedCount: number }>;
+  insertEconomyLedgerEntries?(rows: EconomyLedgerInsertRow[]): Promise<{ insertedCount: number }>;
+  insertAuctionTransactions?(rows: AuctionTransactionInsertRow[]): Promise<{ insertedCount: number }>;
   markCharacterFallen(
     characterId: string,
     death: HardcoreDeathUpdate,
@@ -517,6 +544,48 @@ export function createDrizzleSyncIngestStore(
       }
     },
 
+    async insertEconomyLedgerEntries(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+      try {
+        const inserted = await db
+          .insert(schema.economyLedgerEntries)
+          .values(rows)
+          .onConflictDoNothing({
+            target: [
+              schema.economyLedgerEntries.characterId,
+              schema.economyLedgerEntries.entryHash,
+            ],
+          })
+          .returning({ id: schema.economyLedgerEntries.id });
+        return { insertedCount: inserted.length };
+      } catch {
+        return { insertedCount: 0 };
+      }
+    },
+
+    async insertAuctionTransactions(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+      try {
+        const inserted = await db
+          .insert(schema.auctionTransactions)
+          .values(rows)
+          .onConflictDoNothing({
+            target: [
+              schema.auctionTransactions.characterId,
+              schema.auctionTransactions.txHash,
+            ],
+          })
+          .returning({ id: schema.auctionTransactions.id });
+        return { insertedCount: inserted.length };
+      } catch {
+        return { insertedCount: 0 };
+      }
+    },
+
     async markCharacterFallen(characterId, death) {
       const [updated] = await db
         .update(schema.characters)
@@ -825,8 +894,24 @@ export async function ingestSyncPayload({
   const breadcrumbsSkipped = Math.max(0, submittedBreadcrumbs.length - breadcrumbsInserted);
 
   // Wave 4B: derive encounter_attempts from BOSS_KILL / BOSS_WIPE and instance_runs from INSTANCE_SPLIT
+  // Wave 4C: derive strictly owner-only economy_ledger_entries & auction_transactions
   const attemptRows: EncounterAttemptInsertRow[] = [];
   const runRows: InstanceRunInsertRow[] = [];
+  const ledgerRows: EconomyLedgerInsertRow[] = [];
+  const auctionRows: AuctionTransactionInsertRow[] = [];
+  const validMoneyCategories = new Set([
+    "vendor",
+    "repair",
+    "auction_sale",
+    "auction_buy",
+    "mail",
+    "trade",
+    "trainer",
+    "quest",
+    "loot",
+    "other",
+  ]);
+  const validAuctionActions = new Set(["sold", "won", "outbid", "payout", "buyout"]);
   for (const entry of eventEntries) {
     const r = entry.row;
     const p = r.payload ?? {};
@@ -923,6 +1008,64 @@ export async function ingestSyncPayload({
         deathless: Boolean(p.deathless === true || (deathCount === 0 && bossCount > 0)),
         splits,
       });
+    } else if (r.eventType === "MONEY_DELTA") {
+      const deltaCopper =
+        typeof p.deltaCopper === "number" && Number.isFinite(p.deltaCopper)
+          ? Math.round(p.deltaCopper)
+          : 0;
+      if (deltaCopper !== 0) {
+        const rawCat = typeof p.category === "string" ? p.category.trim().toLowerCase() : "";
+        const category = validMoneyCategories.has(rawCat)
+          ? rawCat
+          : deltaCopper >= 0
+            ? "loot"
+            : "other";
+        ledgerRows.push({
+          userId,
+          characterId: character.id,
+          entryHash: r.eventHash,
+          category,
+          subCategory:
+            typeof p.subCategory === "string" && p.subCategory.trim()
+              ? p.subCategory.trim()
+              : null,
+          deltaCopper,
+          zoneName: r.zoneName,
+          instanceId: r.instanceId,
+          instanceName: r.instanceName,
+          sessionId:
+            typeof p.sessionId === "string" && p.sessionId.trim()
+              ? p.sessionId.trim()
+              : null,
+          occurredAt: r.occurredAt,
+        });
+      }
+    } else if (r.eventType === "AH_TRANSACTION") {
+      const rawAction = typeof p.action === "string" ? p.action.trim().toLowerCase() : "";
+      if (validAuctionActions.has(rawAction)) {
+        const amountCopper =
+          typeof p.amountCopper === "number" &&
+          Number.isFinite(p.amountCopper) &&
+          p.amountCopper >= 0
+            ? Math.round(p.amountCopper)
+            : null;
+        auctionRows.push({
+          userId,
+          characterId: character.id,
+          txHash: r.eventHash,
+          action: rawAction,
+          itemName:
+            typeof p.itemName === "string" && p.itemName.trim()
+              ? p.itemName.trim()
+              : null,
+          amountCopper,
+          sessionId:
+            typeof p.sessionId === "string" && p.sessionId.trim()
+              ? p.sessionId.trim()
+              : null,
+          occurredAt: r.occurredAt,
+        });
+      }
     }
   }
 
@@ -931,6 +1074,12 @@ export async function ingestSyncPayload({
   }
   if (runRows.length > 0 && store.insertInstanceRuns) {
     await store.insertInstanceRuns(runRows);
+  }
+  if (ledgerRows.length > 0 && store.insertEconomyLedgerEntries) {
+    await store.insertEconomyLedgerEntries(ledgerRows);
+  }
+  if (auctionRows.length > 0 && store.insertAuctionTransactions) {
+    await store.insertAuctionTransactions(auctionRows);
   }
 
   let hcTransitionedToFallen = false;

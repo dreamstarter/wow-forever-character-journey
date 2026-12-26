@@ -2,6 +2,23 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.12.0] - 2026-12-25 (Waves 4B & 4C — Raid/Guild Utility & Azeroth Personal Finance Suite)
+
+### HearthAndTrail Addon (`v0.12.0` — Interface `16001`, Schema v2)
+- **Raid Progression & Guild Utility ([RaidUtility.lua](addon/HearthAndTrail/RaidUtility.lua), [HearthAndTrail.toc](addon/HearthAndTrail/HearthAndTrail.toc)):** Tracks non-CLEU `ENCOUNTER_START`/`END` wipes and monotonic pull indexes, `INSTANCE_SPLIT` clear-time timers & deathless runs, `TRADE_SKILL_SHOW` known recipe scans (capped at `350`/prof, `700` total), `CRAFT_MASTERWORK`, curated Classic/Forever raid attunements (MC/Onyxia/BWL/AQ/Naxx), and `UPDATE_FACTION` `REPUTATION_RANK_UP`.
+- **Passive Economy Telemetry & Context Tagging ([Economy.lua](addon/HearthAndTrail/Economy.lua), [Events.lua](addon/HearthAndTrail/Events.lua)):** Adds a lightweight frame-context state machine (`MERCHANT`, `AUCTION_HOUSE`, `MAIL`, `TRADE`, `TRAINER`, 3s `QUEST_TURNED_IN` window) flushing pending `MONEY_DELTA` before frame transitions so copper deltas never bleed across frames. Includes `MERCHANT_UPDATE` / `UPDATE_INVENTORY_DURABILITY` repair-cost refresh with direct `lastRepairCostCopper` matching (eliminating the 1-frame `PLAYER_MONEY` race), passive `CHAT_MSG_SYSTEM` AH outcome matching (`sold`/`won`/`outbid`) & money flow (`payout`/`buyout`) with zero AH scanning/automation, and universal consumable classification (`RAID_CONSUMABLE_IDS` -> name keywords -> `C_Item.GetItemInfoInstant` `classID == 0`) across vendor, AH, mailbox (`mail_ah`), and throttled in-instance spellcasts.
+- **Public Export Privacy ([Export.lua](addon/HearthAndTrail/Export.lua)):** Excludes `AH_TRANSACTION` and `CONSUMABLE_SPEND` from public `/hat export` payloads.
+- **Verified In-Game (`G:\World of Warcraft\_forever_`):** Live Powderfuse & Gadgetzan smoke test confirmed zero warnings/taint, `208` scanned Blacksmithing recipes, `92` breadcrumbs, `vendor`/`trainer`/`quest`/`loot`/`auction_buy` tagging, and `6` passive `AH_TRANSACTION` buyouts.
+
+### Windows Sync Watcher (`v0.5.3`)
+- **Bundled `RaidUtility.lua` & `Economy.lua`:** Packages `HearthAndTrail v0.12.0` and updated `@hearth-and-trail/shared` Wave 4B/4C contracts into the standalone Windows SEA release archive.
+
+### Web Companion & Database (`v0.12.0` — Migrations `0013` & `0014`)
+- **Wave 4B Database & Guild Hall Suite (`0013_wave4b_raid_guild_utility`):** Adds `encounter_attempts`, `instance_runs`, `character_recipes`, and `character_attunements` with RLS enabled, `mergeEncounterAttempts` (±60s guild wipe dedup), wipe count & fastest-kill PB in Discord recaps, `/api/guilds/[id]/{progression,crafters,attunements}`, Guild Hall tabs (Progression, Crafters, Attunements), Chronicle Personal Splits card, and Solo Pro Vault Exalted ETA.
+- **Wave 4C Strictly Owner-Only Economy Ledger (`0014_wave4c_economy_ledger`):** Adds `economy_ledger_entries` and `auction_transactions` with explicit `REVOKE ALL` from `anon, authenticated`, `GRANT SELECT, INSERT, DELETE TO authenticated`, and **strictly owner-only** RLS (`user_id = (select auth.uid())`, zero `anon` policies, `30/30` public tables verified live via `pnpm test:rls`).
+- **Privacy Guard, Analytics & `/api/vault/economy`:** Strips `AH_TRANSACTION` and `CONSUMABLE_SPEND` from non-owner Chronicle responses (`load-chronicle.ts`), adds pure `economy-analytics.ts` aggregations + unit tests, backfills legacy `MONEY_DELTA` events seamlessly, and serves `/api/vault/economy` (`Cache-Control: private, no-store`).
+- **Account Vault **Ledger** Tab (`vault-ledger-tab.tsx`):** Stacked cross-alt net-worth `AreaChart` and 7-day teaser CTA for Free users; Solo Pro unlocks full Income vs. Sinks flow bars, Gold/Hour by Zone table, passive AH Flip P/L & activity log, and Wave 4B-linked Cost of Raiding breakdown.
+
 ## [0.10.0] - 2026-12-25 (Wave 4A — Living Trails, Hardcore Close Calls & Roster Polish)
 
 ### HearthAndTrail Addon (`v0.10.0` — Interface `16001`, Schema v2)

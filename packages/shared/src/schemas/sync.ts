@@ -64,8 +64,23 @@ export const EventTypeSchema = z.enum([
   "QUEST_TURN_IN",
   "LOOT",
   "MONEY_DELTA",
+  "AH_TRANSACTION",
+  "CONSUMABLE_SPEND",
   "LOGIN",
   "LOGOUT",
+]);
+
+export const MoneyCategorySchema = z.enum([
+  "vendor",
+  "repair",
+  "auction_sale",
+  "auction_buy",
+  "mail",
+  "trade",
+  "trainer",
+  "quest",
+  "loot",
+  "other",
 ]);
 
 export const BreadcrumbPointSchema = z.object({
@@ -329,6 +344,7 @@ export const HashedCharacterSnapshotSchema = CharacterSnapshotInputSchema.extend
 });
 
 export type AddonSettings = z.infer<typeof AddonSettingsSchema>;
+export type MoneyCategory = z.infer<typeof MoneyCategorySchema>;
 export type BreadcrumbPoint = z.infer<typeof BreadcrumbPointSchema>;
 export type PartyMember = z.infer<typeof PartyMemberSchema>;
 export type EquipmentSlot = z.infer<typeof EquipmentSlotSchema>;

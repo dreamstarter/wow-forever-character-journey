@@ -208,4 +208,30 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
     expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
     expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(true);
   });
+
+  it("enforces strict owner-only policies on 0014 Wave 4C economy tables with zero anon or is_public access", () => {
+    const migrations = loadCombinedMigrations();
+    const migration = migrations.find(
+      (m) => m.filename === "0014_wave4c_economy_ledger.sql",
+    );
+    expect(migration).toBeDefined();
+    const sql = migration!.sql;
+
+    for (const table of ["economy_ledger_entries", "auction_transactions"]) {
+      expect(
+        new RegExp(`ALTER\\s+TABLE\\s+public\\.${table}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, "i").test(
+          sql,
+        ),
+        `Expected public.${table} to enable RLS`,
+      ).toBe(true);
+    }
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    const policyStatements =
+      sqlNoComments.match(/CREATE\s+POLICY[\s\S]*?;/gi)?.join("\n") ?? "";
+    expect(policyStatements.length).toBeGreaterThan(0);
+    expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(false);
+    expect(/\bis_public\b/i.test(policyStatements)).toBe(false);
+    expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
+  });
 });

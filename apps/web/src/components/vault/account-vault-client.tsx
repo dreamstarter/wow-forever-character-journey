@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CornerBrackets } from "@/components/ui/ornaments";
 import { formatCopperText } from "@/lib/format/wow";
+import type { AccountEconomyPayload } from "@/lib/vault/economy-analytics";
 import type { AccountVaultPayload, VaultItemLocation } from "@/lib/vault/types";
 import {
   analyzeCapacityGaps,
@@ -24,18 +25,21 @@ import {
 import { VaultCapacityGapsTab } from "./vault-capacity-gaps-tab";
 import { VaultDuplicatesTab } from "./vault-duplicates-tab";
 import { VaultItemSearchTab } from "./vault-item-search-tab";
+import { VaultLedgerTab } from "./vault-ledger-tab";
 import { VaultSummaryTab, type VaultSummarySort } from "./vault-summary-tab";
 import { VaultTimelinesTab } from "./vault-timelines-tab";
 
 interface AccountVaultClientProps {
   initialVault: AccountVaultPayload;
+  initialEconomy?: AccountEconomyPayload;
   isSoloPro?: boolean;
 }
 
-type VaultTab = "summary" | "search" | "duplicates" | "gaps" | "timelines";
+type VaultTab = "summary" | "search" | "duplicates" | "gaps" | "timelines" | "ledger";
 
 export function AccountVaultClient({
   initialVault,
+  initialEconomy,
   isSoloPro = false,
 }: AccountVaultClientProps) {
   const [activeTab, setActiveTab] = useState<VaultTab>("summary");
@@ -92,6 +96,7 @@ export function AccountVaultClient({
     { id: "duplicates", label: "Duplicates & Gear", badge: duplicateGroups.length },
     { id: "gaps", label: "Bag & Bank Gaps" },
     { id: "timelines", label: "Profs, Reps & Currencies" },
+    ...(initialEconomy ? [{ id: "ledger" as const, label: "Ledger" }] : []),
   ];
 
   return (
@@ -300,6 +305,10 @@ export function AccountVaultClient({
                 isSoloPro={isSoloPro}
               />
             </div>
+          )}
+
+          {activeTab === "ledger" && initialEconomy && (
+            <VaultLedgerTab economy={initialEconomy} />
           )}
         </>
       )}

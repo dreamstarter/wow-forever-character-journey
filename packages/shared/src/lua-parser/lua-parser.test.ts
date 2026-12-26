@@ -798,4 +798,101 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(char?.vault?.attunements).toHaveLength(2);
     expect(char?.vault?.attunements?.[0]?.completed).toBe(true);
   });
+
+  it("parses Wave 4C categorized MONEY_DELTA, AH_TRANSACTION, and CONSUMABLE_SPEND events", () => {
+    const wave4cLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 2,
+        characters = {
+          ["US:Luna-Goldhand"] = {
+            meta = {
+              region = "us",
+              firstName = "Luna",
+              surname = "Goldhand",
+              slug = "luna-goldhand",
+              classFile = "ROGUE",
+              raceFile = "Human",
+              faction = "Alliance",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            events = {
+              {
+                id = 1,
+                seq = 1,
+                type = "MONEY_DELTA",
+                ts = 1797610000,
+                level = 60,
+                zone = "Ironforge",
+                payload = {
+                  deltaCopper = -185000,
+                  category = "repair",
+                  subCategory = "gear_repair",
+                  sessionId = "1797609900",
+                },
+              },
+              {
+                id = 2,
+                seq = 2,
+                type = "AH_TRANSACTION",
+                ts = 1797610060,
+                level = 60,
+                zone = "Ironforge",
+                payload = {
+                  action = "sold",
+                  itemName = "Flask of Supreme Power",
+                  sessionId = "1797609900",
+                },
+              },
+              {
+                id = 3,
+                seq = 3,
+                type = "AH_TRANSACTION",
+                ts = 1797610090,
+                level = 60,
+                zone = "Ironforge",
+                payload = {
+                  action = "payout",
+                  amountCopper = 950000,
+                  sessionId = "1797609900",
+                },
+              },
+              {
+                id = 4,
+                seq = 4,
+                type = "CONSUMABLE_SPEND",
+                ts = 1797610200,
+                level = 60,
+                instanceId = 409,
+                instanceName = "Molten Core",
+                payload = {
+                  source = "use",
+                  category = "flask",
+                  spellId = 17628,
+                  itemName = "Flask of Supreme Power",
+                  instanceId = 409,
+                  instanceName = "Molten Core",
+                },
+              },
+            },
+            snapshots = {},
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(wave4cLua);
+    expect(parsed.status).toBe("ok");
+    const char = parsed.db.characters["US:Luna-Goldhand"];
+    expect(char?.events.map((e) => e.type)).toEqual([
+      "MONEY_DELTA",
+      "AH_TRANSACTION",
+      "AH_TRANSACTION",
+      "CONSUMABLE_SPEND",
+    ]);
+    expect(char?.events[0]?.payload.category).toBe("repair");
+    expect(char?.events[1]?.payload.action).toBe("sold");
+    expect(char?.events[2]?.payload.amountCopper).toBe(950000);
+    expect(char?.events[3]?.payload.category).toBe("flask");
+  });
 });

@@ -783,3 +783,79 @@ export const characterAttunements = pgTable(
     index("character_attunements_key_idx").on(table.attunementKey),
   ],
 );
+
+// ============================================================================
+// Wave 4C — Azeroth Personal Finance Suite (Strictly Owner-Only)
+// ============================================================================
+
+export const economyLedgerEntries = pgTable(
+  "economy_ledger_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    entryHash: text("entry_hash").notNull(),
+    category: text("category").notNull(),
+    subCategory: text("sub_category"),
+    deltaCopper: bigint("delta_copper", { mode: "number" }).notNull(),
+    zoneName: text("zone_name"),
+    instanceId: integer("instance_id"),
+    instanceName: text("instance_name"),
+    sessionId: text("session_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("economy_ledger_entries_char_hash_uidx").on(
+      table.characterId,
+      table.entryHash,
+    ),
+    index("economy_ledger_entries_user_time_idx").on(table.userId, table.occurredAt),
+    index("economy_ledger_entries_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.occurredAt,
+    ),
+    index("economy_ledger_entries_user_category_idx").on(
+      table.userId,
+      table.category,
+      table.occurredAt,
+    ),
+  ],
+);
+
+export const auctionTransactions = pgTable(
+  "auction_transactions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    txHash: text("tx_hash").notNull(),
+    action: text("action").notNull(),
+    itemName: text("item_name"),
+    amountCopper: bigint("amount_copper", { mode: "number" }),
+    sessionId: text("session_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("auction_transactions_char_hash_uidx").on(
+      table.characterId,
+      table.txHash,
+    ),
+    index("auction_transactions_user_time_idx").on(table.userId, table.occurredAt),
+    index("auction_transactions_user_char_time_idx").on(
+      table.userId,
+      table.characterId,
+      table.occurredAt,
+    ),
+  ],
+);

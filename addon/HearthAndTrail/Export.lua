@@ -20,6 +20,11 @@ local HIGH_PRIORITY_EVENT_TYPES = {
   QUEST_MILESTONE = true,
 }
 
+local PRIVATE_EVENT_TYPES = {
+  AH_TRANSACTION = true,
+  CONSUMABLE_SPEND = true,
+}
+
 local function CopyCommonTelemetryFields(src, out)
   local played = HT.SafeNumber(src.played, nil)
   if played ~= nil then out.played = math.floor(played) end
@@ -137,7 +142,9 @@ function HT.BuildExportPayload()
     local ev = rawEvents[i]
     if type(ev) == "table" then
       local skip = false
-      if ev.type == "MONEY_DELTA" and type(ev.payload) == "table" then
+      if PRIVATE_EVENT_TYPES[ev.type] then
+        skip = true
+      elseif ev.type == "MONEY_DELTA" and type(ev.payload) == "table" then
         local delta = math.abs(HT.SafeNumber(ev.payload.deltaCopper, 0))
         if delta < SMALL_MONEY_DELTA_THRESHOLD then
           skip = true

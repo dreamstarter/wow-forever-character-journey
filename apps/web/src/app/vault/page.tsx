@@ -5,6 +5,7 @@ import { AccountVaultClient } from "@/components/vault/account-vault-client";
 import { CornerBrackets } from "@/components/ui/ornaments";
 import { getOptionalSessionUser } from "@/lib/auth/resolve-request-user";
 import { getUserEntitlements } from "@/lib/billing/entitlements";
+import { loadAccountEconomy } from "@/lib/vault/load-economy";
 import { loadAccountVault } from "@/lib/vault/load-vault";
 
 export const dynamic = "force-dynamic";
@@ -57,5 +58,13 @@ export default async function VaultPage() {
     loadAccountVault(user.userId),
     getUserEntitlements(user.userId).catch(() => null),
   ]);
-  return <AccountVaultClient initialVault={vault} isSoloPro={entitlements?.isSoloPro ?? false} />;
+  const isSoloPro = entitlements?.isSoloPro ?? false;
+  const economy = await loadAccountEconomy(user.userId, isSoloPro);
+  return (
+    <AccountVaultClient
+      initialVault={vault}
+      initialEconomy={economy}
+      isSoloPro={isSoloPro}
+    />
+  );
 }

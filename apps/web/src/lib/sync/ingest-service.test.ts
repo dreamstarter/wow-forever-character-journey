@@ -485,4 +485,96 @@ describe("ingestSyncPayload", () => {
       { instanceName: "Molten Core", deathless: true, bossCount: 1 },
     ]);
   });
+
+  it("derives Wave 4C owner-only economy_ledger_entries and auction_transactions on sync", async () => {
+    const mem = createInMemorySyncIngestStore();
+    const recordedLedger: Array<{ category: string; deltaCopper: number; userId: string }> = [];
+    const recordedAuctions: Array<{ action: string; itemName: string | null; amountCopper: number | null }> = [];
+
+    mem.store.insertEconomyLedgerEntries = async (rows) => {
+      for (const r of rows) {
+        recordedLedger.push({
+          category: r.category,
+          deltaCopper: r.deltaCopper,
+          userId: r.userId,
+        });
+      }
+      return { insertedCount: rows.length };
+    };
+    mem.store.insertAuctionTransactions = async (rows) => {
+      for (const r of rows) {
+        recordedAuctions.push({
+          action: r.action,
+          itemName: r.itemName,
+          amountCopper: r.amountCopper,
+        });
+      }
+      return { insertedCount: rows.length };
+    };
+
+    const result = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-econ",
+      payload: {
+        source: "node_watcher",
+        characterKey: "US:Gold-Hand",
+        meta: {
+          region: "us",
+          firstName: "Gold",
+          surname: "Hand",
+          slug: "gold-hand",
+          classFile: "ROGUE",
+          raceFile: "Human",
+          faction: "Alliance",
+          ruleset: "Normal",
+          isHardcore: false,
+        },
+        events: [
+          {
+            seq: 1,
+            type: "MONEY_DELTA",
+            ts: 1797620000,
+            level: 60,
+            zone: "Ironforge",
+            payload: { deltaCopper: -150000, category: "repair", subCategory: "gear_repair" },
+          },
+          {
+            seq: 2,
+            type: "MONEY_DELTA",
+            ts: 1797620100,
+            level: 60,
+            zone: "Elwynn Forest",
+            payload: { deltaCopper: 42000 }, // legacy uncategorized fallback -> loot
+          },
+          {
+            seq: 3,
+            type: "AH_TRANSACTION",
+            ts: 1797620200,
+            level: 60,
+            zone: "Ironforge",
+            payload: { action: "sold", itemName: "Flask of the Titans" },
+          },
+          {
+            seq: 4,
+            type: "AH_TRANSACTION",
+            ts: 1797620260,
+            level: 60,
+            zone: "Ironforge",
+            payload: { action: "payout", amountCopper: 850000 },
+          },
+        ],
+        snapshots: [],
+      },
+    });
+
+    expect(result.status).toBe("success");
+    expect(recordedLedger).toEqual([
+      { category: "repair", deltaCopper: -150000, userId: "user-econ" },
+      { category: "loot", deltaCopper: 42000, userId: "user-econ" },
+    ]);
+    expect(recordedAuctions).toEqual([
+      { action: "sold", itemName: "Flask of the Titans", amountCopper: null },
+      { action: "payout", itemName: null, amountCopper: 850000 },
+    ]);
+  });
 });
