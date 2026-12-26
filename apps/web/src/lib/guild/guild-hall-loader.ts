@@ -19,6 +19,7 @@ import { mergeGuildRaidNights, type MergeScreenshotInput } from "./merge-engine"
 import {
   loadGuildAttunements,
   loadGuildCrafters,
+  loadGuildDuelists,
   loadGuildProgression,
 } from "./utility-loaders";
 import type {
@@ -365,10 +366,11 @@ export async function loadGuildHallData(params: {
     .map(([classFile, count]) => ({ classFile, count }))
     .sort((a, b) => b.count - a.count || a.classFile.localeCompare(b.classFile));
 
-  const [progression, crafters, attunements] = await Promise.all([
+  const [progression, crafters, attunements, duelists] = await Promise.all([
     loadGuildProgression(db, memberIds, members, isMuseumPro),
     loadGuildCrafters(db, memberIds, members, isMuseumPro),
     loadGuildAttunements(db, memberIds, members, isMuseumPro),
+    loadGuildDuelists(db, memberIds, members, isMuseumPro),
   ]);
 
   return {
@@ -404,6 +406,7 @@ export async function loadGuildHallData(params: {
       progression,
       crafters,
       attunements,
+      duelists,
     },
   };
 }

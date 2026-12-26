@@ -190,6 +190,25 @@ export interface GuildAttunementsPayload {
   members: GuildAttunementMemberRow[];
 }
 
+export interface GuildDuelistEntry {
+  characterId: string;
+  name: string;
+  classFile: string;
+  sharePath: string;
+  wins: number;
+  losses: number;
+  total: number;
+  winRatePct: number;
+  bestWinStreak: number;
+}
+
+export interface GuildDuelistsPayload {
+  unlocked: boolean;
+  totalDuels: number;
+  totalDuelists: number;
+  leaderboard: GuildDuelistEntry[];
+}
+
 export interface GuildMuseumPublicMeta {
   id: string;
   planTier: "free" | "guild_museum";
@@ -253,4 +272,5 @@ export interface GuildHallPayload {
   progression?: GuildProgressionPayload;
   crafters?: GuildCraftersPayload;
   attunements?: GuildAttunementsPayload;
+  duelists?: GuildDuelistsPayload;
 }

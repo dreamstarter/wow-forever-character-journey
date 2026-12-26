@@ -12,6 +12,8 @@ export type LayerKey =
   | "path"
   | "breadcrumbs"
   | "heatmap"
+  | "flights"
+  | "skullHeatmap"
   | "LEVEL_UP"
   | "BOSS_KILL"
   | "DEATH"
@@ -33,6 +35,8 @@ export const EVENT_LAYER_COLORS: Record<LayerKey, string> = {
   path: "#E5B85C",
   breadcrumbs: "#F59E0B",
   heatmap: "#F97316",
+  flights: "#38BDF8",
+  skullHeatmap: "#DC2626",
   LEVEL_UP: "#F5C451",
   BOSS_KILL: "#FB923C",
   DEATH: "#EF4444",
@@ -48,6 +52,8 @@ export const LAYER_LABELS: Array<{ key: LayerKey; label: string; dotColor: strin
   { key: "path", label: "Travel Path", dotColor: EVENT_LAYER_COLORS.path },
   { key: "breadcrumbs", label: "Living Trail", dotColor: EVENT_LAYER_COLORS.breadcrumbs },
   { key: "heatmap", label: "Heatmap", dotColor: EVENT_LAYER_COLORS.heatmap },
+  { key: "flights", label: "Flight Paths", dotColor: EVENT_LAYER_COLORS.flights },
+  { key: "skullHeatmap", label: "Mortality", dotColor: EVENT_LAYER_COLORS.skullHeatmap },
   { key: "LEVEL_UP", label: "Level Ups", dotColor: EVENT_LAYER_COLORS.LEVEL_UP },
   { key: "BOSS_KILL", label: "Boss Kills", dotColor: EVENT_LAYER_COLORS.BOSS_KILL },
   { key: "DEATH", label: "Deaths", dotColor: EVENT_LAYER_COLORS.DEATH },

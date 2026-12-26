@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
   computeVaultSnapshotHash,
@@ -99,6 +99,15 @@ export interface VaultAttunementUpsertRow {
   updatedAt: Date;
 }
 
+export interface VaultCollectionUpsertRow {
+  userId: string;
+  characterId: string;
+  kind: "mount" | "pet" | "title";
+  collectionId: number;
+  name: string;
+  iconFileId: number | null;
+}
+
 export interface VaultCharacterResolveInput {
   userId: string;
   region: Region;
@@ -138,6 +147,7 @@ export interface VaultIngestStore {
   upsertLockouts(rows: VaultLockoutUpsertRow[]): Promise<{ upsertedCount: number }>;
   upsertRecipes?(rows: VaultRecipeUpsertRow[]): Promise<{ upsertedCount: number }>;
   upsertAttunements?(rows: VaultAttunementUpsertRow[]): Promise<{ upsertedCount: number }>;
+  upsertCollections?(rows: VaultCollectionUpsertRow[]): Promise<{ upsertedCount: number }>;
 }
 
 export interface IngestVaultResult {
@@ -151,6 +161,7 @@ export interface IngestVaultResult {
   lockoutsUpserted: number;
   recipesUpserted?: number;
   attunementsUpserted?: number;
+  collectionsUpserted?: number;
 }
 
 function makeFactionKey(name: string, factionId?: number): string {
@@ -495,6 +506,40 @@ export function createDrizzleVaultIngestStore(
       }
       return { upsertedCount };
     },
+
+    async upsertCollections(rows) {
+      if (rows.length === 0) return { upsertedCount: 0 };
+      let upsertedCount = 0;
+      try {
+        for (const row of rows) {
+          await db
+            .insert(schema.characterCollections)
+            .values({
+              userId: row.userId,
+              characterId: row.characterId,
+              kind: row.kind,
+              collectionId: row.collectionId,
+              name: row.name,
+              iconFileId: row.iconFileId,
+            })
+            .onConflictDoUpdate({
+              target: [
+                schema.characterCollections.characterId,
+                schema.characterCollections.kind,
+                schema.characterCollections.collectionId,
+              ],
+              set: {
+                name: row.name,
+                iconFileId: sql`COALESCE(excluded.icon_file_id, ${schema.characterCollections.iconFileId})`,
+              },
+            });
+          upsertedCount += 1;
+        }
+      } catch {
+        return { upsertedCount };
+      }
+      return { upsertedCount };
+    },
   };
 }
 
@@ -725,6 +770,45 @@ export async function ingestAccountVaultPayload({
     attunementsUpserted = res.upsertedCount;
   }
 
+  let collectionsUpserted = 0;
+  if (v.collections && store.upsertCollections) {
+    const colRows: VaultCollectionUpsertRow[] = [];
+    for (const m of v.collections.mounts ?? []) {
+      colRows.push({
+        userId,
+        characterId: character.id,
+        kind: "mount",
+        collectionId: m.id,
+        name: m.name,
+        iconFileId: m.iconFileId ?? null,
+      });
+    }
+    for (const p of v.collections.pets ?? []) {
+      colRows.push({
+        userId,
+        characterId: character.id,
+        kind: "pet",
+        collectionId: p.id,
+        name: p.name,
+        iconFileId: p.iconFileId ?? null,
+      });
+    }
+    for (const t of v.collections.titles ?? []) {
+      colRows.push({
+        userId,
+        characterId: character.id,
+        kind: "title",
+        collectionId: t.id,
+        name: t.name,
+        iconFileId: t.iconFileId ?? null,
+      });
+    }
+    if (colRows.length > 0) {
+      const res = await store.upsertCollections(colRows);
+      collectionsUpserted = res.upsertedCount;
+    }
+  }
+
   if (hydrateItems) {
     const itemIds = collectVaultItemIds(containers, items);
     if (itemIds.length > 0) {
@@ -743,5 +827,6 @@ export async function ingestAccountVaultPayload({
     lockoutsUpserted,
     recipesUpserted,
     attunementsUpserted,
+    collectionsUpserted,
   };
 }

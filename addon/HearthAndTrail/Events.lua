@@ -10,6 +10,7 @@ local gearTimer = nil
 local bankTimer = nil
 local repTimer = nil
 local recipeTimer = nil
+local skillTimer = nil
 local lastZoneKey = nil
 local lastZoneEventUptime = 0
 local lastVaultRefreshUptime = 0
@@ -139,6 +140,12 @@ local function OnPlayerLogin()
   if type(HT.StartBreadcrumbTicker) == "function" then
     HT.SafeCall(HT.StartBreadcrumbTicker)
   end
+  if type(HT.CheckBindLocation) == "function" then
+    HT.SafeCall(HT.CheckBindLocation, true)
+  end
+  if type(HT.ScanWeaponSkillMilestones) == "function" then
+    HT.SafeCall(HT.ScanWeaponSkillMilestones)
+  end
 
   if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
     C_Timer.After(3, function()
@@ -266,6 +273,9 @@ local function OnZoneChangedNewArea()
   if type(HT.UpdateInstanceRun) == "function" then
     HT.SafeCall(HT.UpdateInstanceRun, loc)
   end
+  if type(HT.CheckTaxiTransition) == "function" then
+    HT.SafeCall(HT.CheckTaxiTransition)
+  end
 end
 
 local function OnPlayerDead()
@@ -308,6 +318,13 @@ local function OnPlayerDead()
     isHardcore = isHardcore,
     cleanHud = cleanHud,
   }
+
+  if type(HT.OnPlayerDeathExtras) == "function" then
+    local dOk, nemesisCount = HT.SafeCall(HT.OnPlayerDeathExtras, killerName, killerId, now, HT.GetLocationInfo())
+    if dOk and type(nemesisCount) == "number" and nemesisCount > 0 then
+      payload.nemesisCount = nemesisCount
+    end
+  end
 
   local party = type(HT.ScanPartyRoster) == "function" and HT.ScanPartyRoster() or nil
   local deathEvent = HT.AppendEvent("DEATH", payload, {
@@ -802,6 +819,10 @@ local function OnPlayerLogout()
   bankTimer = HT.CancelTimer(bankTimer)
   repTimer = HT.CancelTimer(repTimer)
   recipeTimer = HT.CancelTimer(recipeTimer)
+  skillTimer = HT.CancelTimer(skillTimer)
+  if type(HT.StopTaxiTicker) == "function" then
+    HT.SafeCall(HT.StopTaxiTicker)
+  end
   if type(HT.FinalizeInstanceRun) == "function" then
     HT.SafeCall(HT.FinalizeInstanceRun)
   end
@@ -833,6 +854,23 @@ end
 local function OnChatMsgSystem(msg)
   if type(HT.OnEconomySystemMessage) == "function" then
     HT.SafeCall(HT.OnEconomySystemMessage, msg)
+  end
+  if type(HT.OnChronicleSystemMessage) == "function" then
+    HT.SafeCall(HT.OnChronicleSystemMessage, msg)
+  end
+end
+
+local function OnSkillLinesChanged()
+  skillTimer = HT.CancelTimer(skillTimer)
+  if type(C_Timer) == "table" and type(C_Timer.NewTimer) == "function" then
+    skillTimer = C_Timer.NewTimer(2, function()
+      skillTimer = nil
+      if type(HT.ScanWeaponSkillMilestones) == "function" then
+        HT.SafeCall(HT.ScanWeaponSkillMilestones)
+      end
+    end)
+  elseif type(HT.ScanWeaponSkillMilestones) == "function" then
+    HT.SafeCall(HT.ScanWeaponSkillMilestones)
   end
 end
 
@@ -884,6 +922,18 @@ local eventHandlers = {
   PLAYERBANKSLOTS_CHANGED = OnPlayerBankSlotsChanged,
   BANKFRAME_CLOSED = OnBankFrameClosed,
   PLAYER_REGEN_ENABLED = OnPlayerRegenEnabled,
+  PLAYER_BIND_POINT_UPDATE = function() if type(HT.CheckBindLocation) == "function" then HT.SafeCall(HT.CheckBindLocation, false) end end,
+  PLAYER_CONTROL_LOST = function() if type(HT.CheckTaxiTransition) == "function" then HT.SafeCall(HT.CheckTaxiTransition) end end,
+  PLAYER_CONTROL_GAINED = function() if type(HT.CheckTaxiTransition) == "function" then HT.SafeCall(HT.CheckTaxiTransition) end end,
+  TAXIMAP_CLOSED = function() if type(HT.CheckTaxiTransition) == "function" then HT.SafeCall(HT.CheckTaxiTransition) end end,
+  LEARNED_SPELL_IN_TAB = function(spellID) if type(HT.OnLearnedSpellInTab) == "function" then HT.SafeCall(HT.OnLearnedSpellInTab, spellID) end end,
+  SKILL_LINES_CHANGED = OnSkillLinesChanged,
+  PLAYER_ALIVE = function() if type(HT.OnPlayerReviveCheck) == "function" then HT.SafeCall(HT.OnPlayerReviveCheck) end end,
+  PLAYER_UNGHOST = function() if type(HT.OnPlayerReviveCheck) == "function" then HT.SafeCall(HT.OnPlayerReviveCheck) end end,
+  DUEL_REQUESTED = function(opponentName) if type(HT.OnDuelRequested) == "function" then HT.SafeCall(HT.OnDuelRequested, opponentName) end end,
+  NEW_MOUNT_ADDED = function(mountId) if type(HT.OnNewMountAdded) == "function" then HT.SafeCall(HT.OnNewMountAdded, mountId) end end,
+  NEW_PET_ADDED = function(petGuid) if type(HT.OnNewPetAdded) == "function" then HT.SafeCall(HT.OnNewPetAdded, petGuid) end end,
+  PLAYER_TITLES_UPDATE = function() if type(HT.OnPlayerTitlesUpdate) == "function" then HT.SafeCall(HT.OnPlayerTitlesUpdate) end end,
   PLAYER_LOGOUT = OnPlayerLogout,
 }
 

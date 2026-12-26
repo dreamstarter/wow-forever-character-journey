@@ -31,11 +31,12 @@ import {
 import type { GuildHallPayload, PooledScreenshot } from "@/lib/guild/types";
 import { GuildAttunementsTab } from "./guild-attunements-tab";
 import { GuildCraftersTab } from "./guild-crafters-tab";
+import { GuildDuelistsTab } from "./guild-duelists-tab";
 import { GuildMuseumSettingsForm } from "./guild-museum-settings-form";
 import { GuildProgressionTab } from "./guild-progression-tab";
 import { RaidNightAlbumsTab } from "./raid-night-albums-tab";
 
-type GuildTab = "albums" | "progression" | "crafters" | "attunements" | "roster" | "fallen" | "settings";
+type GuildTab = "albums" | "progression" | "crafters" | "attunements" | "duelists" | "roster" | "fallen" | "settings";
 
 interface GuildHallClientProps {
   initialData: GuildHallPayload;
@@ -272,6 +273,7 @@ export function GuildHallClient({
           { key: "progression" as const, label: `Progression (${data.progression?.totalAttempts ?? 0})`, icon: Timer },
           { key: "crafters" as const, label: `Crafters (${data.crafters?.totalRecipes ?? 0})`, icon: Hammer },
           { key: "attunements" as const, label: "Attunements", icon: Shield },
+          { key: "duelists" as const, label: `Duelists (${data.duelists?.totalDuels ?? 0})`, icon: Swords },
           { key: "roster" as const, label: `Roster Progression (${data.livingMembers.length})`, icon: Users },
           { key: "fallen" as const, label: `Hall of Fallen Heroes (${data.fallenMembers.length})`, icon: Skull },
           ...(isOfficer ? [{ key: "settings" as const, label: "Museum Settings", icon: Settings }] : []),
@@ -326,6 +328,14 @@ export function GuildHallClient({
       {activeTab === "attunements" && (
         <GuildAttunementsTab
           attunements={data.attunements}
+          isOfficer={isOfficer}
+          onUpgrade={data.museum ? () => void handleUpgradeGuildMuseum() : undefined}
+        />
+      )}
+
+      {activeTab === "duelists" && (
+        <GuildDuelistsTab
+          duelists={data.duelists}
           isOfficer={isOfficer}
           onUpgrade={data.museum ? () => void handleUpgradeGuildMuseum() : undefined}
         />

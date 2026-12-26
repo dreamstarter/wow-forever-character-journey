@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { rollupDuelStats } from "@hearth-and-trail/shared/canonical";
 import * as schema from "@/db/schema";
 import type { RosterCharacterSummary } from "@/lib/chronicle/types";
 import { getChronicleSharePath } from "@/lib/format/wow";
@@ -9,6 +10,8 @@ import type {
   GuildAttunementRaidDef,
   GuildAttunementsPayload,
   GuildCraftersPayload,
+  GuildDuelistEntry,
+  GuildDuelistsPayload,
   GuildInstanceRunSplitItem,
   GuildInstanceRunSummary,
   GuildProgressionPayload,
@@ -335,6 +338,94 @@ export async function loadGuildAttunements(
     totalAttunedChecks,
     raids,
     members: memberRows,
+  };
+}
+
+/**
+ * Loads the Guild Duelist Leaderboard across opted-in members.
+ * Server-gates ranked rows behind `isMuseumPro`.
+ */
+export async function loadGuildDuelists(
+  db: PostgresJsDatabase<typeof schema>,
+  memberIds: string[],
+  members: RosterCharacterSummary[],
+  isMuseumPro: boolean,
+): Promise<GuildDuelistsPayload> {
+  if (memberIds.length === 0) {
+    return {
+      unlocked: isMuseumPro,
+      totalDuels: 0,
+      totalDuelists: 0,
+      leaderboard: [],
+    };
+  }
+
+  const rows = await db
+    .select()
+    .from(schema.characterDuels)
+    .where(inArray(schema.characterDuels.characterId, memberIds))
+    .limit(2000)
+    .catch(() => []);
+
+  const byChar = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byChar.get(row.characterId) ?? [];
+    list.push(row);
+    byChar.set(row.characterId, list);
+  }
+
+  const totalDuels = rows.length;
+  const totalDuelists = byChar.size;
+
+  if (!isMuseumPro) {
+    return {
+      unlocked: false,
+      totalDuels,
+      totalDuelists,
+      leaderboard: [],
+    };
+  }
+
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const leaderboard: GuildDuelistEntry[] = [];
+
+  for (const [charId, charDuels] of byChar.entries()) {
+    const member = memberById.get(charId);
+    if (!member) continue;
+    const stats = rollupDuelStats(
+      charDuels.map((d) => ({
+        outcome: (d.outcome === "loss" ? "loss" : "win") as "win" | "loss",
+        opponentName: d.opponentName,
+        opponentClass: d.opponentClass,
+        occurredAt: d.occurredAt,
+      })),
+    );
+    leaderboard.push({
+      characterId: charId,
+      name: `${member.firstName} ${member.surname}`.trim(),
+      classFile: member.classFile,
+      sharePath: getChronicleSharePath(member),
+      wins: stats.wins,
+      losses: stats.losses,
+      total: stats.total,
+      winRatePct: stats.winRatePct,
+      bestWinStreak: stats.bestWinStreak,
+    });
+  }
+
+  leaderboard.sort(
+    (a, b) =>
+      b.wins - a.wins ||
+      b.winRatePct - a.winRatePct ||
+      b.bestWinStreak - a.bestWinStreak ||
+      a.name.localeCompare(b.name),
+  );
+
+  return {
+    unlocked: true,
+    totalDuels,
+    totalDuelists,
+    leaderboard,
   };
 }
 

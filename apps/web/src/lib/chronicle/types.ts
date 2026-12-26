@@ -1,3 +1,10 @@
+import type {
+  DuelStatsRollup,
+  FlightPathSummary,
+  HearthChapterEntry,
+  NemesisLedgerRollup,
+  SkillMilestoneEntry,
+} from "@hearth-and-trail/shared/canonical";
 import type { EquipmentSlot } from "@hearth-and-trail/shared/vault";
 import type { ProfileTheme } from "@/lib/billing/constants";
 import type { ChronicleAnalytics } from "./analytics";
@@ -129,6 +136,34 @@ export interface ChronicleCloseCallSummary {
   survivalLuckIndex: number | null;
 }
 
+export interface ChronicleTrophyItem {
+  kind: "mount" | "pet" | "title";
+  collectionId: number;
+  name: string;
+  iconFileId: number | null;
+  earnedAt: string | null;
+  earnedLevel: number | null;
+  earnedZone: string | null;
+  rarityPct: number | null;
+}
+
+export interface ChronicleTrophiesPayload {
+  unlocked: boolean;
+  mountsCount: number;
+  petsCount: number;
+  titlesCount: number;
+  items: ChronicleTrophyItem[];
+}
+
+export interface ChronicleExtrasPayload {
+  hearthChapters: HearthChapterEntry[];
+  skillMilestones: SkillMilestoneEntry[];
+  nemesisSummary: NemesisLedgerRollup;
+  duelSummary: DuelStatsRollup & { unlocked: boolean };
+  trophies: ChronicleTrophiesPayload;
+  flightSummary: FlightPathSummary & { unlocked: boolean };
+}
+
 export interface ChronicleWorkspacePayload {
   character: ChronicleCharacterDto;
   isOwner: boolean;
@@ -144,6 +179,7 @@ export interface ChronicleWorkspacePayload {
   breadcrumbs?: ChronicleBreadcrumbDto[];
   trailMeta?: ChronicleTrailMeta;
   closeCallSummary?: ChronicleCloseCallSummary;
+  extras?: ChronicleExtrasPayload;
 }
 
 export interface RosterCharacterSummary

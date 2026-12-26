@@ -95,6 +95,10 @@ export interface OgChronicleSummaryStats {
   bossKills?: number;
   topLootName?: string | null;
   topLootQuality?: number | null;
+  topNemesis?: string | null;
+  duelWins?: number;
+  duelLosses?: number;
+  latestTitle?: string | null;
 }
 
 const LOOT_QUALITY_HEX: Record<number, string> = {
@@ -237,6 +241,74 @@ export async function renderChronicleOgCard(
                 }}
               >
                 &ldquo;{character.fallenEpitaph.slice(0, 110)}&rdquo;
+              </div>
+            )}
+
+            {(summaryStats?.topNemesis ||
+              typeof summaryStats?.duelWins === "number" ||
+              summaryStats?.latestTitle) && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  marginTop: "4px",
+                }}
+              >
+                {summaryStats?.topNemesis && (
+                  <div
+                    style={{
+                      display: "flex",
+                      padding: "4px 12px",
+                      borderRadius: "999px",
+                      border: "1px solid #9f1239",
+                      backgroundColor: "#4c0519",
+                      color: "#fecdd3",
+                      fontSize: "15px",
+                      fontWeight: 600,
+                      maxWidth: "340px",
+                      overflow: "hidden",
+                    }}
+                  >
+                    Nemesis: {summaryStats.topNemesis.slice(0, 26)}
+                  </div>
+                )}
+                {typeof summaryStats?.duelWins === "number" &&
+                  typeof summaryStats?.duelLosses === "number" && (
+                    <div
+                      style={{
+                        display: "flex",
+                        padding: "4px 12px",
+                        borderRadius: "999px",
+                        border: "1px solid #92400e",
+                        backgroundColor: "#451a03",
+                        color: "#fde68a",
+                        fontSize: "15px",
+                        fontWeight: 600,
+                      }}
+                    >
+                      Duels {summaryStats.duelWins}W-{summaryStats.duelLosses}L
+                    </div>
+                  )}
+                {summaryStats?.latestTitle && (
+                  <div
+                    style={{
+                      display: "flex",
+                      padding: "4px 12px",
+                      borderRadius: "999px",
+                      border: "1px solid #475569",
+                      backgroundColor: "#1e293b",
+                      color: "#e2e8f0",
+                      fontSize: "15px",
+                      fontWeight: 600,
+                      maxWidth: "300px",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {summaryStats.latestTitle.slice(0, 24)}
+                  </div>
+                )}
               </div>
             )}
           </div>

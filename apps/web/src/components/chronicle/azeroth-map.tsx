@@ -22,6 +22,7 @@ import {
 import type {
   ChronicleBreadcrumbDto,
   ChronicleEventDto,
+  ChronicleExtrasPayload,
   ChronicleScreenshotDto,
   ChronicleSnapshotDto,
   ChronicleTrailMeta,
@@ -48,6 +49,7 @@ interface AzerothMapProps {
   staticItems: Record<number, StaticItemDto>;
   breadcrumbs?: ChronicleBreadcrumbDto[];
   trailMeta?: ChronicleTrailMeta;
+  flightSummary?: ChronicleExtrasPayload["flightSummary"];
   activeSnapshot: ChronicleSnapshotDto | null;
   activeTimestampMs: number | null;
   isHardcoreFallen: boolean;
@@ -77,6 +79,7 @@ export function AzerothMap({
   staticItems,
   breadcrumbs = [],
   trailMeta,
+  flightSummary,
   activeSnapshot,
   activeTimestampMs,
   isHardcoreFallen,
@@ -163,6 +166,8 @@ export function AzerothMap({
     path: true,
     breadcrumbs: true,
     heatmap: false,
+    flights: true,
+    skullHeatmap: false,
     LEVEL_UP: true,
     BOSS_KILL: true,
     DEATH: true,
@@ -568,6 +573,70 @@ export function AzerothMap({
       }
     }
 
+    // 1c. Wave 4D Flight Path Arcs & Skull Mortality Heatmap (Pro-gated)
+    if (layers.flights && flightSummary?.unlocked && flightSummary.flights.length > 0 && viewLevel === "continent") {
+      for (const flight of flightSummary.flights) {
+        if (
+          flight.startMapId === null ||
+          flight.startX === null ||
+          flight.startY === null ||
+          flight.endMapId === null ||
+          flight.endX === null ||
+          flight.endY === null
+        ) {
+          continue;
+        }
+        const fromPt = projectZoneCoordToContinent(flight.startMapId, flight.startX, flight.startY);
+        const toPt = projectZoneCoordToContinent(flight.endMapId, flight.endX, flight.endY);
+        if (!fromPt || !toPt || fromPt.continent !== continent || toPt.continent !== continent) {
+          continue;
+        }
+        const dLat = toPt.lat - fromPt.lat;
+        const dLng = toPt.lng - fromPt.lng;
+        const dist = Math.sqrt(dLat * dLat + dLng * dLng);
+        if (dist < 2) continue;
+        const midLat = (fromPt.lat + toPt.lat) / 2;
+        const midLng = (fromPt.lng + toPt.lng) / 2;
+        const lift = Math.min(80, dist * 0.22);
+        const ctrlLat = midLat + (dLng / dist) * lift * 0.45 + lift * 0.35;
+        const ctrlLng = midLng - (dLat / dist) * lift * 0.45;
+        const arcPoints: [number, number][] = [];
+        for (let step = 0; step <= 16; step += 1) {
+          const t = step / 16;
+          const inv = 1 - t;
+          arcPoints.push([
+            inv * inv * fromPt.lat + 2 * inv * t * ctrlLat + t * t * toPt.lat,
+            inv * inv * fromPt.lng + 2 * inv * t * ctrlLng + t * t * toPt.lng,
+          ]);
+        }
+        L.polyline(arcPoints, {
+          color: "#38bdf8",
+          weight: 2,
+          opacity: 0.72,
+          dashArray: "5 5",
+        })
+          .bindTooltip(
+            `Flight: ${flight.startZone ?? "Origin"} → ${flight.endZone ?? "Destination"} (${flight.durationSeconds}s)`,
+            { sticky: true },
+          )
+          .addTo(vectorLayer);
+      }
+    }
+
+    if (layers.skullHeatmap && trailMeta?.unlocked) {
+      for (const item of visibleItems) {
+        if (item.event.eventType !== "DEATH") continue;
+        if (activeTimestampMs !== null && item.tsMs > activeTimestampMs + 1000) continue;
+        L.circleMarker(getLatLngForItem(item), {
+          radius: viewLevel === "zone" ? 28 : 20,
+          stroke: false,
+          fillColor: "#dc2626",
+          fillOpacity: 0.26,
+          interactive: false,
+        }).addTo(vectorLayer);
+      }
+    }
+
     // 2. Group dungeon/raid portal events by entrance
     if (layers.INSTANCE) {
       const groupedPortals = new Map<
@@ -665,6 +734,7 @@ export function AzerothMap({
     projectedEvents,
     breadcrumbs,
     trailMeta?.unlocked,
+    flightSummary,
     continent,
     layers,
     activeTimestampMs,

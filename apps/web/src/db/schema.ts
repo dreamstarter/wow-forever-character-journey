@@ -161,6 +161,8 @@ export const journeyEvents = pgTable(
     subzoneName: text("subzone_name"),
     instanceId: integer("instance_id"),
     instanceName: text("instance_name"),
+    ghostSeconds: integer("ghost_seconds"),
+    corpseRunYards: integer("corpse_run_yards"),
     screenshotRequestedAt: timestamp("screenshot_requested_at", { withTimezone: true }),
     payload: jsonb("payload").$type<Record<string, unknown>>().default({}).notNull(),
     note: text("note"),
@@ -857,5 +859,81 @@ export const auctionTransactions = pgTable(
       table.characterId,
       table.occurredAt,
     ),
+  ],
+);
+
+// ============================================================================
+// Wave 4D — Viral Free Chronicle Polish & Trophy Shelf
+// ============================================================================
+
+export const characterCollections = pgTable(
+  "character_collections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    collectionId: integer("collection_id").notNull(),
+    name: text("name").notNull(),
+    iconFileId: integer("icon_file_id"),
+    earnedAt: timestamp("earned_at", { withTimezone: true }),
+    earnedLevel: integer("earned_level"),
+    earnedZone: text("earned_zone"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_collections_char_kind_id_uidx").on(
+      table.characterId,
+      table.kind,
+      table.collectionId,
+    ),
+    index("character_collections_kind_id_idx").on(table.kind, table.collectionId),
+    index("character_collections_char_earned_idx").on(table.characterId, table.earnedAt),
+  ],
+);
+
+export const characterDuels = pgTable(
+  "character_duels",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    characterId: uuid("character_id")
+      .notNull()
+      .references(() => characters.id, { onDelete: "cascade" }),
+    duelHash: text("duel_hash").notNull(),
+    outcome: text("outcome").notNull(),
+    opponentName: text("opponent_name").notNull(),
+    opponentClass: text("opponent_class"),
+    opponentLevel: integer("opponent_level"),
+    reason: text("reason"),
+    zoneName: text("zone_name"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("character_duels_char_hash_uidx").on(table.characterId, table.duelHash),
+    index("character_duels_char_time_idx").on(table.characterId, table.occurredAt),
+  ],
+);
+
+export const collectionRarityStats = pgTable(
+  "collection_rarity_stats",
+  {
+    kind: text("kind").notNull(),
+    collectionId: integer("collection_id").notNull(),
+    name: text("name").notNull(),
+    ownerCount: integer("owner_count").default(0).notNull(),
+    totalCharacters: integer("total_characters").default(0).notNull(),
+    rarityPct: numeric("rarity_pct", { precision: 5, scale: 2 }).default("0").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("collection_rarity_stats_kind_id_uidx").on(table.kind, table.collectionId),
   ],
 );

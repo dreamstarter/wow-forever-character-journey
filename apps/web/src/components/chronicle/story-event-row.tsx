@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Award,
   Camera,
   Check,
   Coins,
@@ -11,6 +12,8 @@ import {
   ExternalLink,
   Hammer,
   HeartPulse,
+  Home,
+  Plane,
   ScrollText,
   Shield,
   Skull,
@@ -134,6 +137,61 @@ function renderEventHeadline(
       return (
         <span className="font-semibold text-emerald-300">
           Reached {standingName} with {factionName}
+        </span>
+      );
+    }
+    case "HEARTH_BIND_CHANGE": {
+      const loc =
+        typeof ev.payload?.bindLocation === "string"
+          ? ev.payload.bindLocation
+          : ev.zoneName ?? "New Inn";
+      return (
+        <span className="font-semibold text-amber-200">
+          Bound Hearthstone to {loc}
+        </span>
+      );
+    }
+    case "FLIGHT_PATH": {
+      const from = typeof ev.payload?.startZone === "string" ? ev.payload.startZone : "Origin";
+      const to = typeof ev.payload?.endZone === "string" ? ev.payload.endZone : ev.zoneName ?? "Destination";
+      const dur = typeof ev.payload?.durationSeconds === "number" ? ev.payload.durationSeconds : 0;
+      return (
+        <span className="font-medium text-sky-200">
+          Flew {from} → {to} {dur > 0 ? `(${formatPlayed(dur)})` : ""}
+        </span>
+      );
+    }
+    case "MILESTONE_SKILL": {
+      const label =
+        typeof ev.payload?.kind === "string" && ev.payload.kind === "weapon_skill"
+          ? `${String(ev.payload?.skillName ?? "Weapon")} reached ${String(ev.payload?.threshold ?? "")}`
+          : `Learned ${String(ev.payload?.name ?? ev.note ?? "Skill")}`;
+      return <span className="font-semibold text-sky-300">{label}</span>;
+    }
+    case "CORPSE_RUN": {
+      const ghost = typeof ev.payload?.ghostSeconds === "number" ? ev.payload.ghostSeconds : 0;
+      const yards = typeof ev.payload?.corpseRunYards === "number" ? ev.payload.corpseRunYards : 0;
+      return (
+        <span className="font-medium text-zinc-300">
+          Corpse run completed in {formatPlayed(ghost)}{yards > 0 ? ` (${yards.toLocaleString()} yd)` : ""}
+        </span>
+      );
+    }
+    case "DUEL_RESULT": {
+      const won = ev.payload?.outcome === "win";
+      const opp = typeof ev.payload?.opponentName === "string" ? ev.payload.opponentName : "Challenger";
+      return (
+        <span className={`font-semibold ${won ? "text-emerald-300" : "text-rose-300"}`}>
+          {won ? `Duel Victory vs ${opp}` : `Lost Duel to ${opp}`}
+        </span>
+      );
+    }
+    case "COLLECTION_EARNED": {
+      const kind = typeof ev.payload?.kind === "string" ? ev.payload.kind : "trophy";
+      const name = String(ev.payload?.name ?? ev.note ?? "Trophy").replace("%s", "").trim();
+      return (
+        <span className="font-semibold text-purple-300">
+          Earned {kind}: {name}
         </span>
       );
     }
@@ -319,6 +377,18 @@ function renderEventIcon(ev: ChronicleEventDto) {
       return <Hammer className="h-4 w-4 text-purple-300" />;
     case "REPUTATION_RANK_UP":
       return <Shield className="h-4 w-4 text-emerald-400" />;
+    case "HEARTH_BIND_CHANGE":
+      return <Home className="h-4 w-4 text-amber-300" />;
+    case "FLIGHT_PATH":
+      return <Plane className="h-4 w-4 text-sky-400" />;
+    case "MILESTONE_SKILL":
+      return <Sparkles className="h-4 w-4 text-sky-300" />;
+    case "CORPSE_RUN":
+      return <Skull className="h-4 w-4 text-zinc-400" />;
+    case "DUEL_RESULT":
+      return <Swords className="h-4 w-4 text-amber-400" />;
+    case "COLLECTION_EARNED":
+      return <Award className="h-4 w-4 text-purple-300" />;
     case "RARE_DROP":
     case "LOOT":
       return <Sparkles className="h-4 w-4 text-purple-400" />;

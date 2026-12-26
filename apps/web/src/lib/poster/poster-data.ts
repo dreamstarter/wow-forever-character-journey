@@ -56,6 +56,8 @@ export interface JourneyPosterData {
   topAllies: PosterAllyEntry[];
   topBosses: PosterBossEntry[];
   iconicLoot: PosterLootEntry[];
+  trophies: Array<{ kind: "mount" | "pet" | "title"; name: string }>;
+  milestones: Array<{ label: string; level: number }>;
 }
 
 function qualityToNumber(raw: unknown): number {
@@ -289,5 +291,13 @@ export function buildJourneyPosterData(
     topAllies,
     topBosses: bosses.slice(0, 6),
     iconicLoot,
+    trophies: (workspace.extras?.trophies.items ?? []).slice(0, 6).map((t) => ({
+      kind: t.kind,
+      name: t.name.replace("%s", "").trim() || t.name,
+    })),
+    milestones: (workspace.extras?.skillMilestones ?? []).slice(0, 6).map((m) => ({
+      label: m.label,
+      level: m.level,
+    })),
   };
 }

@@ -550,20 +550,39 @@ function HT.ScanLockouts()
   return lockouts
 end
 
---- Feature-detects mount and companion pet counts without erroring on Classic-lite clients.
+--- Feature-detects mount, companion pet, and title collections without erroring on Classic-lite clients.
 function HT.ScanCollections()
   local mountsCount = nil
   local petsCount = nil
+  local titlesCount = nil
+  local mounts = {}
+  local pets = {}
+  local titles = {}
+  local MAX_MOUNTS = 300
+  local MAX_PETS = 300
+  local MAX_TITLES = 150
 
   if type(C_MountJournal) == "table" and type(C_MountJournal.GetMountIDs) == "function" and type(C_MountJournal.GetMountInfoByID) == "function" then
     local ok, ids = HT.SafeCall(C_MountJournal.GetMountIDs)
     if ok and type(ids) == "table" then
       local owned = 0
       for _, mountId in ipairs(ids) do
-        local mOk, _, _, _, _, _, _, _, _, _, _, isCollected =
+        local mOk, rawName, _, rawIcon, _, _, _, _, _, _, _, isCollected =
           HT.SafeCall(C_MountJournal.GetMountInfoByID, mountId)
         if mOk and not HT.IsSecretValue(isCollected) and isCollected == true then
           owned = owned + 1
+          if #mounts < MAX_MOUNTS then
+            local safeId = HT.SafeNumber(mountId, nil)
+            local safeName = HT.SafeString(rawName, nil)
+            local safeIcon = HT.SafeNumber(rawIcon, nil)
+            if safeId and safeId >= 0 and safeName then
+              table.insert(mounts, {
+                id = math.floor(safeId),
+                name = safeName,
+                iconFileId = (safeIcon and safeIcon > 0) and math.floor(safeIcon) or nil,
+              })
+            end
+          end
         end
       end
       mountsCount = owned
@@ -573,31 +592,131 @@ function HT.ScanCollections()
     local cnt = ok and HT.SafeNumber(rawCount, nil) or nil
     if cnt and cnt >= 0 then
       mountsCount = math.floor(cnt)
+      if type(GetCompanionInfo) == "function" then
+        for i = 1, math.min(mountsCount, MAX_MOUNTS) do
+          local cOk, creatureId, creatureName, _, rawIcon = HT.SafeCall(GetCompanionInfo, "MOUNT", i)
+          if cOk then
+            local safeId = HT.SafeNumber(creatureId, nil)
+            local safeName = HT.SafeString(creatureName, nil)
+            local safeIcon = HT.SafeNumber(rawIcon, nil)
+            if safeId and safeId >= 0 and safeName then
+              table.insert(mounts, {
+                id = math.floor(safeId),
+                name = safeName,
+                iconFileId = (safeIcon and safeIcon > 0) and math.floor(safeIcon) or nil,
+              })
+            end
+          end
+        end
+      end
     end
   end
 
   if type(C_PetJournal) == "table" and type(C_PetJournal.GetNumPets) == "function" then
-    local ok, _, numOwned = HT.SafeCall(C_PetJournal.GetNumPets)
+    local ok, numTotal, numOwned = HT.SafeCall(C_PetJournal.GetNumPets)
     local cnt = ok and HT.SafeNumber(numOwned, nil) or nil
     if cnt and cnt >= 0 then
       petsCount = math.floor(cnt)
+      if type(C_PetJournal.GetPetInfoByIndex) == "function" then
+        local total = math.floor(math.max(0, HT.SafeNumber(numTotal, 0)))
+        local seenSpecies = {}
+        for i = 1, math.min(total, 1500) do
+          if #pets >= MAX_PETS then
+            break
+          end
+          local pOk, _, speciesID, isOwned, customName, _, _, _, speciesName, icon =
+            HT.SafeCall(C_PetJournal.GetPetInfoByIndex, i)
+          if pOk and not HT.IsSecretValue(isOwned) and isOwned == true then
+            local sid = HT.SafeNumber(speciesID, nil)
+            if sid and sid > 0 then
+              local flooredSid = math.floor(sid)
+              if not seenSpecies[flooredSid] then
+                seenSpecies[flooredSid] = true
+                local safeName = HT.SafeString(customName, nil) or HT.SafeString(speciesName, nil)
+                local safeIcon = HT.SafeNumber(icon, nil)
+                if safeName then
+                  table.insert(pets, {
+                    id = flooredSid,
+                    name = safeName,
+                    iconFileId = (safeIcon and safeIcon > 0) and math.floor(safeIcon) or nil,
+                  })
+                end
+              end
+            end
+          end
+        end
+      end
     end
   elseif type(GetNumCompanions) == "function" then
     local ok, rawCount = HT.SafeCall(GetNumCompanions, "CRITTER")
     local cnt = ok and HT.SafeNumber(rawCount, nil) or nil
     if cnt and cnt >= 0 then
       petsCount = math.floor(cnt)
+      if type(GetCompanionInfo) == "function" then
+        for i = 1, math.min(petsCount, MAX_PETS) do
+          local cOk, creatureId, creatureName, _, rawIcon = HT.SafeCall(GetCompanionInfo, "CRITTER", i)
+          if cOk then
+            local safeId = HT.SafeNumber(creatureId, nil)
+            local safeName = HT.SafeString(creatureName, nil)
+            local safeIcon = HT.SafeNumber(rawIcon, nil)
+            if safeId and safeId >= 0 and safeName then
+              table.insert(pets, {
+                id = math.floor(safeId),
+                name = safeName,
+                iconFileId = (safeIcon and safeIcon > 0) and math.floor(safeIcon) or nil,
+              })
+            end
+          end
+        end
+      end
     end
   end
 
-  if mountsCount == nil and petsCount == nil then
+  if type(GetNumTitles) == "function" and type(IsTitleKnown) == "function" and type(GetTitleName) == "function" then
+    local ok, rawNum = HT.SafeCall(GetNumTitles)
+    local totalTitles = math.floor(math.max(0, ok and HT.SafeNumber(rawNum, 0) or 0))
+    local ownedTitles = 0
+    for titleId = 1, totalTitles do
+      local kOk, isKnown = HT.SafeCall(IsTitleKnown, titleId)
+      if kOk and not HT.IsSecretValue(isKnown) and isKnown == true then
+        ownedTitles = ownedTitles + 1
+        if #titles < MAX_TITLES then
+          local nOk, rawTitle = HT.SafeCall(GetTitleName, titleId)
+          local titleStr = nOk and HT.SafeString(rawTitle, nil) or nil
+          if titleStr then
+            local trimmed = string.gsub(titleStr, "^%s*(.-)%s*$", "%1")
+            local cleanTitle = HT.SafeString(trimmed, titleStr)
+            if cleanTitle then
+              table.insert(titles, {
+                id = titleId,
+                name = cleanTitle,
+              })
+            end
+          end
+        end
+      end
+    end
+    titlesCount = ownedTitles
+  end
+
+  if mountsCount == nil and petsCount == nil and titlesCount == nil then
     return nil
   end
 
-  return {
+  local result = {
     mountsCount = mountsCount,
     petsCount = petsCount,
+    titlesCount = titlesCount,
   }
+  if #mounts > 0 then result.mounts = mounts end
+  if #pets > 0 then result.pets = pets end
+  if #titles > 0 then result.titles = titles end
+
+  if type(HT.SeedKnownCollections) == "function" then
+    HT.SafeCall(HT.SeedKnownCollections, result)
+  end
+
+  return result
 end
 
 --- Captures full owner-only Account Vault state onto `entry.vault` while preserving

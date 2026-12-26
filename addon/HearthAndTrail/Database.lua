@@ -124,6 +124,10 @@ function HT.GetCharacterEntry()
   entry.breadcrumbs = type(entry.breadcrumbs) == "table" and entry.breadcrumbs or {}
   entry.knownRecipes = type(entry.knownRecipes) == "table" and entry.knownRecipes or {}
   entry.repStandings = type(entry.repStandings) == "table" and entry.repStandings or {}
+  entry.nemesis = type(entry.nemesis) == "table" and entry.nemesis or {}
+  entry.recordedMilestones = type(entry.recordedMilestones) == "table" and entry.recordedMilestones or {}
+  entry.skillMilestones = type(entry.skillMilestones) == "table" and entry.skillMilestones or {}
+  entry.knownCollections = type(entry.knownCollections) == "table" and entry.knownCollections or {}
   entry.visitedZones = type(entry.visitedZones) == "table" and entry.visitedZones or {}
   entry.killedBosses = type(entry.killedBosses) == "table" and entry.killedBosses or {}
   entry.nextEventSeq = HT.SafeNumber(entry.nextEventSeq, #entry.events)

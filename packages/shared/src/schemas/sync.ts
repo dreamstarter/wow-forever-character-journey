@@ -66,6 +66,12 @@ export const EventTypeSchema = z.enum([
   "MONEY_DELTA",
   "AH_TRANSACTION",
   "CONSUMABLE_SPEND",
+  "HEARTH_BIND_CHANGE",
+  "FLIGHT_PATH",
+  "MILESTONE_SKILL",
+  "CORPSE_RUN",
+  "DUEL_RESULT",
+  "COLLECTION_EARNED",
   "LOGIN",
   "LOGOUT",
 ]);
@@ -235,9 +241,19 @@ export const VaultLockoutSchema = z.object({
   totalEncounters: z.number().int().nonnegative().optional(),
 });
 
+export const VaultCollectionItemSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string().min(1),
+  iconFileId: z.number().int().positive().optional(),
+});
+
 export const VaultCollectionsSchema = z.object({
   mountsCount: z.number().int().nonnegative().optional(),
   petsCount: z.number().int().nonnegative().optional(),
+  titlesCount: z.number().int().nonnegative().optional(),
+  mounts: z.array(VaultCollectionItemSchema).max(300).optional(),
+  pets: z.array(VaultCollectionItemSchema).max(300).optional(),
+  titles: z.array(VaultCollectionItemSchema).max(150).optional(),
 });
 
 export const VaultRecipeSchema = z.object({
@@ -362,6 +378,7 @@ export type VaultCurrency = z.infer<typeof VaultCurrencySchema>;
 export type VaultProfession = z.infer<typeof VaultProfessionSchema>;
 export type VaultReputation = z.infer<typeof VaultReputationSchema>;
 export type VaultLockout = z.infer<typeof VaultLockoutSchema>;
+export type VaultCollectionItem = z.infer<typeof VaultCollectionItemSchema>;
 export type VaultCollections = z.infer<typeof VaultCollectionsSchema>;
 export type VaultRecipe = z.infer<typeof VaultRecipeSchema>;
 export type VaultAttunement = z.infer<typeof VaultAttunementSchema>;

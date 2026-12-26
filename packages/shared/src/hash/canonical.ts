@@ -156,3 +156,5 @@ export function buildCanonicalVaultSnapshotInput(input: VaultSnapshotHashInput):
     canonicalStringify(input.collections ?? {}),
   ].join("|");
 }
+
+export * from "./chronicle-extras";

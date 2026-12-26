@@ -2,6 +2,27 @@
 
 All notable changes to the **HearthAndTrail** WoW: Forever addon and companion platform are documented here.
 
+## [0.13.0] - 2026-12-25 (Wave 4D — Viral Free Chronicle Polish & Trophy Shelf)
+
+### HearthAndTrail Addon (`v0.13.0` — Interface `16001`, Schema v2)
+- **Chronicle Extras Module ([ChronicleExtras.lua](addon/HearthAndTrail/ChronicleExtras.lua), [HearthAndTrail.toc](addon/HearthAndTrail/HearthAndTrail.toc)):**
+  - Tracks Hearthstone bind location changes (`HEARTH_BIND_CHANGE`) on login and `PLAYER_BIND_POINT_UPDATE`.
+  - Tracks taxi flight-path rides (`FLIGHT_PATH`) via `UnitOnTaxi("player")` transitions with origin/destination coordinates and duration.
+  - Tracks riding/mount unlocks, curated iconic class spells, and weapon skill `100`/`200`/`300` milestones (`MILESTONE_SKILL`).
+  - Tracks corpse-run ghost time, straight-line distance (`CORPSE_RUN`), and killer counters (`entry.nemesis`, capped at `50` entries).
+  - Passively captures 1v1 duel requests and localized/English win/loss system messages (`DUEL_RESULT`).
+  - Seeds and tracks newly earned mounts, pets, and titles (`COLLECTION_EARNED`) with zone, timestamp, and level.
+- **Collection Array Scanning ([Vault.lua](addon/HearthAndTrail/Vault.lua)):** Extends `HT.ScanCollections()` with optional `titlesCount`, `mounts[]`, `pets[]`, and `titles[]` arrays while preserving legacy integer counts.
+- **High-Priority Exports ([Export.lua](addon/HearthAndTrail/Export.lua)):** Retains `HEARTH_BIND_CHANGE`, `MILESTONE_SKILL`, `DUEL_RESULT`, and `COLLECTION_EARNED` during export truncation.
+
+### Windows Sync Watcher (`v0.5.4`)
+- Packages `HearthAndTrail v0.13.0` (`ChronicleExtras.lua`) and updated `@hearth-and-trail/shared` Wave 4D contracts.
+
+### Web Companion & Database (`v0.13.0` — Migration `0015`)
+- **Database & RLS (`0015_wave4d_chronicle_trophy_shelf`):** Adds `ghost_seconds` / `corpse_run_yards` columns on `journey_events` plus `character_collections`, `character_duels`, and cached `collection_rarity_stats` with RLS enabled and explicit `TO authenticated` / `TO anon` policies.
+- **Shared Pure Helpers (`@hearth-and-trail/shared/canonical`):** Adds `parseDuelSystemMessage`, `computeCorpseRunYards`, `rollupNemesisLedger`, `rollupDuelStats`, `extractHearthChapters`, `extractFlightPaths`, and `extractSkillMilestones` with full unit tests.
+- **Public Chronicle Polish & Trophy Shelf:** Adds **Homes of Your Journey** ribbon, **Iconic Spells & Weapon Milestones** strip, **Trophy Case & Rivalry Ledger** tabs, Top Nemesis & Duel W/L hero pills (and truncated OpenGraph preview pills), Story Feed renderers for all 6 new event types, Pro-gated **Flight Path Arcs** & **Skull Mortality Heatmap** map layers, **Guild Duelist Leaderboard** (`/api/guilds/[id]/duelists`), and Trophy/Milestone toggles in the **Journey Poster Keepsake** studio.
+
 ## [0.12.0] - 2026-12-25 (Waves 4B & 4C — Raid/Guild Utility & Azeroth Personal Finance Suite)
 
 ### HearthAndTrail Addon (`v0.12.0` — Interface `16001`, Schema v2)

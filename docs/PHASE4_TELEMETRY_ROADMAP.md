@@ -244,37 +244,37 @@ The core product thesis is unchanged: players install one lightweight, zero-UI a
 
 #### Track 1: In-Game Addon (`addon/HearthAndTrail/`)
 
-- [ ] **#2:** Track `GetBindLocation()` diffs on login and `PLAYER_BIND_POINT_UPDATE` (`HEARTH_BIND_CHANGE`); detect taxi rides via `UnitOnTaxi("player")` transitions to capture start/end `mapId` + `(x, y)` (`FLIGHT_PATH`).
-- [ ] **#9:** Watch `LEARNED_SPELL_IN_TAB` (filtered to Riding/Mount unlocks and a curated iconic class-spell list) and `SKILL_LINES_CHANGED` (weapon skills crossing `100`, `200`, `300`) to emit `MILESTONE_SKILL`.
-- [ ] **#11:** Pair `PLAYER_DEAD` with `PLAYER_ALIVE` / `PLAYER_UNGHOST` (measuring `ghostSeconds` and straight-line corpse-run distance) and persist `entry.nemesis` counters per killer name/NPC ID.
-- [ ] **#19:** Capture `DUEL_REQUESTED` opponent metadata (name, class, level) and parse safe `CHAT_MSG_SYSTEM` win/loss lines (`DUEL_RESULT`) with `zone` and `opponentClass`.
-- [ ] **#20:** Upgrade `ScanCollections()` in `Vault.lua` from integer counts to collected ID arrays + hook `NEW_MOUNT_ADDED`, `NEW_PET_ADDED`, and `PLAYER_TITLES_UPDATE` to stamp drop zone, timestamp, and level.
+- [x] **#2:** Track `GetBindLocation()` diffs on login and `PLAYER_BIND_POINT_UPDATE` (`HEARTH_BIND_CHANGE`); detect taxi rides via `UnitOnTaxi("player")` transitions to capture start/end `mapId` + `(x, y)` (`FLIGHT_PATH`).
+- [x] **#9:** Watch `LEARNED_SPELL_IN_TAB` (filtered to Riding/Mount unlocks and a curated iconic class-spell list) and `SKILL_LINES_CHANGED` (weapon skills crossing `100`, `200`, `300`) to emit `MILESTONE_SKILL`.
+- [x] **#11:** Pair `PLAYER_DEAD` with `PLAYER_ALIVE` / `PLAYER_UNGHOST` (measuring `ghostSeconds` and straight-line corpse-run distance) and persist `entry.nemesis` counters per killer name/NPC ID.
+- [x] **#19:** Capture `DUEL_REQUESTED` opponent metadata (name, class, level) and parse safe `CHAT_MSG_SYSTEM` win/loss lines (`DUEL_RESULT`) with `zone` and `opponentClass`.
+- [x] **#20:** Upgrade `ScanCollections()` in `Vault.lua` from integer counts to collected ID arrays + hook `NEW_MOUNT_ADDED`, `NEW_PET_ADDED`, and `PLAYER_TITLES_UPDATE` to stamp drop zone, timestamp, and level.
 
 #### Track 2: Shared Contracts (`packages/shared/`)
 
-- [ ] Add `HEARTH_BIND_CHANGE`, `FLIGHT_PATH`, `MILESTONE_SKILL`, `CORPSE_RUN`, `DUEL_RESULT`, and `COLLECTION_EARNED` event types to `@hearth-and-trail/shared/canonical`.
-- [ ] Extend collection schema in `@hearth-and-trail/shared/vault` with optional `mounts[]`, `pets[]`, `titles[]` while keeping legacy `mountsCount` / `petsCount` working.
-- [ ] Add unit tests for duel system-message parsing (including locale-safe guards), nemesis counter rollups, and corpse-run distance calculations.
+- [x] Add `HEARTH_BIND_CHANGE`, `FLIGHT_PATH`, `MILESTONE_SKILL`, `CORPSE_RUN`, `DUEL_RESULT`, and `COLLECTION_EARNED` event types to `@hearth-and-trail/shared/canonical`.
+- [x] Extend collection schema in `@hearth-and-trail/shared/vault` with optional `mounts[]`, `pets[]`, `titles[]` while keeping legacy `mountsCount` / `petsCount` working.
+- [x] Add unit tests for duel system-message parsing (including locale-safe guards), nemesis counter rollups, and corpse-run distance calculations.
 
 #### Track 3: Database, RLS & API (`apps/web/src/db/`, `apps/web/src/app/api/`)
 
-- [ ] Add `character_collections` and `character_duels` tables (plus `ghost_seconds` / `corpse_run_yards` columns on death event records) in `apps/web/src/db/schema.ts`.
-- [ ] Enable RLS on all new tables (`(select auth.uid())`, explicit `TO authenticated` / `TO anon` respecting `is_public`).
-- [ ] Compute lightweight platform-wide **collection rarity percentiles** via a cached scheduled rollup (`collection_rarity_stats`) so Solo Pro queries remain fast.
-- [ ] Gate Pro extras server-side: Free returns full Hearth ribbon, milestone stamps, Top Nemesis + ghost-time headline, duel W/L + streak badge, and basic Trophy list; Pro unlocks flight-path map arcs/air-miles, Skull Heatmap, class-matchup matrix, Guild Duel Leaderboard, and collection rarity percentiles.
+- [x] Add `character_collections` and `character_duels` tables (plus `ghost_seconds` / `corpse_run_yards` columns on death event records) in `apps/web/src/db/schema.ts`.
+- [x] Enable RLS on all new tables (`(select auth.uid())`, explicit `TO authenticated` / `TO anon` respecting `is_public`).
+- [x] Compute lightweight platform-wide **collection rarity percentiles** via a cached scheduled rollup (`collection_rarity_stats`) so Solo Pro queries remain fast.
+- [x] Gate Pro extras server-side: Free returns full Hearth ribbon, milestone stamps, Top Nemesis + ghost-time headline, duel W/L + streak badge, and basic Trophy list; Pro unlocks flight-path map arcs/air-miles, Skull Heatmap, class-matchup matrix, Guild Duel Leaderboard, and collection rarity percentiles.
 
 #### Track 4: Web UI, Tier Gating & Growth Hooks (`apps/web/`)
 
-- [ ] Add **"Homes of Your Journey"** horizontal ribbon and **Trophy Case** section to `/c/[region]/[slug]` (100% visible in Free to maximize shares).
-- [ ] Surface **Top Nemesis** & **Duel W/L Badge** as crisp hero pills on public Chronicles and dynamic OpenGraph (`chronicle-card.tsx`) previews.
-- [ ] Render **Flight Path Arcs**, **Skull Mortality Heatmap**, **Duel Matchup Matrix**, **Guild Duelist Leaderboard**, and **Rarity Percentiles** behind Solo Pro / Guild Museum entitlements.
-- [ ] Add selectable Trophy Badge & Milestone Callout toggles in the **Journey Poster Keepsake** builder.
+- [x] Add **"Homes of Your Journey"** horizontal ribbon and **Trophy Case** section to `/c/[region]/[slug]` (100% visible in Free to maximize shares).
+- [x] Surface **Top Nemesis** & **Duel W/L Badge** as crisp hero pills on public Chronicles and dynamic OpenGraph (`chronicle-card.tsx`) previews.
+- [x] Render **Flight Path Arcs**, **Skull Mortality Heatmap**, **Duel Matchup Matrix**, **Guild Duelist Leaderboard**, and **Rarity Percentiles** behind Solo Pro / Guild Museum entitlements.
+- [x] Add selectable Trophy Badge & Milestone Callout toggles in the **Journey Poster Keepsake** builder.
 
 #### Track 5: QA, Release & Success Metrics
 
-- [ ] Verify Patch 12.0 safety for `PLAYER_BIND_POINT_UPDATE`, `SKILL_LINES_CHANGED`, and collection journal APIs.
-- [ ] Confirm dynamic OG image renders cleanly with zero layout overflow on long nemesis or title names.
-- [ ] Run full pre-release gate and tag `v0.13.0`.
+- [x] Verify Patch 12.0 safety for `PLAYER_BIND_POINT_UPDATE`, `SKILL_LINES_CHANGED`, and collection journal APIs.
+- [x] Confirm dynamic OG image renders cleanly with zero layout overflow on long nemesis or title names.
+- [x] Run full pre-release gate and tag `v0.13.0`.
 - [ ] **SaaS KPIs:**
   - Public Chronicle shares & inbound `/c/` visits per active user (target `+35%`).
   - Average time-on-page for public spectator sessions.

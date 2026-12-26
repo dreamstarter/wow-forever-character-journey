@@ -37,6 +37,8 @@ export async function GET(
   const rawTheme = request.nextUrl.searchParams.get("theme") ?? "parchment";
   const theme: ProfileTheme = isProfileTheme(rawTheme) ? rawTheme : "parchment";
   const wantDownload = request.nextUrl.searchParams.get("download") === "1";
+  const showTrophies = request.nextUrl.searchParams.get("trophies") !== "0";
+  const showMilestones = request.nextUrl.searchParams.get("milestones") !== "0";
 
   const unlocked =
     workspace.isOwner &&
@@ -54,6 +56,8 @@ export async function GET(
   const response = renderJourneyPosterPng(data, {
     theme,
     watermarked: !unlocked,
+    showTrophies,
+    showMilestones,
   });
 
   if (wantDownload && unlocked) {

@@ -168,8 +168,15 @@ function PosterSectionBox({
 
 export function renderJourneyPosterPng(
   data: JourneyPosterData,
-  options: { theme: ProfileTheme; watermarked: boolean },
+  options: {
+    theme: ProfileTheme;
+    watermarked: boolean;
+    showTrophies?: boolean;
+    showMilestones?: boolean;
+  },
 ): ImageResponse {
+  const showTrophies = options.showTrophies !== false;
+  const showMilestones = options.showMilestones !== false;
   const pal = resolvePalette(options.theme, data.classFile);
   const classColor = getClassColor(data.classFile);
   const rulesetLabel = getRulesetBadge(data.rulesetSlug).label.toUpperCase();
@@ -486,6 +493,76 @@ export function renderJourneyPosterPng(
               )}
             </div>
           </PosterSectionBox>
+
+          {/* Optional Wave 4D Trophy & Milestone Callout Strip */}
+          {((showTrophies && data.trophies.length > 0) ||
+            (showMilestones && data.milestones.length > 0)) && (
+            <div style={{ display: "flex", gap: "24px" }}>
+              {showTrophies && data.trophies.length > 0 && (
+                <PosterSectionBox
+                  title="TROPHY BADGES"
+                  palette={pal}
+                  flex={1}
+                  padding="22px 28px"
+                  gap="12px"
+                  titleSize="16px"
+                  titleLetterSpacing="2px"
+                >
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    {data.trophies.slice(0, 6).map((t, i) => (
+                      <div
+                        key={`tr-${i}`}
+                        style={{
+                          display: "flex",
+                          padding: "6px 14px",
+                          borderRadius: "999px",
+                          border: `1.5px solid ${pal.border}`,
+                          backgroundColor: pal.cardBg,
+                          fontSize: "17px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {t.name.slice(0, 22)}
+                      </div>
+                    ))}
+                  </div>
+                </PosterSectionBox>
+              )}
+
+              {showMilestones && data.milestones.length > 0 && (
+                <PosterSectionBox
+                  title="MILESTONE CALLOUTS"
+                  palette={pal}
+                  flex={1}
+                  padding="22px 28px"
+                  gap="12px"
+                  titleSize="16px"
+                  titleLetterSpacing="2px"
+                >
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    {data.milestones.slice(0, 6).map((m, i) => (
+                      <div
+                        key={`ms-${i}`}
+                        style={{
+                          display: "flex",
+                          gap: "6px",
+                          padding: "6px 14px",
+                          borderRadius: "999px",
+                          border: `1.5px solid ${pal.border}`,
+                          backgroundColor: pal.cardBg,
+                          fontSize: "17px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        <div style={{ display: "flex", color: pal.accent }}>Lv {m.level}</div>
+                        <div style={{ display: "flex" }}>{m.label.slice(0, 20)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </PosterSectionBox>
+              )}
+            </div>
+          )}
 
           {/* Footer */}
           <div

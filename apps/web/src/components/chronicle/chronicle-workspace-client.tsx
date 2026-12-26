@@ -21,6 +21,7 @@ import { AzerothMapWrapper } from "./azeroth-map-wrapper";
 import { CharacterSheetPanel } from "./character-sheet-panel";
 import { ChronicleHeader } from "./chronicle-header";
 import { HardcoreMemorialCard } from "./hardcore-memorial-card";
+import { HearthChaptersRibbon } from "./hearth-chapters-ribbon";
 import { PaperDoll } from "./paper-doll";
 import { PersonalSplitsCard } from "./personal-splits-card";
 import { PublicChronicleCta } from "./public-chronicle-cta";
@@ -28,6 +29,7 @@ import { ScreenshotLightbox } from "./screenshot-lightbox";
 import { StoryFeed } from "./story-feed";
 import { SurvivalReelCard } from "./survival-reel-card";
 import { TimeMachineDock, type ScrubMode } from "./time-machine-dock";
+import { TrophyShelfSection } from "./trophy-shelf-section";
 
 const VelocityCharts = dynamic(
   () => import("./velocity-charts").then((mod) => mod.VelocityCharts),
@@ -308,10 +310,18 @@ export function ChronicleWorkspaceClient({
           isOwner={initialData.isOwner}
           hardcoreStanding={initialData.benchmarks?.hardcoreSurvival?.characterStanding ?? null}
           hardcoreSampleSize={initialData.benchmarks?.hardcoreSurvival?.sampleSize ?? 0}
+          extras={initialData.extras}
           onCharacterUpdated={(patch) =>
             setCharacter((prev) => ({ ...prev, ...patch }))
           }
         />
+
+        {initialData.extras && (
+          <HearthChaptersRibbon
+            hearthChapters={initialData.extras.hearthChapters}
+            skillMilestones={initialData.extras.skillMilestones}
+          />
+        )}
 
         <HardcoreMemorialCard
           character={character}
@@ -384,6 +394,7 @@ export function ChronicleWorkspaceClient({
                 staticItems={initialData.staticItems}
                 breadcrumbs={initialData.breadcrumbs}
                 trailMeta={initialData.trailMeta}
+                flightSummary={initialData.extras?.flightSummary}
                 activeSnapshot={activeSnapshot}
                 activeTimestampMs={activeTimestampMs}
                 isHardcoreFallen={isHardcoreFallen}
@@ -428,6 +439,7 @@ export function ChronicleWorkspaceClient({
             staticItems={initialData.staticItems}
             breadcrumbs={initialData.breadcrumbs}
             trailMeta={initialData.trailMeta}
+            flightSummary={initialData.extras?.flightSummary}
             activeSnapshot={activeSnapshot}
             activeTimestampMs={activeTimestampMs}
             isHardcoreFallen={isHardcoreFallen}
@@ -473,6 +485,8 @@ export function ChronicleWorkspaceClient({
             />
           </div>
         )}
+
+        <TrophyShelfSection extras={initialData.extras} />
 
         {!initialData.isOwner && <PublicChronicleCta />}
       </main>

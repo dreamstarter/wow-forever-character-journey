@@ -84,6 +84,8 @@ export interface EventInsertRow {
   subzoneName: string | null;
   instanceId: number | null;
   instanceName: string | null;
+  ghostSeconds?: number | null;
+  corpseRunYards?: number | null;
   screenshotRequestedAt: Date | null;
   payload: Record<string, unknown>;
 }
@@ -172,6 +174,31 @@ export interface AuctionTransactionInsertRow {
   occurredAt: Date;
 }
 
+export interface CharacterDuelInsertRow {
+  userId: string;
+  characterId: string;
+  duelHash: string;
+  outcome: "win" | "loss";
+  opponentName: string;
+  opponentClass: string | null;
+  opponentLevel: number | null;
+  reason: string | null;
+  zoneName: string | null;
+  occurredAt: Date;
+}
+
+export interface CharacterCollectionUpsertRow {
+  userId: string;
+  characterId: string;
+  kind: "mount" | "pet" | "title";
+  collectionId: number;
+  name: string;
+  iconFileId: number | null;
+  earnedAt: Date | null;
+  earnedLevel: number | null;
+  earnedZone: string | null;
+}
+
 export interface HardcoreDeathUpdate {
   fallenAt: Date;
   fallenEventId: string | null;
@@ -204,6 +231,8 @@ export interface SyncIngestStore {
   insertInstanceRuns?(rows: InstanceRunInsertRow[]): Promise<{ insertedCount: number }>;
   insertEconomyLedgerEntries?(rows: EconomyLedgerInsertRow[]): Promise<{ insertedCount: number }>;
   insertAuctionTransactions?(rows: AuctionTransactionInsertRow[]): Promise<{ insertedCount: number }>;
+  insertCharacterDuels?(rows: CharacterDuelInsertRow[]): Promise<{ insertedCount: number }>;
+  upsertCharacterCollections?(rows: CharacterCollectionUpsertRow[]): Promise<{ upsertedCount: number }>;
   markCharacterFallen(
     characterId: string,
     death: HardcoreDeathUpdate,
@@ -586,6 +615,56 @@ export function createDrizzleSyncIngestStore(
       }
     },
 
+    async insertCharacterDuels(rows) {
+      if (rows.length === 0) {
+        return { insertedCount: 0 };
+      }
+      try {
+        const inserted = await db
+          .insert(schema.characterDuels)
+          .values(rows)
+          .onConflictDoNothing({
+            target: [schema.characterDuels.characterId, schema.characterDuels.duelHash],
+          })
+          .returning({ id: schema.characterDuels.id });
+        return { insertedCount: inserted.length };
+      } catch {
+        return { insertedCount: 0 };
+      }
+    },
+
+    async upsertCharacterCollections(rows) {
+      if (rows.length === 0) {
+        return { upsertedCount: 0 };
+      }
+      let upsertedCount = 0;
+      try {
+        for (const row of rows) {
+          await db
+            .insert(schema.characterCollections)
+            .values(row)
+            .onConflictDoUpdate({
+              target: [
+                schema.characterCollections.characterId,
+                schema.characterCollections.kind,
+                schema.characterCollections.collectionId,
+              ],
+              set: {
+                name: row.name,
+                iconFileId: sql`COALESCE(excluded.icon_file_id, ${schema.characterCollections.iconFileId})`,
+                earnedAt: sql`COALESCE(${schema.characterCollections.earnedAt}, excluded.earned_at)`,
+                earnedLevel: sql`COALESCE(${schema.characterCollections.earnedLevel}, excluded.earned_level)`,
+                earnedZone: sql`COALESCE(${schema.characterCollections.earnedZone}, excluded.earned_zone)`,
+              },
+            });
+          upsertedCount += 1;
+        }
+      } catch {
+        return { upsertedCount };
+      }
+      return { upsertedCount };
+    },
+
     async markCharacterFallen(characterId, death) {
       const [updated] = await db
         .update(schema.characters)
@@ -796,6 +875,16 @@ export async function ingestSyncPayload({
     });
 
     if (!eventRowsMap.has(eventHash)) {
+      const p = event.payload ?? {};
+      const ghostSeconds =
+        typeof p.ghostSeconds === "number" && Number.isFinite(p.ghostSeconds) && p.ghostSeconds >= 0
+          ? Math.floor(p.ghostSeconds)
+          : null;
+      const corpseRunYards =
+        typeof p.corpseRunYards === "number" && Number.isFinite(p.corpseRunYards) && p.corpseRunYards >= 0
+          ? Math.floor(p.corpseRunYards)
+          : null;
+
       eventRowsMap.set(eventHash, {
         seq: event.seq,
         ts: event.ts,
@@ -814,6 +903,8 @@ export async function ingestSyncPayload({
           subzoneName: event.subzone ?? null,
           instanceId: event.instanceId ?? null,
           instanceName: event.instanceName ?? null,
+          ghostSeconds,
+          corpseRunYards,
           screenshotRequestedAt:
             event.screenshotRequestedAt !== undefined
               ? new Date(event.screenshotRequestedAt * 1000)
@@ -899,6 +990,8 @@ export async function ingestSyncPayload({
   const runRows: InstanceRunInsertRow[] = [];
   const ledgerRows: EconomyLedgerInsertRow[] = [];
   const auctionRows: AuctionTransactionInsertRow[] = [];
+  const duelRows: CharacterDuelInsertRow[] = [];
+  const collectionRows: CharacterCollectionUpsertRow[] = [];
   const validMoneyCategories = new Set([
     "vendor",
     "repair",
@@ -1066,6 +1159,55 @@ export async function ingestSyncPayload({
           occurredAt: r.occurredAt,
         });
       }
+    } else if (r.eventType === "DUEL_RESULT") {
+      const rawOutcome = typeof p.outcome === "string" ? p.outcome.trim().toLowerCase() : "";
+      const oppName = typeof p.opponentName === "string" ? p.opponentName.trim() : "";
+      if ((rawOutcome === "win" || rawOutcome === "loss") && oppName) {
+        const oppLevel =
+          typeof p.opponentLevel === "number" && Number.isInteger(p.opponentLevel) && p.opponentLevel >= 1
+            ? p.opponentLevel
+            : null;
+        duelRows.push({
+          userId,
+          characterId: character.id,
+          duelHash: r.eventHash,
+          outcome: rawOutcome,
+          opponentName: oppName,
+          opponentClass:
+            typeof p.opponentClass === "string" && p.opponentClass.trim()
+              ? p.opponentClass.trim().toUpperCase()
+              : null,
+          opponentLevel: oppLevel,
+          reason: typeof p.reason === "string" && p.reason.trim() ? p.reason.trim() : null,
+          zoneName:
+            (typeof p.zone === "string" && p.zone.trim()) || r.zoneName || null,
+          occurredAt: r.occurredAt,
+        });
+      }
+    } else if (r.eventType === "COLLECTION_EARNED") {
+      const rawKind = typeof p.kind === "string" ? p.kind.trim().toLowerCase() : "";
+      const colId =
+        typeof p.collectionId === "number" && Number.isInteger(p.collectionId) && p.collectionId >= 0
+          ? p.collectionId
+          : null;
+      const colName = typeof p.name === "string" ? p.name.trim() : "";
+      if ((rawKind === "mount" || rawKind === "pet" || rawKind === "title") && colId !== null && colName) {
+        const iconId =
+          typeof p.iconFileId === "number" && Number.isInteger(p.iconFileId) && p.iconFileId > 0
+            ? p.iconFileId
+            : null;
+        collectionRows.push({
+          userId,
+          characterId: character.id,
+          kind: rawKind,
+          collectionId: colId,
+          name: colName,
+          iconFileId: iconId,
+          earnedAt: r.occurredAt,
+          earnedLevel: r.level,
+          earnedZone: r.zoneName ?? r.instanceName ?? null,
+        });
+      }
     }
   }
 
@@ -1080,6 +1222,12 @@ export async function ingestSyncPayload({
   }
   if (auctionRows.length > 0 && store.insertAuctionTransactions) {
     await store.insertAuctionTransactions(auctionRows);
+  }
+  if (duelRows.length > 0 && store.insertCharacterDuels) {
+    await store.insertCharacterDuels(duelRows);
+  }
+  if (collectionRows.length > 0 && store.upsertCharacterCollections) {
+    await store.upsertCharacterCollections(collectionRows);
   }
 
   let hcTransitionedToFallen = false;

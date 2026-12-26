@@ -895,4 +895,71 @@ describe("Lua syntax edge cases and error reporting", () => {
     expect(char?.events[2]?.payload.amountCopper).toBe(950000);
     expect(char?.events[3]?.payload.category).toBe("flask");
   });
+
+  it("parses Wave 4D chronicle extra events, vault collections arrays, and strips addon-only bookkeeping", () => {
+    const wave4dLua = `
+      HearthAndTrailDB = {
+        schemaVersion = 2,
+        characters = {
+          ["US:Lunicide-Moonweaver"] = {
+            meta = {
+              schemaVersion = 2,
+              addonVersion = "0.13.0",
+              region = "us",
+              firstName = "Lunicide",
+              surname = "Moonweaver",
+              slug = "lunicide-moonweaver",
+              classFile = "PALADIN",
+              raceFile = "Scourge",
+              faction = "Horde",
+              ruleset = "Normal",
+              isHardcore = false,
+            },
+            lastBindLocation = "Gadgetzan",
+            nemesis = { ["Defias Pillager"] = { count = 2, lastAt = 1797610000 } },
+            recordedMilestones = { ["spell:blink"] = 1797610000 },
+            skillMilestones = { _seeded = true, swords = 200 },
+            knownCollections = { _seeded = true, mounts = { ["1"] = true } },
+            events = {
+              { id = 1, seq = 1, type = "HEARTH_BIND_CHANGE", ts = 1797610000, level = 44, payload = { bindLocation = "Gadgetzan" } },
+              { id = 2, seq = 2, type = "FLIGHT_PATH", ts = 1797610100, level = 44, payload = { startZone = "Orgrimmar", endZone = "Gadgetzan", durationSeconds = 210 } },
+              { id = 3, seq = 3, type = "MILESTONE_SKILL", ts = 1797610200, level = 44, payload = { kind = "weapon_skill", skillName = "Swords", threshold = 200 } },
+              { id = 4, seq = 4, type = "CORPSE_RUN", ts = 1797610300, level = 44, payload = { ghostSeconds = 95, corpseRunYards = 310 } },
+              { id = 5, seq = 5, type = "DUEL_RESULT", ts = 1797610400, level = 44, payload = { outcome = "win", opponentName = "Thane", opponentClass = "WARRIOR", reason = "knockout" } },
+              { id = 6, seq = 6, type = "COLLECTION_EARNED", ts = 1797610500, level = 44, payload = { kind = "mount", collectionId = 71, name = "Summon Warhorse" } },
+            },
+            snapshots = {},
+            vault = {
+              schemaVersion = 1,
+              capturedAt = 1797610600,
+              collections = {
+                mountsCount = 1,
+                petsCount = 1,
+                titlesCount = 1,
+                mounts = { { id = 71, name = "Summon Warhorse" } },
+                pets = { { id = 42, name = "Black Tabby" } },
+                titles = { { id = 5, name = "Private %s" } },
+              },
+            },
+          },
+        },
+      }
+    `;
+
+    const parsed = parseHearthAndTrailLua(wave4dLua);
+    expect(parsed.status).toBe("ok");
+    const char = parsed.db.characters["US:Lunicide-Moonweaver"];
+    expect(char?.events.map((e) => e.type)).toEqual([
+      "HEARTH_BIND_CHANGE",
+      "FLIGHT_PATH",
+      "MILESTONE_SKILL",
+      "CORPSE_RUN",
+      "DUEL_RESULT",
+      "COLLECTION_EARNED",
+    ]);
+    expect(char?.vault?.collections?.titlesCount).toBe(1);
+    expect(char?.vault?.collections?.mounts?.[0]?.name).toBe("Summon Warhorse");
+    expect(char?.vault?.collections?.pets?.[0]?.name).toBe("Black Tabby");
+    expect(char?.vault?.collections?.titles?.[0]?.name).toBe("Private %s");
+  });
 });

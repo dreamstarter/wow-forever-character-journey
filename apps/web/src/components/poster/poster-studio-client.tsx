@@ -31,10 +31,12 @@ export function PosterStudioClient({
   checkoutStatus,
 }: PosterStudioClientProps) {
   const [theme, setTheme] = useState<ProfileTheme>(initialTheme);
+  const [showTrophies, setShowTrophies] = useState(true);
+  const [showMilestones, setShowMilestones] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const previewUrl = `/api/characters/${encodeURIComponent(region)}/${encodeURIComponent(slug)}/poster?theme=${encodeURIComponent(theme)}`;
+  const previewUrl = `/api/characters/${encodeURIComponent(region)}/${encodeURIComponent(slug)}/poster?theme=${encodeURIComponent(theme)}&trophies=${showTrophies ? "1" : "0"}&milestones=${showMilestones ? "1" : "0"}`;
   const downloadUrl = `${previewUrl}&download=1`;
 
   async function handleUnlockKeepsake() {
@@ -168,6 +170,30 @@ export function PosterStudioClient({
               <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{opt.description}</p>
             </button>
           ))}
+
+          <div className="mt-4 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="text-[11px] font-semibold tracking-wider text-[var(--accent-gold)] uppercase">
+              Poster Sections
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-primary)]">
+              <input
+                type="checkbox"
+                checked={showTrophies}
+                onChange={(e) => setShowTrophies(e.target.checked)}
+                className="accent-[var(--accent-gold)]"
+              />
+              <span>Show Trophy Badges</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-primary)]">
+              <input
+                type="checkbox"
+                checked={showMilestones}
+                onChange={(e) => setShowMilestones(e.target.checked)}
+                className="accent-[var(--accent-gold)]"
+              />
+              <span>Show Milestone Callouts</span>
+            </label>
+          </div>
         </aside>
 
         <div className="flex justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xl print:border-0 print:bg-transparent print:p-0 print:shadow-none">

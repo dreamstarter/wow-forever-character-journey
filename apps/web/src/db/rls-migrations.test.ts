@@ -234,4 +234,33 @@ describe("Supabase Postgres RLS & Security Migration Guardrails", () => {
     expect(/\bis_public\b/i.test(policyStatements)).toBe(false);
     expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
   });
+
+  it("enables RLS with explicit role targets on all Wave 4D trophy shelf & duel tables", () => {
+    const migrations = loadCombinedMigrations();
+    const migration = migrations.find(
+      (m) => m.filename === "0015_wave4d_chronicle_trophy_shelf.sql",
+    );
+    expect(migration).toBeDefined();
+    const sql = migration!.sql;
+
+    for (const table of [
+      "character_collections",
+      "character_duels",
+      "collection_rarity_stats",
+    ]) {
+      expect(
+        new RegExp(`ALTER\\s+TABLE\\s+public\\.${table}\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY`, "i").test(
+          sql,
+        ),
+        `Expected public.${table} to enable RLS`,
+      ).toBe(true);
+    }
+
+    const sqlNoComments = sql.replace(/--[^\n]*/g, "");
+    const policyStatements =
+      sqlNoComments.match(/CREATE\s+POLICY[\s\S]*?;/gi)?.join("\n") ?? "";
+    expect(policyStatements.length).toBeGreaterThan(0);
+    expect(/\bTO\s+authenticated\b/i.test(policyStatements)).toBe(true);
+    expect(/\bTO\s+anon\b/i.test(policyStatements)).toBe(true);
+  });
 });

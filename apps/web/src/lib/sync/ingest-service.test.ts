@@ -577,4 +577,100 @@ describe("ingestSyncPayload", () => {
       { action: "payout", itemName: null, amountCopper: 850000 },
     ]);
   });
+
+  it("derives Wave 4D character_duels, character_collections, and corpse-run columns", async () => {
+    const mem = createInMemorySyncIngestStore();
+    const recordedDuels: Array<{ outcome: string; opponentName: string; opponentClass: string | null }> = [];
+    const recordedCols: Array<{ kind: string; collectionId: number; name: string; earnedZone: string | null }> = [];
+
+    mem.store.insertCharacterDuels = async (rows) => {
+      recordedDuels.push(
+        ...rows.map((r) => ({
+          outcome: r.outcome,
+          opponentName: r.opponentName,
+          opponentClass: r.opponentClass,
+        })),
+      );
+      return { insertedCount: rows.length };
+    };
+    mem.store.upsertCharacterCollections = async (rows) => {
+      recordedCols.push(
+        ...rows.map((r) => ({
+          kind: r.kind,
+          collectionId: r.collectionId,
+          name: r.name,
+          earnedZone: r.earnedZone,
+        })),
+      );
+      return { upsertedCount: rows.length };
+    };
+
+    const result = await ingestSyncPayload({
+      store: mem.store,
+      userId: "user-4d",
+      payload: {
+        source: "node_watcher",
+        characterKey: "US:Trophy-Tester",
+        meta: {
+          region: "us",
+          firstName: "Trophy",
+          surname: "Tester",
+          slug: "trophy-tester",
+          classFile: "PALADIN",
+          raceFile: "Human",
+          faction: "Alliance",
+          ruleset: "Normal",
+          isHardcore: false,
+        },
+        events: [
+          {
+            seq: 1,
+            type: "DUEL_RESULT",
+            ts: 1797630000,
+            level: 40,
+            zone: "Elwynn Forest",
+            payload: {
+              outcome: "win",
+              opponentName: "Thane",
+              opponentClass: "warrior",
+              opponentLevel: 41,
+              reason: "knockout",
+            },
+          },
+          {
+            seq: 2,
+            type: "COLLECTION_EARNED",
+            ts: 1797630100,
+            level: 40,
+            zone: "Stormwind City",
+            payload: {
+              kind: "mount",
+              collectionId: 71,
+              name: "Summon Warhorse",
+            },
+          },
+          {
+            seq: 3,
+            type: "CORPSE_RUN",
+            ts: 1797630200,
+            level: 40,
+            zone: "Duskwood",
+            payload: {
+              ghostSeconds: 140,
+              corpseRunYards: 520,
+            },
+          },
+        ],
+        snapshots: [],
+      },
+    });
+
+    expect(result.status).toBe("success");
+    expect(recordedDuels).toEqual([
+      { outcome: "win", opponentName: "Thane", opponentClass: "WARRIOR" },
+    ]);
+    expect(recordedCols).toEqual([
+      { kind: "mount", collectionId: 71, name: "Summon Warhorse", earnedZone: "Stormwind City" },
+    ]);
+  });
 });

@@ -6,8 +6,16 @@ import { parseProfileTheme } from "@/lib/billing/constants";
 import { evaluateEntitlements, hasPaidKeepsakeForCharacter } from "@/lib/billing/entitlements";
 import { getChronicleSharePath } from "@/lib/format/wow";
 import { signScreenshotPaths } from "@/lib/supabase/storage";
+import {
+  extractFlightPaths,
+  extractHearthChapters,
+  extractSkillMilestones,
+  rollupDuelStats,
+  rollupNemesisLedger,
+} from "@hearth-and-trail/shared/canonical";
 import { buildChronicleAnalytics } from "./analytics";
 import { loadCharacterBenchmarks } from "./benchmarks-loader";
+import { loadCollectionRarityMap, makeCollectionRarityKey } from "./collection-rarity";
 import { publicDirectoryCharacterWhere } from "./predicates";
 import { computeSurvivalLuckIndex, extractCloseCallEntries } from "./survival-reel";
 import type {
@@ -15,9 +23,11 @@ import type {
   ChronicleCharacterDto,
   ChronicleCloseCallSummary,
   ChronicleEventDto,
+  ChronicleExtrasPayload,
   ChronicleScreenshotDto,
   ChronicleSnapshotDto,
   ChronicleTrailMeta,
+  ChronicleTrophyItem,
   ChronicleWorkspacePayload,
   RosterCharacterSummary,
   SnapshotEquipmentEntry,
@@ -274,6 +284,148 @@ async function loadCharacterBreadcrumbs(
   }
 }
 
+async function loadChronicleExtras(
+  characterId: string,
+  events: ChronicleEventDto[],
+  unlocked: boolean,
+): Promise<ChronicleExtrasPayload> {
+  const db = getDb();
+
+  const [collectionRows, duelRows] = await Promise.all([
+    db
+      .select()
+      .from(schema.characterCollections)
+      .where(eq(schema.characterCollections.characterId, characterId))
+      .orderBy(desc(schema.characterCollections.earnedAt), asc(schema.characterCollections.name))
+      .catch(() => []),
+    db
+      .select()
+      .from(schema.characterDuels)
+      .where(eq(schema.characterDuels.characterId, characterId))
+      .orderBy(desc(schema.characterDuels.occurredAt))
+      .catch(() => []),
+  ]);
+
+  const hearthChapters = extractHearthChapters(events);
+  const skillMilestones = extractSkillMilestones(events);
+  const nemesisSummary = rollupNemesisLedger(events);
+  const rawFlights = extractFlightPaths(events);
+
+  // Use character_duels table when populated, else gracefully fall back to DUEL_RESULT events
+  const duelRecords =
+    duelRows.length > 0
+      ? duelRows.map((d) => ({
+          outcome: (d.outcome === "loss" ? "loss" : "win") as "win" | "loss",
+          opponentName: d.opponentName,
+          opponentClass: d.opponentClass,
+          opponentLevel: d.opponentLevel,
+          reason: d.reason,
+          zoneName: d.zoneName,
+          occurredAt: d.occurredAt.toISOString(),
+        }))
+      : events
+          .filter((ev) => ev.eventType === "DUEL_RESULT")
+          .map((ev) => {
+            const p = ev.payload ?? {};
+            return {
+              outcome: (p.outcome === "loss" ? "loss" : "win") as "win" | "loss",
+              opponentName:
+                typeof p.opponentName === "string" && p.opponentName.trim()
+                  ? p.opponentName.trim()
+                  : "Challenger",
+              opponentClass: typeof p.opponentClass === "string" ? p.opponentClass : null,
+              opponentLevel: typeof p.opponentLevel === "number" ? p.opponentLevel : null,
+              reason: typeof p.reason === "string" ? p.reason : null,
+              zoneName: ev.zoneName,
+              occurredAt: ev.occurredAt,
+            };
+          });
+
+  const rawDuels = rollupDuelStats(duelRecords);
+
+  // Build Trophy list from character_collections, falling back to COLLECTION_EARNED events
+  const trophyMap = new Map<string, Omit<ChronicleTrophyItem, "rarityPct">>();
+  for (const row of collectionRows) {
+    const kind =
+      row.kind === "mount" || row.kind === "pet" || row.kind === "title" ? row.kind : "mount";
+    trophyMap.set(makeCollectionRarityKey(kind, row.collectionId), {
+      kind,
+      collectionId: row.collectionId,
+      name: row.name,
+      iconFileId: row.iconFileId,
+      earnedAt: row.earnedAt ? row.earnedAt.toISOString() : null,
+      earnedLevel: row.earnedLevel,
+      earnedZone: row.earnedZone,
+    });
+  }
+  for (const ev of events) {
+    if (ev.eventType !== "COLLECTION_EARNED") continue;
+    const p = ev.payload ?? {};
+    const rawKind = typeof p.kind === "string" ? p.kind : "";
+    const colId = typeof p.collectionId === "number" ? p.collectionId : null;
+    const name = typeof p.name === "string" ? p.name.trim() : "";
+    if ((rawKind === "mount" || rawKind === "pet" || rawKind === "title") && colId !== null && name) {
+      const key = makeCollectionRarityKey(rawKind, colId);
+      const existing = trophyMap.get(key);
+      if (!existing) {
+        trophyMap.set(key, {
+          kind: rawKind,
+          collectionId: colId,
+          name,
+          iconFileId: typeof p.iconFileId === "number" ? p.iconFileId : null,
+          earnedAt: ev.occurredAt,
+          earnedLevel: ev.level,
+          earnedZone: ev.zoneName ?? ev.instanceName ?? null,
+        });
+      }
+    }
+  }
+
+  const baseTrophies = Array.from(trophyMap.values());
+  const rarityMap = unlocked
+    ? await loadCollectionRarityMap(
+        baseTrophies.map((t) => ({ kind: t.kind, collectionId: t.collectionId })),
+      )
+    : new Map<string, number>();
+
+  const trophyItems: ChronicleTrophyItem[] = baseTrophies.map((t) => ({
+    ...t,
+    rarityPct: unlocked ? (rarityMap.get(makeCollectionRarityKey(t.kind, t.collectionId)) ?? null) : null,
+  }));
+
+  let mountsCount = 0;
+  let petsCount = 0;
+  let titlesCount = 0;
+  for (const t of trophyItems) {
+    if (t.kind === "mount") mountsCount += 1;
+    else if (t.kind === "pet") petsCount += 1;
+    else titlesCount += 1;
+  }
+
+  return {
+    hearthChapters,
+    skillMilestones,
+    nemesisSummary,
+    duelSummary: {
+      ...rawDuels,
+      unlocked,
+      classMatchups: unlocked ? rawDuels.classMatchups : [],
+    },
+    trophies: {
+      unlocked,
+      mountsCount,
+      petsCount,
+      titlesCount,
+      items: trophyItems,
+    },
+    flightSummary: {
+      ...rawFlights,
+      unlocked,
+      flights: unlocked ? rawFlights.flights : [],
+    },
+  };
+}
+
 /**
  * Resolves a character for canonical `/c/[region]/[slug]` or share `/c/s/[share_id]` routes
  * while strictly enforcing owner and public visibility invariants.
@@ -491,7 +643,10 @@ const loadFullChronicleWorkspaceCached = cache(
     ]);
 
     const wave4AUnlocked = hasWave4AUnlock || includeLockedForPoster;
-    const breadcrumbData = await loadCharacterBreadcrumbs(resolved.character.id, wave4AUnlocked);
+    const [breadcrumbData, extras] = await Promise.all([
+      loadCharacterBreadcrumbs(resolved.character.id, wave4AUnlocked),
+      loadChronicleExtras(resolved.character.id, timeline.events, wave4AUnlocked),
+    ]);
 
     const closeCallEntries = extractCloseCallEntries(timeline.events, timeline.screenshots);
     const closeCallSummary: ChronicleCloseCallSummary = wave4AUnlocked
@@ -584,6 +739,7 @@ const loadFullChronicleWorkspaceCached = cache(
       breadcrumbs: wave4AUnlocked ? breadcrumbData.breadcrumbs : [],
       trailMeta,
       closeCallSummary,
+      extras,
     };
   },
 );

@@ -20,7 +20,7 @@ import { CharacterAvatar } from "@/components/ui/character-avatar";
 import { RulesetBadge } from "@/components/ui/ruleset-badge";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { buildGuildChroniclePath } from "@/lib/community/slugs";
-import type { ChronicleCharacterDto } from "@/lib/chronicle/types";
+import type { ChronicleCharacterDto, ChronicleExtrasPayload } from "@/lib/chronicle/types";
 import {
   formatClassName,
   formatCopperText,
@@ -35,6 +35,7 @@ interface ChronicleHeaderProps {
   isOwner: boolean;
   hardcoreStanding?: { levelPercentile: number; playedPercentile: number } | null;
   hardcoreSampleSize?: number;
+  extras?: ChronicleExtrasPayload;
   onCharacterUpdated: (patch: Partial<ChronicleCharacterDto>) => void;
 }
 
@@ -43,6 +44,7 @@ export function ChronicleHeader({
   isOwner,
   hardcoreStanding = null,
   hardcoreSampleSize = 0,
+  extras,
   onCharacterUpdated,
 }: ChronicleHeaderProps) {
   const { isCopied, copy } = useCopyToClipboard();
@@ -237,6 +239,27 @@ export function ChronicleHeader({
                   className="inline-flex items-center gap-1 rounded-full border border-red-700/45 bg-red-950/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium text-red-200"
                 >
                   Top {Math.max(1, 100 - hardcoreStanding.levelPercentile)}% HC Survival • n={hardcoreSampleSize}
+                </span>
+              )}
+
+              {extras?.nemesisSummary?.topNemesis && (
+                <span
+                  title={`Slain ${extras.nemesisSummary.topNemesis.kills} time(s) by ${extras.nemesisSummary.topNemesis.name}`}
+                  className="inline-flex max-w-[260px] items-center gap-1 truncate rounded-full border border-rose-700/45 bg-rose-950/35 px-2.5 py-0.5 text-[11px] font-medium text-rose-200"
+                >
+                  <Skull className="h-3 w-3 shrink-0 text-rose-400" />
+                  <span className="truncate">
+                    Nemesis: {extras.nemesisSummary.topNemesis.name} ({extras.nemesisSummary.topNemesis.kills}×)
+                  </span>
+                </span>
+              )}
+
+              {extras?.duelSummary && extras.duelSummary.total > 0 && (
+                <span
+                  title={`1v1 Duel Record (${extras.duelSummary.winRatePct}% win rate)`}
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-600/45 bg-amber-950/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium text-amber-200"
+                >
+                  Duels {extras.duelSummary.wins}W–{extras.duelSummary.losses}L
                 </span>
               )}
             </div>

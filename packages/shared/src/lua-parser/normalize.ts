@@ -217,7 +217,16 @@ function normalizeVaultSnapshot(rawVault: unknown): unknown {
   }
 
   if (isPlainObject(cleaned.collections)) {
-    cleaned.collections = stripNullFields(cleaned.collections);
+    const col = stripNullFields(cleaned.collections);
+    for (const colKey of ["mounts", "pets", "titles"] as const) {
+      if (col[colKey] !== undefined) {
+        const coerced = coerceLuaArray(col[colKey]);
+        col[colKey] = Array.isArray(coerced)
+          ? coerced.map((item) => (isPlainObject(item) ? stripNullFields(item) : item))
+          : coerced;
+      }
+    }
+    cleaned.collections = col;
   } else if (Array.isArray(cleaned.collections) && cleaned.collections.length === 0) {
     cleaned.collections = {};
   }
@@ -291,6 +300,11 @@ function normalizeCharacterEntry(rawEntry: unknown): unknown {
   delete cleaned.killedBosses;
   delete cleaned.knownRecipes;
   delete cleaned.repStandings;
+  delete cleaned.lastBindLocation;
+  delete cleaned.nemesis;
+  delete cleaned.recordedMilestones;
+  delete cleaned.skillMilestones;
+  delete cleaned.knownCollections;
 
   if (isPlainObject(cleaned.meta)) {
     const meta = stripNullFields(cleaned.meta);
